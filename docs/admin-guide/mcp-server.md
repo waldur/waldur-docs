@@ -211,10 +211,17 @@ tools it lists. Its network rules apply as on the REST API.
 
 ## Staff and support access over OAuth
 
-A staff or support user's first OAuth connection fails once, with `insufficient_scope`.
-The client then asks again for `mcp:staff` or `mcp:support`, and the consent page
-warns the user that the client will act with their staff or support access.
-A plain connection never carries that access.
+The tools act with the user's whole role and can't narrow it, so a staff or support
+user's token works on `/mcp` only with the `mcp:staff` or `mcp:support` scope. When such
+a user approves a client, Waldur adds that scope to the grant, whatever the client asked
+for, and the consent page warns the user that the client will act with their staff or
+support access. Not every client asks again for a scope it was refused, so Waldur
+doesn't leave that to the client. The authorization server advertises only `mcp:read`,
+so regular users never see the elevated scopes.
+
+A token without the scope gets `403 insufficient_scope`: for example one granted before
+the user became staff, or by an earlier Waldur version. Clients that support step-up
+authorization then ask again for the scope; others have to be reconnected.
 
 ## Audit events
 
