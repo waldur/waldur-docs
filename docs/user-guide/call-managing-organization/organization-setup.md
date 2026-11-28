@@ -67,9 +67,13 @@ cannot submit another proposal until one of them is completed or closed.*
 
 Once a limit is set, every call of the organization counts as restricting who
 may apply (see
-[When eligibility is checked](application-form.md#when-eligibility-is-checked)), and an applicant
-at the limit sees **Apply to call** disabled with *You are not eligible to
-apply to this call.* State the limit in the call descriptions.
+[When eligibility is checked](application-form.md#when-eligibility-is-checked)). An applicant at
+the limit sees **Apply to call** disabled, and the call's page tells them why
+with the same *You have reached the maximum of N active projects or pending
+proposals* message, so they know to wait rather than that something is wrong
+with their account. An applicant who also fails another of the call's
+eligibility restrictions sees the general *You are not eligible to apply to
+this call.* instead. State the limit in the call descriptions.
 
 What applicants see of the limit is described in the
 [Applicant guide](applicant-guide.md#how-many-proposals-you-may-have-at-once).
