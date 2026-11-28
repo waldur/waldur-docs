@@ -231,22 +231,19 @@ and secret, and enter these values:
 A client that sends a fixed header can use a personal access token instead, with the
 header `Authorization: Bearer <your token>`.
 
-## Reconnect as a staff or support user
+## Connect as a staff or support user
 
-A staff or support user's first OAuth connection works only after a second approval:
+A client connected to a staff or support account acts with that account's whole access:
+Waldur can't give it less. So when you approve a client, Waldur adds the `mcp:staff` or
+`mcp:support` scope, whatever the client asked for, and the consent page warns **This
+app gets your staff access** or **This app gets your support access**. The client will
+be able to see what your account can see anywhere in the portal, not only in your own
+organizations and projects. Select **Allow** only if you trust the client with that.
 
-1. On the first consent page, Waldur warns **This app will not work for your account
-   yet**, because the client didn't ask for your staff or support access. Select
-   **Allow** anyway.
-2. The client's first call fails with `insufficient_scope`. Most clients then start the
-   sign-in again by themselves. If yours doesn't, reconnect it.
-3. This time the client asks for the `mcp:staff` or `mcp:support` scope, and the consent
-   page warns **This app asks for staff access** or **This app asks for support
-   access**. The client will be able to see what your account can see anywhere in the
-   portal, not only in your own organizations and projects. Select **Allow** only if
-   you trust the client with that.
-
-A client never gets your staff or support access without that second approval.
+A client you connected before you became staff or support, or before your Waldur added
+this scope at approval, holds a token without it. Its calls fail with
+`insufficient_scope`. Some clients then start the sign-in again by themselves; otherwise,
+reconnect the client.
 
 ## Manage connected apps
 
@@ -287,7 +284,7 @@ vendor's cloud is not your own.
 |-------------------------|------------|
 | 404 Not Found | The MCP server is off, or the URL is wrong. Check the URL, and ask your administrator whether the MCP server is turned on. |
 | 401 with `invalid_token` | The token has expired or was revoked, or Waldur refuses it. Sign in again, or check the token against [Use a personal access token](#use-a-personal-access-token). |
-| 403 with `insufficient_scope` | You are a staff or support user. Reconnect the client, as in [Reconnect as a staff or support user](#reconnect-as-a-staff-or-support-user). |
+| 403 with `insufficient_scope` | You are a staff or support user, and the client's token doesn't carry that access. Reconnect the client, as in [Connect as a staff or support user](#connect-as-a-staff-or-support-user). |
 | The browser shows "Invalid sign-in request" | The client's sign-in request is malformed, or names a server that this portal doesn't serve. Check the URL. |
 | A tool answers "Unable to process this request. Please try rephrasing." | Waldur's input checks refused the tool's arguments, for example text that reads like instructions to the model, or a secret such as a private key. Ask again in other words, and leave secrets out. |
 | A tool answers "An error occurred while executing the tool." | The tool failed, or took too long. Ask for less at once, such as one project rather than all of them. If it keeps failing, tell your administrator. |
