@@ -24654,10 +24654,16 @@ registered themselves.</p>
 tokens rather than giving them more than they hold. A token's permissions also limit the
 tools it lists. Its network rules apply as on the REST API.</p>
 <h2 id="staff-and-support-access-over-oauth">Staff and support access over OAuth</h2>
-<p>A staff or support user's first OAuth connection fails once, with <code>insufficient_scope</code>.
-The client then asks again for <code>mcp:staff</code> or <code>mcp:support</code>, and the consent page
-warns the user that the client will act with their staff or support access.
-A plain connection never carries that access.</p>
+<p>The tools act with the user's whole role and can't narrow it, so a staff or support
+user's token works on <code>/mcp</code> only with the <code>mcp:staff</code> or <code>mcp:support</code> scope. When such
+a user approves a client, Waldur adds that scope to the grant, whatever the client asked
+for, and the consent page warns the user that the client will act with their staff or
+support access. Not every client asks again for a scope it was refused, so Waldur
+doesn't leave that to the client. The authorization server advertises only <code>mcp:read</code>,
+so regular users never see the elevated scopes.</p>
+<p>A token without the scope gets <code>403 insufficient_scope</code>: for example one granted before
+the user became staff, or by an earlier Waldur version. Clients that support step-up
+authorization then ask again for the scope; others have to be reconnected.</p>
 <h2 id="audit-events">Audit events</h2>
 <table>
 <thead>

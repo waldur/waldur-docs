@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-11-28T16:29:17.254869Z
+Generated: 2026-11-28T19:24:20.399466Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -23982,6 +23982,7 @@ td:nth-child(4) {
 | `resend-stuck-invitations` | `waldur_core.users.resend_stuck_invitations` | 1 hour | Reconcile stuck invitations that were never sent due to errors or broker/worker downtime. |
 | `reset-slurm-policy-periods` | `waldur_mastermind.policy.reset_slurm_policies_on_period_boundary` | Cron: `0 1 * * * (m/h/dM/MY/d)` | Re-evaluate paused/downscaled SLURM resources whose current period has no usage.<br><br>Runs daily (idempotent). For each SlurmPeriodicUsagePolicy, checks whether any<br>active resources are still paused or downscaled while having 0% usage in the<br>current period — which means the pause carried over from a previous period and<br>should be cleared.<br><br>This is safe to re-run: if the resource is already unpaused, re-evaluation<br>with 0% usage is a no-op. If Celery beat was down or the queue was flushed,<br>the next successful run catches up automatically. |
 | `resume-stale-bulk-step-decisions` | `waldur_mastermind.proposal.resume_stale_bulk_step_decisions` | 5 minutes | Dispatch again the bulk step decisions that have stopped moving. |
+| `resume-work-after-archive` | `waldur_mastermind.proposal.resume_work_after_archive` | 1 hour | Carry on what an archived call left standing, once it is active again:<br>the call activated, or -- periodically -- every active call, so the work<br>is picked up whatever activated it and whatever failed before<br>(``workflow_service.resume_after_archive``). Tells the applicant of a<br>decision as usual. Returns how many steps were carried on. |
 | `retry-attachment-forwarding` | `waldur_mastermind.support.retry_attachment_forwarding` | 15 minutes | Push again the copies the forwarding tasks could not deliver.<br><br>A copy left waiting once a task's retries are spent, because its desk was<br>down for longer, or left claimed by a worker that died mid-push, would<br>otherwise stay hidden and off its desk for good. Each is pushed again<br>until it has had ``MAX_PUSH_ATTEMPTS`` pushes, and is then given up as<br>``ERRED`` and noted on the processing log of the routed ticket. |
 | `revoke_outdated_consents` | `waldur_mastermind.marketplace.revoke_outdated_consents` | 1 day | Revoke consents for users who haven't re-consented within grace period.<br><br>Finds all active ToS with requires_reconsent=True where grace period has expired,<br>and revokes all consents that don't match the current active ToS version. |
 | `sample-table-sizes` | `waldur_core.sample_table_sizes` | Cron: `0 1 * * * (m/h/dM/MY/d)` | Sample all database table sizes and store them for trend analysis.<br>This task runs daily to collect historical data for detecting abnormal growth patterns. |
@@ -68227,7 +68228,8 @@ Authorization: Bearer {token}
 ```json
 {
   "is_eligible": true,
-  "restrictions": []
+  "restrictions": [],
+  "reasons": []
 }
 ```
 
@@ -68238,10 +68240,33 @@ Authorization: Bearer {token}
   "is_eligible": false,
   "restrictions": [
     "User nationality 'DE' is not in allowed list: ['FI', 'SE', 'NO']",
-    "User does not have required assurance level: https://refeds.org/assurance/IAP/high"
+    "You have reached the maximum of 3 active projects or pending proposals. You cannot submit another proposal until one of them is completed or closed."
+  ],
+  "reasons": [
+    {
+      "code": "user_restrictions",
+      "message": "User nationality 'DE' is not in allowed list: ['FI', 'SE', 'NO']"
+    },
+    {
+      "code": "applicant_capacity",
+      "message": "You have reached the maximum of 3 active projects or pending proposals. You cannot submit another proposal until one of them is completed or closed.",
+      "limit": 3,
+      "held": 3
+    }
   ]
 }
 ```
+
+`restrictions` lists the message of every failed check. `reasons` carries the same messages,
+each with the `code` of the check it comes from:
+
+- `user_restrictions`: the call's restrictions on the applicant's account, described above.
+  These messages are not translated and name the applicant in the third person, so the UI shows
+  its own generic wording instead.
+- `applicant_capacity`: the managing organization's limit on how many proposals one applicant may
+  hold at once (`max_active_proposals_per_applicant`). The message is translated into the
+  request's language and addressed to the applicant, and `limit` and `held` give the numbers.
+  The call page shows this message as the reason Apply is disabled.
 
 #### Configure Restrictions
 
@@ -106535,22 +106560,19 @@ and secret, and enter these values:
 A client that sends a fixed header can use a personal access token instead, with the
 header `Authorization: Bearer <your token>`.
 
-## Reconnect as a staff or support user
+## Connect as a staff or support user
 
-A staff or support user's first OAuth connection works only after a second approval:
+A client connected to a staff or support account acts with that account's whole access:
+Waldur can't give it less. So when you approve a client, Waldur adds the `mcp:staff` or
+`mcp:support` scope, whatever the client asked for, and the consent page warns **This
+app gets your staff access** or **This app gets your support access**. The client will
+be able to see what your account can see anywhere in the portal, not only in your own
+organizations and projects. Select **Allow** only if you trust the client with that.
 
-1. On the first consent page, Waldur warns **This app will not work for your account
-   yet**, because the client didn't ask for your staff or support access. Select
-   **Allow** anyway.
-2. The client's first call fails with `insufficient_scope`. Most clients then start the
-   sign-in again by themselves. If yours doesn't, reconnect it.
-3. This time the client asks for the `mcp:staff` or `mcp:support` scope, and the consent
-   page warns **This app asks for staff access** or **This app asks for support
-   access**. The client will be able to see what your account can see anywhere in the
-   portal, not only in your own organizations and projects. Select **Allow** only if
-   you trust the client with that.
-
-A client never gets your staff or support access without that second approval.
+A client you connected before you became staff or support, or before your Waldur added
+this scope at approval, holds a token without it. Its calls fail with
+`insufficient_scope`. Some clients then start the sign-in again by themselves; otherwise,
+reconnect the client.
 
 ## Manage connected apps
 
@@ -106591,7 +106613,7 @@ vendor's cloud is not your own.
 |-------------------------|------------|
 | 404 Not Found | The MCP server is off, or the URL is wrong. Check the URL, and ask your administrator whether the MCP server is turned on. |
 | 401 with `invalid_token` | The token has expired or was revoked, or Waldur refuses it. Sign in again, or check the token against [Use a personal access token](#use-a-personal-access-token). |
-| 403 with `insufficient_scope` | You are a staff or support user. Reconnect the client, as in [Reconnect as a staff or support user](#reconnect-as-a-staff-or-support-user). |
+| 403 with `insufficient_scope` | You are a staff or support user, and the client's token doesn't carry that access. Reconnect the client, as in [Connect as a staff or support user](#connect-as-a-staff-or-support-user). |
 | The browser shows "Invalid sign-in request" | The client's sign-in request is malformed, or names a server that this portal doesn't serve. Check the URL. |
 | A tool answers "Unable to process this request. Please try rephrasing." | Waldur's input checks refused the tool's arguments, for example text that reads like instructions to the model, or a secret such as a private key. Ask again in other words, and leave secrets out. |
 | A tool answers "An error occurred while executing the tool." | The tool failed, or took too long. Ask for less at once, such as one project rather than all of them. If it keeps failing, tell your administrator. |
@@ -122191,10 +122213,17 @@ tools it lists. Its network rules apply as on the REST API.
 
 ## Staff and support access over OAuth
 
-A staff or support user's first OAuth connection fails once, with `insufficient_scope`.
-The client then asks again for `mcp:staff` or `mcp:support`, and the consent page
-warns the user that the client will act with their staff or support access.
-A plain connection never carries that access.
+The tools act with the user's whole role and can't narrow it, so a staff or support
+user's token works on `/mcp` only with the `mcp:staff` or `mcp:support` scope. When such
+a user approves a client, Waldur adds that scope to the grant, whatever the client asked
+for, and the consent page warns the user that the client will act with their staff or
+support access. Not every client asks again for a scope it was refused, so Waldur
+doesn't leave that to the client. The authorization server advertises only `mcp:read`,
+so regular users never see the elevated scopes.
+
+A token without the scope gets `403 insufficient_scope`: for example one granted before
+the user became staff, or by an earlier Waldur version. Clients that support step-up
+authorization then ask again for the scope; others have to be reconnected.
 
 ## Audit events
 
