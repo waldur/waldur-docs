@@ -69,10 +69,15 @@ project runs. Drafts, rejected and cancelled proposals do not count, nor do
 proposals on which you are only a team member.
 
 At the limit you cannot start or submit another proposal to that
-organization's calls: you see *You have reached the maximum of N active
-projects or pending proposals*. You can apply again once one of them is
-decided against, withdrawn, or its project has ended. A draft you have already
-started stays a draft; submit it when a place frees up.
+organization's calls. The call's page says *You have reached your proposal
+limit.*, **Apply to call** is disabled, and both tell you *You have reached the
+maximum of N active projects or pending proposals*; submitting a draft is
+refused with the same message. You can apply again once one of them is decided
+against, withdrawn, or its project has ended. A draft you have already started
+stays a draft; submit it when a place frees up.
+
+If you also fail one of the call's other restrictions, the page shows the
+general *You are not eligible to apply to this call.* instead.
 
 ## Starting a proposal
 
