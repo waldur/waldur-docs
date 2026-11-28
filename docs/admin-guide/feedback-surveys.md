@@ -2,43 +2,16 @@
 
 A feedback survey asks your users a few questions in a prompt shown after they log in, for example a yearly satisfaction survey. The answers stay in Waldur, linked to the user and their organization, and support staff browse them in the feedback logs.
 
-Running a survey takes two steps: build the questionnaire, then create a survey that shows it to an audience during a time window.
+You build a survey and its questions together in one wizard, then Waldur shows it to its audience during a time window.
 
 ## Who can do what
 
 | Role | Can |
 |---|---|
-| Staff | Create, edit and delete surveys and questionnaires, and read all answers |
-| Support | Read surveys and all answers |
+| Staff, Support | Create, edit and delete surveys, and read all answers |
 | Other users | Answer the surveys they are asked, and nothing else |
 
-## 1. Build the questionnaire
-
-You write the questions yourself. They are a checklist of the **Feedback survey** type, and a survey asks exactly the questions of the checklist you pick for it.
-
-1. Go to **Administration > Organizations & compliance > Compliance**, tab **Checklists**.
-2. Click **Add**, name the checklist and choose the type **Feedback survey**.
-3. Add questions with **Add question** in the checklist's row menu. Expand the row to list them; each question's row menu edits or deletes it.
-
-![Checklists tab with a feedback questionnaire expanded](img/feedback-surveys/feedback-questionnaire.png)
-
-For each question you set:
-
-- **Question**: the text users see, and optional **User guidance** shown with it.
-- **Question type**. Every checklist question type is available. These suit surveys best:
-    - **Rating**: stars. **Max value** sets the number of stars (5 when empty) and **Min value** the lowest rating a user may give.
-    - **Likert scale**: a 3, 5 or 7 point scale with labels for both ends, and optionally "N/A".
-    - **Single select** and **Multi select**: options you define.
-    - **Text area** for free comments.
-- **Is required?**: whether the question must be answered before the user can submit.
-- **Question order**: its position in the prompt.
-- On the **Visibility** tab, a condition on the answer to an earlier question. The question stays hidden until that answer is given.
-
-![Editing a rating question](img/feedback-surveys/feedback-question-form.png)
-
-Keep the survey short: a handful of questions is answered far more often than a long form.
-
-## 2. Create the survey
+## Survey list
 
 Go to **Support > Communication > Feedback surveys**. Each survey's status shows whether users are being asked:
 
@@ -48,22 +21,59 @@ Go to **Support > Communication > Feedback surveys**. Each survey's status shows
 
 ![Feedback surveys list](img/feedback-surveys/feedback-surveys-list.png)
 
-Click **Add** to create a survey. **Create** stays disabled until the required fields and the audience are filled in, and its tooltip says what is missing.
+A survey's row menu edits or removes it, or opens its results.
 
-![Create survey dialog](img/feedback-surveys/feedback-survey-form.png)
+## Create a survey
+
+Click **Add**. The wizard has four steps: **Details**, **Questions**, **Audience & schedule** and **Review**. **Next** stays disabled until the step is complete, and its tooltip says what is missing. **Back** returns to an earlier step without losing what you entered.
+
+### 1. Details
+
+![Details step](img/feedback-surveys/feedback-wizard-details.png)
+
+- **Name**: the prompt's title.
+- **Intro**: Markdown shown above the questions. Tell respondents that staff will see who answered.
+
+### 2. Questions
+
+![Questions step](img/feedback-surveys/feedback-wizard-questions.png)
+
+Click **Add question** to write a question. The list shows each question's type, and badges for **Required** questions and **Conditional** ones, which are shown depending on another answer. A question's row menu edits it, moves it up or down, or deletes it.
+
+To reuse an earlier round, pick a survey in **Copy questions from another survey**. Its questions are added after the ones already in the list; a question whose text is already there is skipped, because each question needs its own text.
+
+A survey needs at least one question and has at most 100.
+
+![Adding a rating question](img/feedback-surveys/feedback-question-form.png)
+
+For each question you set:
+
+- **Question**: the text users see, and optional **User guidance** shown with it.
+- **Question type**. Every checklist question type except file uploads is available. These suit surveys best:
+    - **Rating**: stars. **Max value** sets the number of stars (5 when empty) and **Min value** the lowest rating a user may give.
+    - **Likert scale**: a 3, 5 or 7 point scale with labels for both ends, and optionally "N/A".
+    - **Single select** and **Multi select**: options you define.
+    - **Text area** for free comments.
+- **Is required?**: whether the question must be answered before the user can submit.
+- On the **Visibility** tab, a condition on the answer to another question in this survey. The question stays hidden until that answer is given.
+
+Tick **Create another** to keep the dialog open for the next question.
+
+Keep the survey short: a handful of questions is answered far more often than a long form.
+
+### 3. Audience & schedule
+
+![Audience and schedule step](img/feedback-surveys/feedback-wizard-audience.png)
 
 | Field | Meaning |
 |---|---|
-| Name | The prompt's title |
-| Intro | Markdown shown above the questions. Tell respondents that staff will see who answered. |
-| Questionnaire | The Feedback survey checklist from step 1. Locked once anyone has been asked. |
 | Starts at, Ends at | The window in which users are asked |
 | Ask all users, Offerings, Organizations | The audience (see below) |
 | Max prompts | How many times one user is asked at most (default 3) |
 | Snooze days | How long the prompt stays hidden after it is shown or postponed (default 3) |
 | Active | Untick to pause the survey without changing its window |
 
-### Audience
+Who is asked:
 
 - **Ask all users**: every user.
 - **Organizations**: users with a role in one of the organizations, or in one of their projects.
@@ -71,6 +81,18 @@ Click **Add** to create a survey. **Create** stays disabled until the required f
 - **Organizations and offerings together**: only users of those offerings within those organizations.
 
 Staff and support users are never asked. The survey must target someone: with **Ask all users** off, pick at least one organization or offering.
+
+### 4. Review
+
+![Review step](img/feedback-surveys/feedback-wizard-review.png)
+
+Check the summary and click **Create**. To change something, go **Back** to its step.
+
+## Edit a survey
+
+Choose **Edit** in the survey's row menu. The same wizard opens with the survey's values, and **Save** stores the changes.
+
+Once anyone has been asked, the questions are locked: the **Questions** step says so and shows them read-only. Everything else, including the window and the audience, can still be changed. For a new round with different questions, create a new survey and copy the questions you want to keep.
 
 ## What users see
 
@@ -102,10 +124,7 @@ Go to **Support > Logs > Feedback logs**, or choose **View results** in a survey
 
 ## Things to know
 
-!!! warning
-    Questions have no versions. Editing or deleting a question after users have answered changes or deletes those answers. For a new survey round with different questions, build a new questionnaire instead of editing the old one.
-
 - Answers are not anonymous: staff and support see who answered and their organization. Say so in the intro.
 - Questions are shown in one language; they are not translated.
-- Once anyone has been asked, the survey's questionnaire can no longer be changed; the edit form shows it locked. Its questions can still be edited, with the effect described in the warning above.
+- Each survey has its own questions. Copying questions from another survey copies them, so editing one survey never changes another.
 - Deleting a survey deletes all of its answers.
