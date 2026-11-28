@@ -96,10 +96,18 @@ first. Waldur can also hold the agent's configuration for the offering: see
 1. Open the organization that will provide the offering, select its **Service provider** tab,
    then **Marketplace → Offerings**, and click **Add**.
 
+    You can also start from the marketplace's list of offerings: click **Add** above the list
+    and choose the service provider in the dialog. The button is shown to staff and to users who
+    may create offerings for a service provider. When the list is filtered by an organization,
+    the dialog opens on it.
+
 2. In the dialog, enter the offering's name, select a category (for example **HPC**) and the type
    **Waldur site agent**, then click **Create**. The offering opens on its **Edit** tab.
 
     ![New offering dialog with the Waldur site agent type](../img/offering-new-site-agent.png)
+
+    If staff have published offering templates, the dialog offers **Create from template**
+    instead. See [Create a site agent offering from a template](#create-a-site-agent-offering-from-a-template).
 
 3. Under **Public information → Endpoints**, add the access endpoints of the offering, for
    example SSH login nodes or web portals. Click **Add endpoint** and enter a name and a URL.
@@ -113,13 +121,16 @@ first. Waldur can also hold the agent's configuration for the offering: see
 
     ![Access resource menu with the offering's endpoints](../img/resource-access-endpoints.png)
 
-4. To add accounting components, select **Accounting** and click **Add component**. An accounting
+
+### Add components and plans, then activate
+
+1. To add accounting components, select **Accounting** and click **Add component**. An accounting
    component is a measurable unit of a resource, for example CPU hours, GPU hours, storage or
    RAM.
 
     ![Accounting components of an HPC offering](../img/offering-hpc-components.png)
 
-5. In the dialog, enter the component's display name, internal name and measured unit, and select
+2. In the dialog, enter the component's display name, internal name and measured unit, and select
    the accounting type, which decides what is billed:
 
     - Usage-based - billing is applied according to the actual usage of the resource during the billing period defined in the accounting plan after the submission of a usage report;
@@ -130,7 +141,7 @@ first. Waldur can also hold the agent's configuration for the offering: see
 
     ![Add component dialog](../img/offering-add-component.png)
 
-6. To add a plan, switch to the **Plans** tab and click **Add plan**. Enter a name, select the
+3. To add a plan, switch to the **Plans** tab and click **Add plan**. Enter a name, select the
    billing period and enter a price for each component, or mark the plan as free. If you need to
    provide higher priority access to resources at different prices, create another offering for
    it.
@@ -141,7 +152,7 @@ first. Waldur can also hold the agent's configuration for the offering: see
 
     ![Actions menu of a plan](../img/offering-plan-actions.png)
 
-7. When everything is ready, click **Activate** (or **Request publishing**) in the upper right
+4. When everything is ready, click **Activate** (or **Request publishing**) in the upper right
    corner to make the offering visible to everybody.
 
     ![Activate button on a draft offering](../img/offering-activate-button.png)
@@ -149,6 +160,41 @@ first. Waldur can also hold the agent's configuration for the offering: see
 !!! tip
     To manage offerings as code, use the `offering` module of the `waldur.marketplace`
     [Ansible collection](../../integrator-guide/ansible/index.md).
+
+
+### Create a site agent offering from a template
+
+An offering template sets up a site agent offering in one go: its components, plans and prices,
+and the site agent configuration. Staff publish the templates, see
+[Offering templates](../staff-users/offering-templates.md).
+
+1. Click **Add** in the offering list, then **Create from template** in the dialog.
+2. **Template**: choose a published offering template.
+3. **Basics**: enter the offering's name and category. If you did not start from a service
+   provider's offering list, choose the service provider as well.
+4. **Parameters**: fill in what the template asks for, such as the cluster's backend ID. A
+   template without parameters asks for nothing here.
+5. **Agent roles**: keep the backend the template uses for each role, choose another one, or
+   **Off**. Under **Settings the chosen backends need**, enter the settings the template does not
+   set and the chosen backends cannot run without.
+6. **Review**: check the components, plans and prices and the agent configuration. Waldur checks
+   the offering as the site agent would; errors must be resolved before the offering can be
+   created, warnings may be intended.
+7. Click **Create**. The offering is created as a draft.
+
+![Agent roles step of the new offering from a template](../img/offering-from-template-agent-roles.png)
+
+The offering keeps no link to the template: a later change of the template changes nothing in
+it. To see where it differs from its template, see
+[Compare with the offering template](site-agent-configuration.md#compare-with-the-offering-template).
+
+Through the API this is
+`POST /api/marketplace-offering-templates/<template UUID>/create_offering/` with the organization
+in `customer`, the offering's `name` and `category`, and the parameter values in `parameters`.
+`agent_roles` replaces the template's role backends, and `backend_settings` is merged over the
+template's backend settings. Secrets are
+refused there. Add `"dry_run": true` to check the offering and see its findings without creating
+it. Creating an offering from a template needs the same permission as creating any offering.
 
 ## Configuring billing model per component
 
