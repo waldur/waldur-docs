@@ -8109,6 +8109,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Audit events">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#tool-call-records" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tool call records
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -24424,6 +24441,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Audit events">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#tool-call-records" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tool call records
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -24705,7 +24739,7 @@ authorization then ask again for the scope; others have to be reconnected.</p>
 <tr>
 <td><code>mcp_tool_called</code></td>
 <td><code>mcp</code></td>
-<td>A client called a tool. It names the user, the client and the tool, but not the arguments.</td>
+<td>A client called a tool. It names the user, the client, the tool and how the call ended, but not the arguments. See <a href="#tool-call-records">Tool call records</a>.</td>
 </tr>
 <tr>
 <td><code>oauth_consent_granted</code></td>
@@ -24741,11 +24775,41 @@ authorization then ask again for the scope; others have to be reconnected.</p>
 </table>
 <p>The last two come from the input checks the MCP server shares with the AI assistant.
 When the checks block a call, the client gets "Unable to process this request. Please try
-rephrasing." The <code>chat</code> group is offered for subscription only while
-<code>AI_ASSISTANT_ENABLED</code> is on, so with only the MCP server on, these events are recorded
-but nobody can subscribe to them.</p>
+rephrasing." The <code>chat</code> group is offered for subscription while <code>AI_ASSISTANT_ENABLED</code> or
+<code>MCP_ENABLED</code> is on.</p>
 <p>A personal access token also raises its own events, such as <code>pat_used_from_new_ip</code>,
 since <code>/mcp</code> checks it on every request, as the REST API does.</p>
+<h3 id="tool-call-records">Tool call records</h3>
+<p>An agent can call one tool hundreds of times for one task, so Waldur doesn't record every
+call. Per personal access token (or per OAuth client and user), client address and tool,
+the first call in a 10-minute window gets an <code>mcp_tool_called</code> record. It's written before
+the tool runs, so nothing is read without a record of who read it. The window's later
+calls are counted on that record. A call from another address always gets a record of
+its own, so a token used from somewhere new shows where it was used.</p>
+<table>
+<thead>
+<tr>
+<th>Context field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>outcome</code></td>
+<td>How the recorded call ended: <code>success</code>; <code>validation_error</code>, the tool refused the arguments, such as a malformed UUID; <code>tool_error</code>, the tool reported a failure, such as an object it didn't find or the caller can't see; <code>refused</code>, Waldur didn't run the tool, because of a permission or the input checks; or <code>error</code>, the tool failed or took too long. The message ends with the same, such as "It succeeded."</td>
+</tr>
+<tr>
+<td><code>repeated_success</code>, <code>repeated_validation_error</code>, <code>repeated_tool_error</code>, <code>repeated_refused</code>, <code>repeated_error</code></td>
+<td>The window's later calls, by outcome. Left out when zero. When the recorded call didn't succeed but a later one did, the message also ends with "Later calls succeeded."</td>
+</tr>
+<tr>
+<td><code>user_agent</code></td>
+<td>The client's <code>User-Agent</code>, cut to 256 characters. Like the IP address, only staff and support see it.</td>
+</tr>
+</tbody>
+</table>
+<p>A record is sent to event subscriptions when it's written, before the call ends, so a
+notification carries neither the outcome nor the later calls.</p>
 <h2 id="size-the-database-connections">Size the database connections</h2>
 <p>Each MCP server process holds up to four Postgres connections, one per database thread.
 Set the number with <code>--db-threads</code>: <code>waldur.mcp.dbThreads</code> in Helm, or
