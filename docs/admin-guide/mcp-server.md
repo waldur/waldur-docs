@@ -229,7 +229,7 @@ authorization then ask again for the scope; others have to be reconnected.
 
 | Event | Group | When |
 |-------|-------|------|
-| `mcp_tool_called` | `mcp` | A client called a tool. It names the user, the client and the tool, but not the arguments. |
+| `mcp_tool_called` | `mcp` | A client called a tool. It names the user, the client, the tool and how the call ended, but not the arguments. See [Tool call records](#tool-call-records). |
 | `oauth_consent_granted` | `auth` | A user approved a client. It names the client, its client ID, the host the browser was sent back to, and the scopes. |
 | `oauth_consent_denied` | `auth` | A user refused a client. |
 | `oauth_connected_app_revoked` | `auth` | A user revoked a connected app. |
@@ -239,12 +239,29 @@ authorization then ask again for the scope; others have to be reconnected.
 
 The last two come from the input checks the MCP server shares with the AI assistant.
 When the checks block a call, the client gets "Unable to process this request. Please try
-rephrasing." The `chat` group is offered for subscription only while
-`AI_ASSISTANT_ENABLED` is on, so with only the MCP server on, these events are recorded
-but nobody can subscribe to them.
+rephrasing." The `chat` group is offered for subscription while `AI_ASSISTANT_ENABLED` or
+`MCP_ENABLED` is on.
 
 A personal access token also raises its own events, such as `pat_used_from_new_ip`,
 since `/mcp` checks it on every request, as the REST API does.
+
+### Tool call records
+
+An agent can call one tool hundreds of times for one task, so Waldur doesn't record every
+call. Per personal access token (or per OAuth client and user), client address and tool,
+the first call in a 10-minute window gets an `mcp_tool_called` record. It's written before
+the tool runs, so nothing is read without a record of who read it. The window's later
+calls are counted on that record. A call from another address always gets a record of
+its own, so a token used from somewhere new shows where it was used.
+
+| Context field | Meaning |
+|---------------|---------|
+| `outcome` | How the recorded call ended: `success`; `validation_error`, the tool refused the arguments, such as a malformed UUID; `tool_error`, the tool reported a failure, such as an object it didn't find or the caller can't see; `refused`, Waldur didn't run the tool, because of a permission or the input checks; or `error`, the tool failed or took too long. The message ends with the same, such as "It succeeded." |
+| `repeated_success`, `repeated_validation_error`, `repeated_tool_error`, `repeated_refused`, `repeated_error` | The window's later calls, by outcome. Left out when zero. When the recorded call didn't succeed but a later one did, the message also ends with "Later calls succeeded." |
+| `user_agent` | The client's `User-Agent`, cut to 256 characters. Like the IP address, only staff and support see it. |
+
+A record is sent to event subscriptions when it's written, before the call ends, so a
+notification carries neither the outcome nor the later calls.
 
 ## Size the database connections
 
