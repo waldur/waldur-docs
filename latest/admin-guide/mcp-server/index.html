@@ -24562,6 +24562,7 @@ needs later mastermind and homeport images.</p>
    every user. To give them only to some users, leave it off and turn on the <strong>Personal
    access tokens</strong> option when editing each of those users.</li>
 </ol>
+<p><a class="glightbox" data-type="image" data-width="100%" data-height="auto" href="../img/mcp-server-settings.png" data-desc-position="bottom"><img alt="The MCP server settings, with MCP_ENABLED on and the resource URL set" src="../img/mcp-server-settings.png"></a></p>
 <p>While <code>MCP_ENABLED</code> is off, <code>/mcp</code>, its metadata and the OAuth endpoints answer 404, and
 the portal hides <strong>Connected apps</strong>.</p>
 <h3 id="check-the-mcp-server">Check the MCP server</h3>
@@ -24648,6 +24649,14 @@ API. Set it in the settings file, <code>override.conf.py</code>, to the number o
 to the header, or to 0 when the API is reached without a proxy. Helm sets it from
 <code>waldur.trustedProxyCount</code>. Up to 8.1.5-rc.4 the limit read a separate
 <code>MCP_OAUTH_TRUSTED_PROXY_COUNT</code>; later releases ignore it.</p>
+<p>The MCP server reads the client's address from <code>X-Forwarded-For</code> with the same
+<code>TRUSTED_PROXY_COUNT</code>. It checks a personal access token's allowed networks, and
+organizations' and offerings' access subnets, against that address, and records it on each
+<code>mcp_tool_called</code> event, so the count has to match the proxies in front of <code>/mcp</code> as well.
+If the count is higher than the number of addresses in the header, the address can't be
+determined: the server then refuses tokens limited to allowed networks, and hides every
+organization and resource limited to some networks from clients of users other than staff
+and support.</p>
 <h2 id="let-cloud-hosted-clients-reach-waldur">Let cloud-hosted clients reach Waldur</h2>
 <p>Claude.ai, Claude Desktop's connectors, ChatGPT, Atlassian Rovo and Microsoft Copilot
 Studio connect from their vendors' clouds, not from the user's computer. For them, <code>/mcp</code>
@@ -24657,6 +24666,14 @@ certificate:</p>
 <li>Claude connects only on port 443.</li>
 <li>An IP allow-list in front of the API, and a personal access token's allowed networks,
   must let the vendor's addresses in. The vendors publish them.</li>
+<li>The tools apply organizations' network rules by the client's address, as REST does
+  by the browser's. An organization that limits portal sign-in to its
+  <a href="../../user-guide/customer-organization/resource-access-subnets/">access subnets</a> is
+  hidden from a client calling from the vendor's cloud, and so are resources whose offering
+  conceals them from addresses outside their access subnets. Staff and support users are
+  exempt. The user guide
+  explains this to users in
+  <a href="../../user-guide/end-users/mcp-clients/#when-a-client-sees-less-than-the-portal">When a client sees less than the portal</a>.</li>
 </ul>
 <p>Clients that run on the user's computer, such as Claude Code, Cursor and VS Code, need
 only what the user's browser needs to reach the portal.</p>
@@ -24810,6 +24827,13 @@ its own, so a token used from somewhere new shows where it was used.</p>
 </table>
 <p>A record is sent to event subscriptions when it's written, before the call ends, so a
 notification carries neither the outcome nor the later calls.</p>
+<p>Staff and support read the records under <strong>Support &gt; Logs &gt; Audit logs</strong>: search for <code>MCP
+tool</code>, and expand a row for its address and event type. The message ends with the outcome.
+The repeat counts and the <code>User-Agent</code> are in the event's <code>context</code>, which the events API
+returns, for example <code>GET /api/events/?event_type=mcp_tool_called</code>. Users see their own
+records in the <strong>Audit logs</strong> tab under their profile, with <strong>All related events</strong> on,
+without the address or <code>User-Agent</code>.</p>
+<p><a class="glightbox" data-type="image" data-width="100%" data-height="auto" href="../img/mcp-tool-call-audit.png" data-desc-position="bottom"><img alt="Tool call records in the audit log, one expanded" src="../img/mcp-tool-call-audit.png"></a></p>
 <h2 id="size-the-database-connections">Size the database connections</h2>
 <p>Each MCP server process holds up to four Postgres connections, one per database thread.
 Set the number with <code>--db-threads</code>: <code>waldur.mcp.dbThreads</code> in Helm, or

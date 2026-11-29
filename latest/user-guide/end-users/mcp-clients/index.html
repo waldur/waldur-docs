@@ -1216,6 +1216,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#when-a-client-sees-less-than-the-portal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When a client sees less than the portal
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#fix-a-client-that-doesnt-connect" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -24584,6 +24595,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#when-a-client-sees-less-than-the-portal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When a client sees less than the portal
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#fix-a-client-that-doesnt-connect" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -24615,16 +24637,23 @@ Model Context Protocol (MCP). Ask them about your organizations, projects, resou
 orders, costs and the marketplace, and they call Waldur's tools to answer. The tools
 only read: a client can't change anything in Waldur.</p>
 <p>A client acts as you. It sees what you see in the portal, with your roles in
-organizations and projects. For the tools it can call, see <a href="../mcp-tools/">MCP tools</a>.</p>
+organizations and projects, and within your organizations' network rules for the address
+it connects from. See <a href="#when-a-client-sees-less-than-the-portal">When a client sees less than the portal</a>.
+For the tools it can call, see <a href="../mcp-tools/">MCP tools</a>.</p>
 <h2 id="what-you-need-to-connect-a-client">What you need to connect a client</h2>
 <ul>
 <li><strong>The server URL.</strong> It is <code>/mcp</code> on your portal's API address, such as
-  <code>https://api.example.com/mcp</code>. Ask your Waldur administrator if you don't know the API
-  address. Enter the URL exactly, without a slash at the end.</li>
+  <code>https://api.example.com/mcp</code>. The portal shows it under <strong>Profile &gt; Credentials &gt;
+  Connected apps</strong>, in <strong>Connect an AI client</strong>; expand it if it is closed. Enter the URL exactly, without a slash
+  at the end.</li>
 <li><strong>A way to sign in.</strong> Most clients sign in with OAuth: they open Waldur in your
   browser, and you approve them there. Some clients take a personal access token
   instead. See <a href="#sign-in-with-oauth-or-a-personal-access-token">Sign in with OAuth or a personal access token</a>.</li>
 </ul>
+<p><strong>Connect an AI client</strong> also gives the command that adds Waldur to Claude Code, and a
+configuration to paste into other clients. If it says that sign-in from AI clients is not
+set up, ask your administrator to set it up.</p>
+<p><a class="glightbox" data-type="image" data-width="100%" data-height="auto" href="../../img/mcp-connect-guide.png" data-desc-position="bottom"><img alt="Connect an AI client, with the server URL and the Claude Code command" src="../../img/mcp-connect-guide.png"></a></p>
 <p>Some clients connect from the vendor's cloud rather than from your computer: Claude.ai
 and Claude Desktop's connectors, ChatGPT, Atlassian Rovo and Microsoft Copilot Studio. They reach Waldur only if your
 portal's API is reachable from the internet.</p>
@@ -24632,8 +24661,10 @@ portal's API is reachable from the internet.</p>
 <p><strong>OAuth</strong> is the default for most clients. The client opens Waldur's consent page in your
 browser. Sign in to the portal if asked. Check the <strong>Application</strong> name, and the
 address under <strong>Sends you back to</strong>, which should belong to the client you are
-connecting. Then select <strong>Allow</strong>. The client renews its access by itself, and loses it
+connecting. A client that registered itself chooses its own name, and the page says that
+Waldur hasn't checked it, so the address is the better guide. Then select <strong>Allow</strong>. The client renews its access by itself, and loses it
 after 30 days without use.</p>
+<p><a class="glightbox" data-type="image" data-width="100%" data-height="auto" href="../../img/mcp-consent.png" data-desc-position="bottom"><img alt="The consent page, asking to allow a client to read your Waldur data" src="../../img/mcp-consent.png"></a></p>
 <p><strong>A personal access token</strong> suits clients that take a fixed <code>Authorization</code> header. Not
 every token works on <code>/mcp</code>. See
 <a href="#use-a-personal-access-token">Use a personal access token</a>.</p>
@@ -24852,6 +24883,7 @@ Waldur can't give it less. So when you approve a client, Waldur adds the <code>m
 app gets your staff access</strong> or <strong>This app gets your support access</strong>. The client will
 be able to see what your account can see anywhere in the portal, not only in your own
 organizations and projects. Select <strong>Allow</strong> only if you trust the client with that.</p>
+<p><a class="glightbox" data-type="image" data-width="100%" data-height="auto" href="../../img/mcp-consent-staff.png" data-desc-position="bottom"><img alt="The consent page for a staff user, warning that the app gets staff access" src="../../img/mcp-consent-staff.png"></a></p>
 <p>A client you connected before you became staff or support, or before your Waldur added
 this scope at approval, holds a token without it. Its calls fail with
 <code>insufficient_scope</code>. Some clients then start the sign-in again by themselves; otherwise,
@@ -24860,10 +24892,15 @@ reconnect the client.</p>
 <p>Open <strong>Profile &gt; Credentials &gt; Connected apps</strong> to see the clients you have approved.
 Each row shows the client's name and host, how it registered with Waldur, its scopes,
 when you first authorized it and when it last called Waldur.</p>
-<p>To end a client's access, select <strong>Revoke</strong> on its row. Waldur deletes the client's
-tokens at once, and the client has to ask for your approval again to reconnect.</p>
+<p><a class="glightbox" data-type="image" data-width="100%" data-height="auto" href="../../img/mcp-connected-apps.png" data-desc-position="bottom"><img alt="Connected apps, listing an approved client with its scope and last use" src="../../img/mcp-connected-apps.png"></a></p>
+<p>To end a client's access, open the actions menu on its row and select <strong>Revoke</strong>. Waldur
+deletes the client's tokens at once, and the client has to ask for your approval again to
+reconnect.</p>
 <p>Only you see your connected apps. They can't be managed while you are signed in with a
 token.</p>
+<p>To see which tools your clients called, open the <strong>Audit logs</strong> tab under your profile, and
+turn on <strong>All related events</strong>. Waldur records a client's first call of each tool in a
+10-minute window, and how it ended.</p>
 <h2 id="use-a-personal-access-token">Use a personal access token</h2>
 <p>Create a token under <strong>Profile &gt; Credentials &gt; Personal access tokens</strong>, as described in
 <a href="../personal-access-tokens/">Personal access tokens</a>, and give the client this header:</p>
@@ -24880,6 +24917,24 @@ token.</p>
 <p>The token's scopes also limit the tools the client lists. Its <strong>Allowed networks</strong>
 apply too: the address Waldur checks is that of the client, which for a client in the
 vendor's cloud is not your own.</p>
+<h2 id="when-a-client-sees-less-than-the-portal">When a client sees less than the portal</h2>
+<p>Waldur applies your organizations' network rules to a client as it does to your browser,
+by the address the client connects from:</p>
+<ul>
+<li>An organization that allows portal sign-in only from its
+  <a href="../../customer-organization/resource-access-subnets/">access subnets</a> is hidden from a
+  client that connects from another address, together with its projects, resources,
+  orders and costs.</li>
+<li>A resource of an offering that
+  <a href="../../customer-organization/resource-access-subnets/#concealing-restricted-resources-optional">conceals restricted resources</a>
+  is hidden from a client that connects from outside the resource's access subnets.</li>
+</ul>
+<p>A client that connects from its vendor's cloud, such as Claude.ai, ChatGPT, Atlassian Rovo
+or Microsoft Copilot Studio, uses the vendor's addresses, not yours. It doesn't see such an
+organization or resource, even while you see it in the portal. A client that runs on your
+computer, such as Claude Code, Cursor or VS Code, connects from your address, and sees what
+your browser sees from the same network.</p>
+<p>These rules don't apply to staff and support users.</p>
 <h2 id="fix-a-client-that-doesnt-connect">Fix a client that doesn't connect</h2>
 <table>
 <thead>
@@ -24912,6 +24967,10 @@ vendor's cloud is not your own.</p>
 <tr>
 <td>A tool answers "An error occurred while executing the tool."</td>
 <td>The tool failed, or took too long. Ask for less at once, such as one project rather than all of them. If it keeps failing, tell your administrator.</td>
+</tr>
+<tr>
+<td>The client doesn't find an organization or resource that you see in the portal</td>
+<td>The organization, or the resource's offering, limits access to some networks, and the client connects from another address. See <a href="#when-a-client-sees-less-than-the-portal">When a client sees less than the portal</a>.</td>
 </tr>
 <tr>
 <td>The client signs in but lists fewer tools than <a href="../mcp-tools/">MCP tools</a></td>

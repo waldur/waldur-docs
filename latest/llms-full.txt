@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-11-29T03:03:54.082317Z
+Generated: 2026-11-29T08:34:40.038988Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -106348,16 +106348,25 @@ orders, costs and the marketplace, and they call Waldur's tools to answer. The t
 only read: a client can't change anything in Waldur.
 
 A client acts as you. It sees what you see in the portal, with your roles in
-organizations and projects. For the tools it can call, see [MCP tools](mcp-tools.md).
+organizations and projects, and within your organizations' network rules for the address
+it connects from. See [When a client sees less than the portal](#when-a-client-sees-less-than-the-portal).
+For the tools it can call, see [MCP tools](mcp-tools.md).
 
 ## What you need to connect a client
 
 - **The server URL.** It is `/mcp` on your portal's API address, such as
-  `https://api.example.com/mcp`. Ask your Waldur administrator if you don't know the API
-  address. Enter the URL exactly, without a slash at the end.
+  `https://api.example.com/mcp`. The portal shows it under **Profile > Credentials >
+  Connected apps**, in **Connect an AI client**; expand it if it is closed. Enter the URL exactly, without a slash
+  at the end.
 - **A way to sign in.** Most clients sign in with OAuth: they open Waldur in your
   browser, and you approve them there. Some clients take a personal access token
   instead. See [Sign in with OAuth or a personal access token](#sign-in-with-oauth-or-a-personal-access-token).
+
+**Connect an AI client** also gives the command that adds Waldur to Claude Code, and a
+configuration to paste into other clients. If it says that sign-in from AI clients is not
+set up, ask your administrator to set it up.
+
+[Image: Connect an AI client, with the server URL and the Claude Code command]
 
 Some clients connect from the vendor's cloud rather than from your computer: Claude.ai
 and Claude Desktop's connectors, ChatGPT, Atlassian Rovo and Microsoft Copilot Studio. They reach Waldur only if your
@@ -106368,8 +106377,11 @@ portal's API is reachable from the internet.
 **OAuth** is the default for most clients. The client opens Waldur's consent page in your
 browser. Sign in to the portal if asked. Check the **Application** name, and the
 address under **Sends you back to**, which should belong to the client you are
-connecting. Then select **Allow**. The client renews its access by itself, and loses it
+connecting. A client that registered itself chooses its own name, and the page says that
+Waldur hasn't checked it, so the address is the better guide. Then select **Allow**. The client renews its access by itself, and loses it
 after 30 days without use.
+
+[Image: The consent page, asking to allow a client to read your Waldur data]
 
 **A personal access token** suits clients that take a fixed `Authorization` header. Not
 every token works on `/mcp`. See
@@ -106577,6 +106589,8 @@ app gets your staff access** or **This app gets your support access**. The clien
 be able to see what your account can see anywhere in the portal, not only in your own
 organizations and projects. Select **Allow** only if you trust the client with that.
 
+[Image: The consent page for a staff user, warning that the app gets staff access]
+
 A client you connected before you became staff or support, or before your Waldur added
 this scope at approval, holds a token without it. Its calls fail with
 `insufficient_scope`. Some clients then start the sign-in again by themselves; otherwise,
@@ -106588,11 +106602,18 @@ Open **Profile > Credentials > Connected apps** to see the clients you have appr
 Each row shows the client's name and host, how it registered with Waldur, its scopes,
 when you first authorized it and when it last called Waldur.
 
-To end a client's access, select **Revoke** on its row. Waldur deletes the client's
-tokens at once, and the client has to ask for your approval again to reconnect.
+[Image: Connected apps, listing an approved client with its scope and last use]
+
+To end a client's access, open the actions menu on its row and select **Revoke**. Waldur
+deletes the client's tokens at once, and the client has to ask for your approval again to
+reconnect.
 
 Only you see your connected apps. They can't be managed while you are signed in with a
 token.
+
+To see which tools your clients called, open the **Audit logs** tab under your profile, and
+turn on **All related events**. Waldur records a client's first call of each tool in a
+10-minute window, and how it ended.
 
 ## Use a personal access token
 
@@ -106615,6 +106636,27 @@ The token's scopes also limit the tools the client lists. Its **Allowed networks
 apply too: the address Waldur checks is that of the client, which for a client in the
 vendor's cloud is not your own.
 
+## When a client sees less than the portal
+
+Waldur applies your organizations' network rules to a client as it does to your browser,
+by the address the client connects from:
+
+- An organization that allows portal sign-in only from its
+  [access subnets](../customer-organization/resource-access-subnets.md) is hidden from a
+  client that connects from another address, together with its projects, resources,
+  orders and costs.
+- A resource of an offering that
+  [conceals restricted resources](../customer-organization/resource-access-subnets.md#concealing-restricted-resources-optional)
+  is hidden from a client that connects from outside the resource's access subnets.
+
+A client that connects from its vendor's cloud, such as Claude.ai, ChatGPT, Atlassian Rovo
+or Microsoft Copilot Studio, uses the vendor's addresses, not yours. It doesn't see such an
+organization or resource, even while you see it in the portal. A client that runs on your
+computer, such as Claude Code, Cursor or VS Code, connects from your address, and sees what
+your browser sees from the same network.
+
+These rules don't apply to staff and support users.
+
 ## Fix a client that doesn't connect
 
 | What the client reports | What to do |
@@ -106625,6 +106667,7 @@ vendor's cloud is not your own.
 | The browser shows "Invalid sign-in request" | The client's sign-in request is malformed, or names a server that this portal doesn't serve. Check the URL. |
 | A tool answers "Unable to process this request. Please try rephrasing." | Waldur's input checks refused the tool's arguments, for example text that reads like instructions to the model, or a secret such as a private key. Ask again in other words, and leave secrets out. |
 | A tool answers "An error occurred while executing the tool." | The tool failed, or took too long. Ask for less at once, such as one project rather than all of them. If it keeps failing, tell your administrator. |
+| The client doesn't find an organization or resource that you see in the portal | The organization, or the resource's offering, limits access to some networks, and the client connects from another address. See [When a client sees less than the portal](#when-a-client-sees-less-than-the-portal). |
 | The client signs in but lists fewer tools than [MCP tools](mcp-tools.md) | Some tools depend on your role, your token's scopes and the portal's settings. See [Which tools your client lists](mcp-tools.md#which-tools-your-client-lists). |
 
 ---
@@ -106638,7 +106681,9 @@ An AI client connected to Waldur's MCP server can call the tools on this page. T
 one, see [Connect AI clients over MCP](mcp-clients.md).
 
 Every tool only reads. None of them changes anything in Waldur. A tool sees what you
-see in the portal, with your roles in organizations and projects. Your client lists each
+see in the portal, with your roles in organizations and projects, and within your
+organizations' network rules for the address your client connects from. See
+[When a client sees less than the portal](mcp-clients.md#when-a-client-sees-less-than-the-portal). Your client lists each
 tool with its full input and output schemas, so this page only summarizes them.
 
 ## Which tools your client lists
@@ -107139,6 +107184,10 @@ curl -H "Authorization: Bearer YOUR_TOKEN" https://waldur.example.com/api/custom
 ```
 
 The token respects the **scope ceiling model**: effective permissions are the intersection of the token's scopes and your current roles. A token cannot grant more access than you have.
+
+### Using a token with an AI client { data-requires="setting:MCP_ENABLED" }
+
+AI clients that connect to Waldur's MCP server, such as Claude Code or Cursor, can sign in with a token instead of OAuth. The MCP server refuses some tokens that work on the REST API, such as a token restricted to specific entities. See [Use a personal access token](mcp-clients.md#use-a-personal-access-token) in the MCP guide.
 
 ## Managing tokens
 
@@ -117189,6 +117238,13 @@ MIT — Copyright (c) 2025-2026 OpenNode OÜ.
 
 # Waldur MCP server
 
+!!! note "Superseded by the remote MCP server"
+    Waldur now serves MCP itself, on `/mcp` of the API's address. AI clients such as
+    Claude, ChatGPT, Cursor and VS Code connect to it by URL and sign in with OAuth, with
+    nothing to install. See [Connect AI clients over MCP](../../user-guide/end-users/mcp-clients.md)
+    and, for operators, [Remote MCP server](../../admin-guide/mcp-server.md). This page
+    describes the earlier local package for Claude Desktop.
+
 Waldur MCP server enables integration between Waldur instance and Claude Desktop by implementing the Model Context Protocol (MCP). This allows Claude to interact with your Waldur instance directly.
 
 ## Quickstart
@@ -117216,7 +117272,7 @@ uv pip install waldur-mcp-server
 ### Generate Waldur Token
 
 1. Log in to your Waldur instance
-2. Navigate to Username > Credentials > API Token
+2. Navigate to **Profile > Credentials > API token**
 3. Generate a new token with appropriate token lifetime - you'll need it for configuration
 
 ### Claude Desktop MCP Server Configuration
@@ -122336,6 +122392,8 @@ needs later mastermind and homeport images.
    every user. To give them only to some users, leave it off and turn on the **Personal
    access tokens** option when editing each of those users.
 
+[Image: The MCP server settings, with MCP_ENABLED on and the resource URL set]
+
 While `MCP_ENABLED` is off, `/mcp`, its metadata and the OAuth endpoints answer 404, and
 the portal hides **Connected apps**.
 
@@ -122413,6 +122471,15 @@ to the header, or to 0 when the API is reached without a proxy. Helm sets it fro
 `waldur.trustedProxyCount`. Up to 8.1.5-rc.4 the limit read a separate
 `MCP_OAUTH_TRUSTED_PROXY_COUNT`; later releases ignore it.
 
+The MCP server reads the client's address from `X-Forwarded-For` with the same
+`TRUSTED_PROXY_COUNT`. It checks a personal access token's allowed networks, and
+organizations' and offerings' access subnets, against that address, and records it on each
+`mcp_tool_called` event, so the count has to match the proxies in front of `/mcp` as well.
+If the count is higher than the number of addresses in the header, the address can't be
+determined: the server then refuses tokens limited to allowed networks, and hides every
+organization and resource limited to some networks from clients of users other than staff
+and support.
+
 ## Let cloud-hosted clients reach Waldur
 
 Claude.ai, Claude Desktop's connectors, ChatGPT, Atlassian Rovo and Microsoft Copilot
@@ -122423,6 +122490,14 @@ certificate:
 - Claude connects only on port 443.
 - An IP allow-list in front of the API, and a personal access token's allowed networks,
   must let the vendor's addresses in. The vendors publish them.
+- The tools apply organizations' network rules by the client's address, as REST does
+  by the browser's. An organization that limits portal sign-in to its
+  [access subnets](../user-guide/customer-organization/resource-access-subnets.md) is
+  hidden from a client calling from the vendor's cloud, and so are resources whose offering
+  conceals them from addresses outside their access subnets. Staff and support users are
+  exempt. The user guide
+  explains this to users in
+  [When a client sees less than the portal](../user-guide/end-users/mcp-clients.md#when-a-client-sees-less-than-the-portal).
 
 Clients that run on the user's computer, such as Claude Code, Cursor and VS Code, need
 only what the user's browser needs to reach the portal.
@@ -122541,6 +122616,15 @@ its own, so a token used from somewhere new shows where it was used.
 
 A record is sent to event subscriptions when it's written, before the call ends, so a
 notification carries neither the outcome nor the later calls.
+
+Staff and support read the records under **Support > Logs > Audit logs**: search for `MCP
+tool`, and expand a row for its address and event type. The message ends with the outcome.
+The repeat counts and the `User-Agent` are in the event's `context`, which the events API
+returns, for example `GET /api/events/?event_type=mcp_tool_called`. Users see their own
+records in the **Audit logs** tab under their profile, with **All related events** on,
+without the address or `User-Agent`.
+
+[Image: Tool call records in the audit log, one expanded]
 
 ## Size the database connections
 
