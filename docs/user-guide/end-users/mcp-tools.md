@@ -10,7 +10,9 @@ An AI client connected to Waldur's MCP server can call the tools on this page. T
 one, see [Connect AI clients over MCP](mcp-clients.md).
 
 Every tool only reads. None of them changes anything in Waldur. A tool sees what you
-see in the portal, with your roles in organizations and projects. Your client lists each
+see in the portal, with your roles in organizations and projects, and within your
+organizations' network rules for the address your client connects from. See
+[When a client sees less than the portal](mcp-clients.md#when-a-client-sees-less-than-the-portal). Your client lists each
 tool with its full input and output schemas, so this page only summarizes them.
 
 ## Which tools your client lists

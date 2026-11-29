@@ -54,6 +54,10 @@ curl -H "Authorization: Bearer YOUR_TOKEN" https://waldur.example.com/api/custom
 
 The token respects the **scope ceiling model**: effective permissions are the intersection of the token's scopes and your current roles. A token cannot grant more access than you have.
 
+### Using a token with an AI client { data-requires="setting:MCP_ENABLED" }
+
+AI clients that connect to Waldur's MCP server, such as Claude Code or Cursor, can sign in with a token instead of OAuth. The MCP server refuses some tokens that work on the REST API, such as a token restricted to specific entities. See [Use a personal access token](mcp-clients.md#use-a-personal-access-token) in the MCP guide.
+
 ## Managing tokens
 
 ### Viewing token details

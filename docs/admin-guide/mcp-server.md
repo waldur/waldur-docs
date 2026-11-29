@@ -57,6 +57,8 @@ needs later mastermind and homeport images.
    every user. To give them only to some users, leave it off and turn on the **Personal
    access tokens** option when editing each of those users.
 
+![The MCP server settings, with MCP_ENABLED on and the resource URL set](img/mcp-server-settings.png)
+
 While `MCP_ENABLED` is off, `/mcp`, its metadata and the OAuth endpoints answer 404, and
 the portal hides **Connected apps**.
 
@@ -134,6 +136,15 @@ to the header, or to 0 when the API is reached without a proxy. Helm sets it fro
 `waldur.trustedProxyCount`. Up to 8.1.5-rc.4 the limit read a separate
 `MCP_OAUTH_TRUSTED_PROXY_COUNT`; later releases ignore it.
 
+The MCP server reads the client's address from `X-Forwarded-For` with the same
+`TRUSTED_PROXY_COUNT`. It checks a personal access token's allowed networks, and
+organizations' and offerings' access subnets, against that address, and records it on each
+`mcp_tool_called` event, so the count has to match the proxies in front of `/mcp` as well.
+If the count is higher than the number of addresses in the header, the address can't be
+determined: the server then refuses tokens limited to allowed networks, and hides every
+organization and resource limited to some networks from clients of users other than staff
+and support.
+
 ## Let cloud-hosted clients reach Waldur
 
 Claude.ai, Claude Desktop's connectors, ChatGPT, Atlassian Rovo and Microsoft Copilot
@@ -144,6 +155,14 @@ certificate:
 - Claude connects only on port 443.
 - An IP allow-list in front of the API, and a personal access token's allowed networks,
   must let the vendor's addresses in. The vendors publish them.
+- The tools apply organizations' network rules by the client's address, as REST does
+  by the browser's. An organization that limits portal sign-in to its
+  [access subnets](../user-guide/customer-organization/resource-access-subnets.md) is
+  hidden from a client calling from the vendor's cloud, and so are resources whose offering
+  conceals them from addresses outside their access subnets. Staff and support users are
+  exempt. The user guide
+  explains this to users in
+  [When a client sees less than the portal](../user-guide/end-users/mcp-clients.md#when-a-client-sees-less-than-the-portal).
 
 Clients that run on the user's computer, such as Claude Code, Cursor and VS Code, need
 only what the user's browser needs to reach the portal.
@@ -262,6 +281,15 @@ its own, so a token used from somewhere new shows where it was used.
 
 A record is sent to event subscriptions when it's written, before the call ends, so a
 notification carries neither the outcome nor the later calls.
+
+Staff and support read the records under **Support > Logs > Audit logs**: search for `MCP
+tool`, and expand a row for its address and event type. The message ends with the outcome.
+The repeat counts and the `User-Agent` are in the event's `context`, which the events API
+returns, for example `GET /api/events/?event_type=mcp_tool_called`. Users see their own
+records in the **Audit logs** tab under their profile, with **All related events** on,
+without the address or `User-Agent`.
+
+![Tool call records in the audit log, one expanded](img/mcp-tool-call-audit.png)
 
 ## Size the database connections
 
