@@ -11,16 +11,25 @@ orders, costs and the marketplace, and they call Waldur's tools to answer. The t
 only read: a client can't change anything in Waldur.
 
 A client acts as you. It sees what you see in the portal, with your roles in
-organizations and projects. For the tools it can call, see [MCP tools](mcp-tools.md).
+organizations and projects, and within your organizations' network rules for the address
+it connects from. See [When a client sees less than the portal](#when-a-client-sees-less-than-the-portal).
+For the tools it can call, see [MCP tools](mcp-tools.md).
 
 ## What you need to connect a client
 
 - **The server URL.** It is `/mcp` on your portal's API address, such as
-  `https://api.example.com/mcp`. Ask your Waldur administrator if you don't know the API
-  address. Enter the URL exactly, without a slash at the end.
+  `https://api.example.com/mcp`. The portal shows it under **Profile > Credentials >
+  Connected apps**, in **Connect an AI client**; expand it if it is closed. Enter the URL exactly, without a slash
+  at the end.
 - **A way to sign in.** Most clients sign in with OAuth: they open Waldur in your
   browser, and you approve them there. Some clients take a personal access token
   instead. See [Sign in with OAuth or a personal access token](#sign-in-with-oauth-or-a-personal-access-token).
+
+**Connect an AI client** also gives the command that adds Waldur to Claude Code, and a
+configuration to paste into other clients. If it says that sign-in from AI clients is not
+set up, ask your administrator to set it up.
+
+![Connect an AI client, with the server URL and the Claude Code command](../img/mcp-connect-guide.png)
 
 Some clients connect from the vendor's cloud rather than from your computer: Claude.ai
 and Claude Desktop's connectors, ChatGPT, Atlassian Rovo and Microsoft Copilot Studio. They reach Waldur only if your
@@ -31,8 +40,11 @@ portal's API is reachable from the internet.
 **OAuth** is the default for most clients. The client opens Waldur's consent page in your
 browser. Sign in to the portal if asked. Check the **Application** name, and the
 address under **Sends you back to**, which should belong to the client you are
-connecting. Then select **Allow**. The client renews its access by itself, and loses it
+connecting. A client that registered itself chooses its own name, and the page says that
+Waldur hasn't checked it, so the address is the better guide. Then select **Allow**. The client renews its access by itself, and loses it
 after 30 days without use.
+
+![The consent page, asking to allow a client to read your Waldur data](../img/mcp-consent.png)
 
 **A personal access token** suits clients that take a fixed `Authorization` header. Not
 every token works on `/mcp`. See
@@ -240,6 +252,8 @@ app gets your staff access** or **This app gets your support access**. The clien
 be able to see what your account can see anywhere in the portal, not only in your own
 organizations and projects. Select **Allow** only if you trust the client with that.
 
+![The consent page for a staff user, warning that the app gets staff access](../img/mcp-consent-staff.png)
+
 A client you connected before you became staff or support, or before your Waldur added
 this scope at approval, holds a token without it. Its calls fail with
 `insufficient_scope`. Some clients then start the sign-in again by themselves; otherwise,
@@ -251,11 +265,18 @@ Open **Profile > Credentials > Connected apps** to see the clients you have appr
 Each row shows the client's name and host, how it registered with Waldur, its scopes,
 when you first authorized it and when it last called Waldur.
 
-To end a client's access, select **Revoke** on its row. Waldur deletes the client's
-tokens at once, and the client has to ask for your approval again to reconnect.
+![Connected apps, listing an approved client with its scope and last use](../img/mcp-connected-apps.png)
+
+To end a client's access, open the actions menu on its row and select **Revoke**. Waldur
+deletes the client's tokens at once, and the client has to ask for your approval again to
+reconnect.
 
 Only you see your connected apps. They can't be managed while you are signed in with a
 token.
+
+To see which tools your clients called, open the **Audit logs** tab under your profile, and
+turn on **All related events**. Waldur records a client's first call of each tool in a
+10-minute window, and how it ended.
 
 ## Use a personal access token
 
@@ -278,6 +299,27 @@ The token's scopes also limit the tools the client lists. Its **Allowed networks
 apply too: the address Waldur checks is that of the client, which for a client in the
 vendor's cloud is not your own.
 
+## When a client sees less than the portal
+
+Waldur applies your organizations' network rules to a client as it does to your browser,
+by the address the client connects from:
+
+- An organization that allows portal sign-in only from its
+  [access subnets](../customer-organization/resource-access-subnets.md) is hidden from a
+  client that connects from another address, together with its projects, resources,
+  orders and costs.
+- A resource of an offering that
+  [conceals restricted resources](../customer-organization/resource-access-subnets.md#concealing-restricted-resources-optional)
+  is hidden from a client that connects from outside the resource's access subnets.
+
+A client that connects from its vendor's cloud, such as Claude.ai, ChatGPT, Atlassian Rovo
+or Microsoft Copilot Studio, uses the vendor's addresses, not yours. It doesn't see such an
+organization or resource, even while you see it in the portal. A client that runs on your
+computer, such as Claude Code, Cursor or VS Code, connects from your address, and sees what
+your browser sees from the same network.
+
+These rules don't apply to staff and support users.
+
 ## Fix a client that doesn't connect
 
 | What the client reports | What to do |
@@ -288,4 +330,5 @@ vendor's cloud is not your own.
 | The browser shows "Invalid sign-in request" | The client's sign-in request is malformed, or names a server that this portal doesn't serve. Check the URL. |
 | A tool answers "Unable to process this request. Please try rephrasing." | Waldur's input checks refused the tool's arguments, for example text that reads like instructions to the model, or a secret such as a private key. Ask again in other words, and leave secrets out. |
 | A tool answers "An error occurred while executing the tool." | The tool failed, or took too long. Ask for less at once, such as one project rather than all of them. If it keeps failing, tell your administrator. |
+| The client doesn't find an organization or resource that you see in the portal | The organization, or the resource's offering, limits access to some networks, and the client connects from another address. See [When a client sees less than the portal](#when-a-client-sees-less-than-the-portal). |
 | The client signs in but lists fewer tools than [MCP tools](mcp-tools.md) | Some tools depend on your role, your token's scopes and the portal's settings. See [Which tools your client lists](mcp-tools.md#which-tools-your-client-lists). |
