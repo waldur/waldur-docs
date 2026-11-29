@@ -1,5 +1,76 @@
 # Changelog
 
+## 8.1.5-rc.6 - 2026-11-29
+
+### Highlights
+
+In this release the AI assistant and MCP clients can explain failed or stuck orders, diagnose resources, and say why a user can or cannot act on an object. They can also forecast when an allocation or credit runs out. Placing an order through the assistant is now safer: you see a preview first, and a VM order goes through only after the server confirms it. Call managers get bulk step decisions with a preview, panel evaluation exports, and archived calls that stay read-only. Service providers can import an existing site agent configuration file and create site-agent offerings from templates in a wizard.
+
+### What's New
+
+- **AI assistant and MCP:**
+    - The assistant and MCP clients can explain failed and stuck orders, diagnose resources, and explain why a user can or cannot act on an object.
+    - The assistant can list everything waiting on the user across all their roles.
+    - The assistant can forecast when an allocation or credit will run out at the current rate.
+    - The assistant can show a user's roles, reach, identities and findings, limited to what the caller is allowed to see.
+- **Safer orders from the assistant:**
+    - You can preview an order, plan change or termination in the assistant before it is placed.
+    - VM orders are placed only after a confirmation that the server issues and the portal sends back.
+- **Proposals:**
+    - Call managers can decide a workflow step for many proposals in one server-side run, with a preview and a results view.
+    - Call managers and panel chairs can download panel evaluation sheets that include every step's contributions.
+- **Site agent configuration:**
+    - Service providers can import an existing site agent configuration file into an offering's agent configuration and review the changes before applying them.
+    - Site-agent offerings can now be created from a template in a wizard, which includes choosing the backend for each agent role. The wizard also shows what is left to set up.
+- **Kubernetes on OpenStack:** Providers can fix the OpenStack sites of a Kubernetes cluster, and the order and configuration forms support this.
+- **OpenStack billing:** OpenStack offerings have a new toggle that leaves stopped instances out of usage-based compute billing.
+- **Grace periods:** Each offering can now set its own grace period, and the project-ending notification reflects it.
+
+### Improvements
+
+- Prepaid renewals now get the volume discount, and the renewal cost breakdown and order details show it.
+- The call page now tells an applicant who has reached the proposal limit why they cannot apply.
+- Proposals of an archived call are now read-only everywhere, including reviews, discussions, step actions and bulk actions.
+- Usage history is shown in display units and monthly peaks are labelled.
+- The administration features page has been reworked:
+    - User-scoped features offer Off, Everyone or Selected users.
+    - Rules are edited from a dedicated button and a cleaner table.
+    - Empty rules can no longer be created.
+    - The identity provider claims editor has been rebuilt.
+- At OAuth consent, staff and support users are now warned that the app will get their role's access, and their role scope is granted.
+- AI assistant tools now follow the same personal access token and network rules as the REST API.
+- Orders are now narrowed by a personal access token's bindings.
+- MCP tool calls are recorded once per token, address and tool in each time window, along with the outcome. The event log now shows readable reasons when an MCP token is rejected.
+- MCP clients now get usage instructions, and portal-only tool text is no longer sent to them.
+- The generated site agent configuration now:
+    - Enables periodic limits and points to the agent token.
+    - Takes SLURM's `cluster_name` from the offering's backend ID when it is missing.
+    - Fills in the SLURM defaults when an offering gets its first agent role.
+- Site agent configurations can now be retrieved for a provider's offerings selected by backend ID.
+- Instances imported together with an OpenStack tenant now also bring in their security groups, ports and floating IPs.
+- Supporting documents now show their link and size without loading the file content, and the API exposes each document's content hash.
+- Links to user agreements that have no content are now hidden.
+- A service provider's public profile and its provider workspace now link to each other.
+- Helm: Calls to remote Waldur instances can now use the egress proxy, which can tunnel by hostname. The docs also explain that `trustedProxyCount` sets the client address the MCP server checks.
+
+### Bug Fixes
+
+- A robot account now stays on the resource it was created for, and protected fields are now enforced wherever they are declared.
+- A remote order that waits for its project or start date now keeps executing locally.
+- Resources are re-evaluated when an offering's action on reaching its usage limit changes.
+- Limits are now read correctly when a limit change or renewal is sent with a purchase order.
+- The assistant's credit tools now report the live credit balance.
+- Fixed several call workflow usability issues found in the first round of user testing, including duplicate document uploads and workflow step configuration.
+- The portal now checks rights for requesting and setting end dates the same way the backend does.
+
+### Core Component Activity
+
+- **Waldur Mastermind**: [48 commits](https://github.com/waldur/waldur-mastermind/compare/8.1.5-rc.5...8.1.5-rc.6) - New AI assistant and MCP diagnostic tools, confirmed and previewed orders, proposal bulk decisions and exports, site agent configuration import, offering grace periods, and continued modularization of the codebase.
+- **Waldur Homeport**: [43 commits](https://github.com/waldur/waldur-homeport/compare/8.1.5-rc.5...8.1.5-rc.6) - Reworked feature rules administration, template-based offering wizard, agent configuration import, proposal bulk decisions and panel exports, and usage chart improvements.
+- **Waldur Helm**: [4 commits](https://github.com/waldur/waldur-helm/compare/8.1.5-rc.5...8.1.5-rc.6) - Egress proxy support for remote Waldur calls, postgres chart update, uvk-everypay security update pin, and MCP docs.
+
+---
+
 ## 8.1.5-rc.5 - 2026-11-26
 
 ### Highlights
