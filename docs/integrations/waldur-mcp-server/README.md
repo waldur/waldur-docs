@@ -1,12 +1,5 @@
 # Waldur MCP server
 
-!!! note "Superseded by the remote MCP server"
-    Waldur now serves MCP itself, on `/mcp` of the API's address. AI clients such as
-    Claude, ChatGPT, Cursor and VS Code connect to it by URL and sign in with OAuth, with
-    nothing to install. See [Connect AI clients over MCP](../../user-guide/end-users/mcp-clients.md)
-    and, for operators, [Remote MCP server](../../admin-guide/mcp-server.md). This page
-    describes the earlier local package for Claude Desktop.
-
 Waldur MCP server enables integration between Waldur instance and Claude Desktop by implementing the Model Context Protocol (MCP). This allows Claude to interact with your Waldur instance directly.
 
 ## Quickstart
@@ -34,7 +27,7 @@ uv pip install waldur-mcp-server
 ### Generate Waldur Token
 
 1. Log in to your Waldur instance
-2. Navigate to **Profile > Credentials > API token**
+2. Navigate to Username > Credentials > API Token
 3. Generate a new token with appropriate token lifetime - you'll need it for configuration
 
 ### Claude Desktop MCP Server Configuration
