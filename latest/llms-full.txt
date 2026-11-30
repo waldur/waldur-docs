@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-11-29T19:45:53.618223Z
+Generated: 2026-11-30T03:04:02.218076Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -5752,6 +5752,23 @@ proxy:
 ```
 
 In the previous example, the `https_proxy` env variable won't be present in the containers.
+
+## Remote Waldur (marketplace federation) behind a proxy
+
+Waldur honours `https_proxy`, `http_proxy` and `no_proxy` when it calls a remote Waldur and when it downloads offering images from one. It first checks the remote's addresses against `WALDUR_CORE["SUBNET_BLACKLIST"]` (the chart's `waldur.overrideSubnetBlacklist`). It then opens a `CONNECT <checked IP>:<port>` tunnel through the proxy, for `http://` remotes as well, instead of handing the hostname to the proxy, so the proxy never resolves the name itself. The proxy must therefore allow `CONNECT` to IP addresses on the remote's port: usually 443, plus 80 or other ports if remotes use plain http. A default squid configuration (`http_access deny CONNECT !SSL_ports`) refuses CONNECT to any port other than 443. With it, remotes on plain http or other ports fail with "The proxy refused the tunnel" until those ports are allowed.
+
+If your proxy only allows `CONNECT` by hostname, set:
+
+```yaml
+proxy:
+  connectByHostname: true
+```
+
+This renders `WALDUR_CORE["OUTBOUND_PROXY_CONNECT_BY_HOSTNAME"] = True`. This is weaker. The address check still runs first, but the proxy's own name lookup and ACL then decide where the connection goes. The check no longer protects against DNS rebinding or internal names, so turn this on only if the proxy itself denies internal destinations.
+
+Hosts listed in `noProxy` are connected to directly and are still checked. SOCKS proxies are not supported for these calls.
+
+`waldur.overrideSubnetBlacklist` replaces the whole default list. A deployment that sets it keeps its own list and doesn't get later additions to the defaults, so compare it with the default in the Waldur configuration guide after upgrading.
 
 ---
 
@@ -24024,6 +24041,7 @@ td:nth-child(4) {
 | `waldur-chat-anonymous-review-sessions` | `waldur_mastermind.chat.review_completed_sessions` | Cron: `0 5 * * * (m/h/dM/MY/d)` | Nightly LLM-as-judge pass over completed anonymous chat sessions.<br><br>Picks sessions whose **last** interaction is older than<br>``_REVIEW_AFTER_HOURS`` and that haven't been judged yet, then calls<br>the same LLM as the user-facing flow with a structured judge prompt.<br>The verdict (resolution score, intent category, hallucination flag,<br>summary) lands on the last interaction's ``AnonymousChatFeedback``<br>row via ``update_or_create`` — preserving any human thumbs that<br>landed earlier.<br><br>Bounded by:<br> * ``ANONYMOUS_CHAT_REVIEW_ENABLED`` master switch (no-op when off)<br> * ``_REVIEW_BATCH_SIZE`` upper bound on sessions/run<br> * ``ANONYMOUS_CHAT_REVIEW_DAILY_TOKEN_BUDGET`` running token cap<br> (running counter, not pre-allocated — stops mid-batch when out)<br><br>Per-session try/except ensures one bad session doesn't kill the run.<br>JSON-parse failures skip the row (can be retried next pass) so a<br>transient model glitch doesn't corrupt the feedback table. |
 | `waldur-chat-cleanup-anonymous-chat-artifacts` | `waldur_mastermind.chat.cleanup_anonymous_chat_artifacts` | Cron: `30 2 * * * (m/h/dM/MY/d)` | Purge stale per-IP / per-session bookkeeping rows.<br><br>The public anonymous endpoint creates one ``SessionBinding`` per<br>distinct ``session_id`` and one ``AnonymousChatBudget`` per distinct<br>REMOTE_ADDR. Without this cleanup an attacker can grow these tables<br>without bound by rotating session-ids or coming from many client IPs.<br><br>Retention is governed by ``ANONYMOUS_CHAT_ARTIFACT_RETENTION_DAYS``;<br>set to a negative value to disable.<br><br>Stale ``AnonymousChatBudget`` rows whose ``is_blocked_until`` is still<br>in the future are KEPT — otherwise an attacker could simply wait out<br>the cleanup window to clear an active block.<br><br>Audit value (``AnonymousChatInteraction``, ``AnonymousChatFeedback``,<br>``AnonymousChatClick``) is intentionally NOT touched here — those<br>rows have separate retention managed via<br>``AI_ASSISTANT_SESSION_RETENTION_DAYS``. |
 | `waldur-chat-cleanup-old-sessions` | `waldur_mastermind.chat.cleanup_old_chat_sessions` | Cron: `0 2 * * * (m/h/dM/MY/d)` | Delete chat sessions older than the configured retention period.<br><br>Deletes ChatSession objects where the modified timestamp is older than<br>AI_ASSISTANT_SESSION_RETENTION_DAYS. Cascading delete will automatically remove<br>related ThreadSession and Message objects.<br><br>Returns a dict with status and deleted_count. |
+| `waldur-chat-cleanup-pending-confirmations` | `waldur_mastermind.chat.cleanup_pending_confirmations` | Cron: `15 2 * * * (m/h/dM/MY/d)` | Delete confirmations of previews that expired more than a day ago. |
 | `waldur-chat-reset-daily-token-usage` | `waldur_mastermind.chat.reset_daily_token_usage` | Daily (at midnight) | Reset quotas where last reset was on a previous calendar day. |
 | `waldur-chat-reset-monthly-token-usage` | `waldur_mastermind.chat.reset_monthly_token_usage` | Monthly (1st day of month at midnight) | Reset quotas where last reset was in a previous calendar month. |
 | `waldur-chat-reset-weekly-token-usage` | `waldur_mastermind.chat.reset_weekly_token_usage` | Cron: `0 0 * * 1 (m/h/dM/MY/d)` | Reset quotas where last reset was in a previous calendar week (Monday start). |
@@ -72659,7 +72677,7 @@ abort the upstream connection or interrupt persistence.
 
 ## Data model
 
-Five models, all under `src/waldur_mastermind/chat/models.py`:
+Six models, all under `src/waldur_mastermind/chat/models.py`:
 
 | Model | Purpose | Lifecycle |
 | ----- | ------- | --------- |
@@ -72668,6 +72686,7 @@ Five models, all under `src/waldur_mastermind/chat/models.py`:
 | `Message` | A user or assistant turn, persisted as an ordered list of UI blocks. | Created in `_persist_messages`; replaced (not deleted) on edit/reload via `replaces` FK. |
 | `TokenQuota` | One per user. Tracks `daily_usage`/`weekly_usage`/`monthly_usage` plus optional per-user limits. | `for_user(user)` get-or-creates; cron resets stale counters. |
 | `SystemPrompt` | Admin-defined custom-instructions blob. At most one row may have `is_active=True`. | Standard CRUD; activation is atomic (`SystemPromptViewSet.activate`). |
+| `PendingConfirmation` | An action a tool planned (a VM order) that the user has yet to confirm, with the digest of its token and the thread it was previewed in. | Created by a preview in a chat thread; withdrawn by a later turn's preview in the thread or beyond 20 outstanding; consumed once on confirmation; deleted a day after it expires. See [Confirmed actions](#confirmed-actions). |
 
 Key relationships:
 
@@ -72788,6 +72807,9 @@ The worker runs `_run_llm_workflow`
   on next.
 - On the cap-hit path, forces one final text-only completion so the
   user always gets a narrated response.
+- When the request carries a `confirmation_token`, it runs
+  `_run_confirmation` instead: the confirmed tool, with no model call
+  (see [Confirmed actions](#confirmed-actions)).
 
 ### Cancellation semantics
 
@@ -73107,6 +73129,99 @@ argument). Same detector, same fail-closed behaviour, same audit
 events. A BLOCK action returns a structured error to the LLM rather
 than executing the tool.
 
+### Confirmed actions
+
+A tool that acts for the user must not run because the model decided to:
+a prompt injection or a model mistake would otherwise, say, place an
+order nobody confirmed. Such a tool sets `requires_confirmation=True` on
+its `ToolDefinition` and runs only on a confirmation from the user's own
+request (`src/waldur_mastermind/chat/confirmations.py`). `create_vm`,
+which places a marketplace order, is the one tool that does so today.
+
+`submit_hpc_job` and `cancel_hpc_job` also act for the user but still
+rely on their tool descriptions alone ("only after the user confirmed"),
+so a model mistake or an injection can still submit or cancel a job;
+they are to move onto this mechanism.
+
+1. **Preview.** `plan_vm` resolves the complete order (project, offering,
+   plan and its prices, flavor, image, subnet, SSH key, security groups,
+   cloud-init script, attributes) and stores it with
+   `confirmations.issue` as a `PendingConfirmation` for this user, this
+   thread and `create_vm`. The preview card shows everything that gets
+   ordered: one card field per order attribute (`PREVIEWED_ATTRIBUTES`,
+   enforced by a test), plus the offering and the plan's price (unless
+   the portal hides prices). A cloud-init script is flagged
+   (`has_user_data`) and shown in full (`user_data`) with a folded start
+   (`user_data_excerpt`). Every card field is always present, empty
+   (`null`, `[]`, `false`) when unset, so a card is complete on its own;
+   `preview_id` (the confirmation's UUID, not a secret) identifies the
+   card in the live frame, in the stored message and on the success card
+   of its order.
+2. **Token.** The live `vm_order` preview frame carries
+   `confirmation_token` (random, 256 bits; only its SHA-256 is stored)
+   and `confirmation_expires_at` (15 minutes). The token is in `ui_data`,
+   which the model never reads, and it is left out of the stored
+   `Message.blocks` (`LLMStreamer._chunk_to_block`): neither the history
+   replayed to the model nor the messages API contains it, and a preview
+   loaded from history cannot be confirmed (the client shows it as
+   expired). A preview from a later turn of the same thread withdraws the
+   usable previews of the same tool from earlier turns there; the previews
+   of one turn ("create web, db and cache VMs") all stay usable. A user
+   keeps at most 20 usable previews: beyond that the oldest are withdrawn.
+   A preview outside a chat thread (`POST /api/chat-tools/execute/`) gets
+   no token, says it can be confirmed only in a chat conversation, and
+   neither stores nor withdraws anything.
+3. **Confirm.** The preview's Create button sends the token as the
+   `confirmation_token` field of `POST /api/chat/stream/`, with the
+   `thread_uuid` of the thread the preview was shown in. The view stores
+   the fixed user message "Create" whatever `input` says, skips input
+   screening, the token quota and the site budget (no model is called;
+   the request throttle still applies), and the streamer runs the tool the
+   token was
+   issued for through `ToolExecutor.execute_tool(...,
+   confirmation_token=...)`. It streams and persists the result as a tool
+   block in that thread, so the next turn's model reads that the order
+   was placed. `confirmation_token` is refused together with `mode` or
+   without `thread_uuid`.
+4. **Place.** `create_vm` takes no arguments. In one transaction it
+   claims the confirmation with `select_for_update`, places exactly the
+   stored order and marks the confirmation consumed. Before ordering it
+   rechecks what may have changed since the preview: the user's access to
+   the project and `ORDER.CREATE` there, that the offering is still
+   available to the project, and that the plan exists with the same
+   prices (an offering that gained a plan counts as changed); the order
+   endpoint's own checks follow. A failed order rolls back, leaving the
+   confirmation usable until it expires.
+
+What is refused, with a `vm_order` error block and no order: no token,
+a token nobody issued, another user's token (it reads as one nobody
+issued), a used, withdrawn or expired token, a token for another tool or
+from another thread, and a plan that changed. The same preview confirmed
+twice, in two tabs or by a replayed request, orders once.
+
+The model cannot confirm:
+
+- Tools with `requires_confirmation` are left out of the tool catalog, of
+  `search_tools` and of the function specs sent to the model.
+- `ToolExecutor` refuses them without a `confirmation_token`, which only
+  the stream view passes, from the request body. The model's tool calls
+  go through `_execute_tool_calls_worker` without one, so a `create_vm`
+  call the model makes, with whatever arguments (a token among them),
+  creates nothing; nor does `POST /api/chat-tools/execute/`.
+- A "yes" typed in the chat is an ordinary message: the model can only
+  point the user to the Create button.
+- `ToolDefinition` rejects `requires_confirmation` together with
+  `mcp_exposed`, so MCP never serves such a tool.
+
+A personal access token reaches `create_vm` only through the stream
+endpoint, with a token issued to the same user in the same thread and the
+PAT permissions the tool set requires. A new write tool reuses this: its
+planning tool calls `confirmations.issue(..., thread=access.thread)` with
+the resolved action and shows all of it, and the tool sets
+`requires_confirmation`, overrides `refusal` to render its error card and
+calls `confirmations.claim(..., thread=access.thread)` and
+`confirmations.consume` around the action.
+
 ## Token quotas
 
 Every authenticated user gets one `TokenQuota` row, lazy-created via
@@ -73247,7 +73362,7 @@ Registered block kinds (see `src/waldur_mastermind/chat/components.py`):
 | `code` | Fenced code block with language tag (`c`, `t`). | yes |
 | `mermaid` | Mermaid diagram source. | yes |
 | `load` | Skeleton placeholder while a block of kind `t` is in flight. | n/a |
-| `vm_order` | VM-creation form / preview / success / error card. | no |
+| `vm_order` | VM-creation form / preview / success / error card. A live preview frame carries `confirmation_token` (never stored) and `confirmation_expires_at`. | no |
 | `resource_list` | Signal to render a paginated marketplace resource table client-side. | yes |
 | `homeport_nav` | Navigation links / call-to-action buttons. | no |
 | `ask_user_form` | Multi-question interactive form emitted by the `ask_user` meta-tool. | no |
@@ -73353,7 +73468,7 @@ Server setup:
 
 ## Scheduled tasks
 
-Four Celery tasks register through `MarketplaceChatExtension.celery_tasks`
+The Celery tasks register through `MarketplaceChatExtension.celery_tasks`
 (`src/waldur_mastermind/chat/extension.py:20`). See
 [`docs/admin/scheduled.md`](../../admin-guide/mastermind-configuration/scheduled.md) lines 120-123 for the
 generated entries. Briefly:
@@ -73364,11 +73479,13 @@ generated entries. Briefly:
 - `waldur-chat-cleanup-old-sessions` — daily at 02:00; deletes
   `ChatSession` rows older than `AI_ASSISTANT_SESSION_RETENTION_DAYS`,
   cascading to threads and messages.
+- `waldur-chat-cleanup-pending-confirmations` — daily at 02:15; deletes
+  `PendingConfirmation` rows that expired more than a day ago.
 
 ## Audit events
 
-Defined in `EventType` and emitted from `views.py` and
-`tools/executor.py`. Listed under
+Defined in `EventType` and emitted from `views.py`,
+`tools/executor.py` and `tools/account/explain_access.py`. Listed under
 [`docs/events.md#chat`](../events.md):
 
 - `chat_injection_detected` — HIGH/CRITICAL injection in user input or
@@ -73380,6 +73497,9 @@ Defined in `EventType` and emitted from `views.py` and
   reader == owner).
 - `chat_feedback_submitted` — thumbs up/down on an assistant message,
   with optional category and comment.
+- `chat_access_explained` — every `explain_access` call, from the portal
+  assistant and from MCP: the caller, the user asked about, the target and
+  the action, never the free-text arguments.
 
 ---
 
@@ -73390,7 +73510,7 @@ Defined in `EventType` and emitted from `views.py` and
 
 ## Overview
 
-Waldur's billing system creates invoice items for marketplace resources based on their offering component's billing type. The central orchestrator is `MarketplaceBillingService` (`src/waldur_mastermind/marketplace/billing.py`), which dispatches to specialized processors depending on the billing type.
+Waldur's billing system creates invoice items for marketplace resources based on their offering component's billing type. The central orchestrator is `MarketplaceBillingService` (`src/waldur_mastermind/invoices/billing.py`), which dispatches to specialized processors depending on the billing type.
 
 ## Billing Types
 
@@ -73852,7 +73972,7 @@ WALDUR_INVOICES = {
 
 ## Handling Limit Changes
 
-The `post_save` signal on `Resource` triggers `process_billing_on_resource_save` (`src/waldur_mastermind/marketplace/handlers.py`), which calls `MarketplaceBillingService.handle_limits_change` when `resource.limits` changes.
+The `post_save` signal on `Resource` triggers `process_billing_on_resource_save` (`src/waldur_mastermind/invoices/handlers.py`), which calls `MarketplaceBillingService.handle_limits_change` when `resource.limits` changes.
 
 ```mermaid
 graph TD
@@ -73901,10 +74021,10 @@ For TOTAL period components, the system:
 
 | File | Class/Function | Purpose |
 |------|---------------|---------|
-| `src/waldur_mastermind/marketplace/billing.py` | `MarketplaceBillingService` | Central billing orchestrator |
-| `src/waldur_mastermind/marketplace/billing_limit.py` | `LimitPeriodProcessor` | LIMIT billing type logic |
-| `src/waldur_mastermind/marketplace/billing_usage.py` | `BillingUsageProcessor` | USAGE billing type logic |
-| `src/waldur_mastermind/marketplace/handlers.py` | `process_billing_on_resource_save` | Signal handler for resource changes |
+| `src/waldur_mastermind/invoices/billing.py` | `MarketplaceBillingService` | Central billing orchestrator |
+| `src/waldur_mastermind/invoices/billing_limit.py` | `LimitPeriodProcessor` | LIMIT billing type logic |
+| `src/waldur_mastermind/invoices/billing_usage.py` | `BillingUsageProcessor` | USAGE billing type logic |
+| `src/waldur_mastermind/invoices/handlers.py` | `process_billing_on_resource_save` | Signal handler for resource changes |
 | `src/waldur_mastermind/invoices/tasks.py` | `create_monthly_invoices` | Monthly invoice creation task |
 | `src/waldur_mastermind/invoices/tasks.py` | `finalize_previous_invoices` | Deferred invoice finalization (grace period) |
 | `src/waldur_mastermind/invoices/compensations.py` | `MonthlyCompensation` | Credit-based compensation logic |
@@ -78616,8 +78736,11 @@ automatically in pre-commit (`tach-check`) and GitLab CI
   `require_ignore_directive_reasons = "error"`, so every `# tach-ignore` must
   carry a reason (such as a ticket ID) and cannot outlive the import it
   suppresses.
-- **Public interfaces (`[[interfaces]]`)** and **layers (`layers`)**: ready to
-  be enabled incrementally as cycles are burned down.
+- **Enforced layer architecture (`layers` + `layers_explicit_depends_on = true`)**:
+  global layer ordering prevents upward cross-layer imports across all 67
+  modules while preserving explicit per-module `depends_on` review.
+- **Public interfaces (`[[interfaces]]`)**: ready to be enabled per module as
+  stable facades are introduced.
 
 ## Everyday Commands
 
@@ -78683,9 +78806,10 @@ not distort production boundaries.
   `# Upward dependencies (modularization debt; do not add new ones):` so
   reviewers spot regressions immediately.
 
-### Phase 2: Burn Down Upward Cycles (in progress)
+### Phase 2: Burn Down Upward Cycles (completed)
 
-Progress:
+All 45 original upward layer dependencies across the repository have been
+eliminated across 7 incremental waves:
 - **Wave 1 — Composition layer sealed (`waldur_core.server` `visibility = []`)**:
   all 7 upward edges into `waldur_core.server` have been eliminated, freeing
   `waldur_core.server`, `waldur_core.changelog`, `waldur_mastermind.feedback`,
@@ -78718,41 +78842,39 @@ Progress:
   `chat` now has zero upward dependencies, `marketplace` is down to 1 upward
   edge, and zero modules in `kernel`, `tenancy`, `marketplace`, or `supporting`
   depend on `integrations`).
+- **Wave 6a — Seal `tenancy` layer (`waldur_core.structure` decoupled from `marketplace` and `proposal`)**:
+  extended `waldur_core.structure.hooks` with customer-role scope sources,
+  visible-customer and permission-query builders, and a cohesive
+  `MarketplaceProvider`, moved `OrganizationGroupsSerializer` into
+  `waldur_core.structure.serializers`, and registered all `marketplace` and
+  `proposal` hooks from their `AppConfig.ready()` (`waldur_core.structure` and
+  the entire `tenancy` layer now have zero upward dependencies).
+- **Wave 6b — Seal `marketplace` layer (`waldur_mastermind.marketplace` decoupled from `invoices`)**:
+  moved invoice-generation modules (`billing.py`, `billing_discount.py`,
+  `billing_limit.py`, `billing_simulation.py`, `billing_usage.py`), billing
+  management commands (`estimate_change`, `rebill_historical_usage`),
+  `ProviderInvoiceItemsViewSet`, and `MarketplaceInvoiceItemsFilter*` into
+  `waldur_mastermind.invoices`, injected `payment_profiles` onto
+  `MarketplaceProviderCustomerSerializer` via `pre_serializer_fields`, and
+  registered `InvoicesProvider` in `waldur_mastermind.marketplace.hooks`
+  (`waldur_mastermind.marketplace` and the entire `marketplace` layer now have
+  zero upward dependencies).
+- **Wave 7 — Seal `kernel` layer (`core`, `logging`, and `permissions` decoupled from `tenancy`)**:
+  introduced `waldur_core.core.hooks` (`TenancyProvider`, notification registry,
+  SCIM match-attribute validator, and changelog version populator), moved
+  `scim_pull_user` to `waldur_core.users`, moved `send_version_update_notification`
+  and changelog version helpers to `waldur_core.changelog`, moved
+  `IsStaffOrSupportUser`, backend exception classes, `get_active_tokens`,
+  `GlobalUserDataAccessLogSerializer`, and permission-path traversal into kernel
+  modules (with re-exports in `waldur_core.structure`), and registered
+  `Customer`/`Project` signals and PAT filters from `StructureConfig.ready()`.
 
 Current snapshot (excluding `migrations/` and `tests/`, with `waldur_core.core`
-as a utility module): 67 modules, 321 declared edges, of which **8 edges
-across 5 modules** remain as upward layer violations (62 modules already
-respect the target layer order):
+as a utility module): **67 modules, 317 declared edges, 0 upward layer
+violations** across all 6 layers.
 
-| Module | Target Layer | Upward Edges | Upward Targets |
-| --- | --- | --- | --- |
-| `waldur_core.core` | `kernel` | 3 | `changelog`, `structure`, `users` |
-| `waldur_core.structure` | `tenancy` | 2 | `marketplace`, `proposal` |
-| `waldur_core.logging` | `kernel` | 1 | `structure` |
-| `waldur_core.permissions` | `kernel` | 1 | `structure` |
-| `waldur_mastermind.marketplace` | `marketplace` | 1 | `invoices` |
+### Phase 3: Public Module Interfaces (optional, incremental)
 
-Workflow for burning down remaining edges:
-
-1. Pick one upward edge from the table above and inspect its exact import sites:
-   ```bash
-   uv run tach report src/waldur_core/permissions --dependencies -d waldur_mastermind.marketplace
-   ```
-2. Decouple via Django signals, extension hooks/registries, or dependency
-   inversion so the higher layer registers its behavior into the lower layer.
-3. Delete the edge from `tach.toml` (`exact = true` will remind you as soon as
-   the last import is gone).
-
-### Phase 3: Deprecate Remaining Debt & Introduce Public Interfaces
-
-- Mark edges under active removal as deprecated in `tach.toml` so CI emits
-  warnings for every remaining import without blocking unrelated work:
-  ```toml
-  depends_on = [
-      "waldur_core.structure",
-      { path = "waldur_mastermind.invoices", deprecated = true },
-  ]
-  ```
 - When exposing a module facade via `[[interfaces]]`, if a handful of legacy
   imports remain, suppress them inline with a mandatory reason/ticket reference:
   ```python
@@ -78770,20 +78892,23 @@ Workflow for burning down remaining edges:
   ]
   ```
 
-### Phase 4: Enforce Layers and External Dependencies
+### Phase 4: Enforce Layers (active) and External Dependencies
 
-1. Once all 45 upward edges are eliminated, uncomment `layers = [...]` in
-   `tach.toml` and assign `layer = "..."` on each `[[modules]]` entry to make
-   upward dependencies structurally impossible.
-2. Configure `[external]` renames/exclusions in `tach.toml` and enable
-   `tach check-external` in CI to keep `pyproject.toml` dependencies aligned
-   with actual imports.
+1. **Global layer enforcement (completed)**: `layers = ["composition", "integrations", "supporting", "marketplace", "tenancy", "kernel"]`
+   and `layers_explicit_depends_on = true` are enabled in `tach.toml`, and every
+   one of the 67 `[[modules]]` entries declares its `layer`. Upward cross-layer
+   dependencies are structurally impossible and fail `tach check` in CI and
+   pre-commit even if listed in `depends_on`.
+2. **External dependencies (next)**: configure `[external]` renames/exclusions
+   in `tach.toml` and enable `tach check-external` in CI to keep
+   `pyproject.toml` dependencies aligned with actual imports.
 
 ## Adding a New Django App or Package
 
-Because `root_module = "forbid"` is enabled, any new package under `src/` must
-be added as a `[[modules]]` entry in `tach.toml` under its target layer section
-with its explicit `depends_on` list (avoiding upward dependencies).
+Because `root_module = "forbid"` and `layers` are enabled, any new package under
+`src/` must be added as a `[[modules]]` entry in `tach.toml` under its layer
+section with both `layer = "..."` and its explicit `depends_on` list (downward
+or same-layer dependencies only).
 
 ---
 
@@ -131469,11 +131594,13 @@ introducing `SUBSCRIBE_*` permissions that would have to be kept in sync.
 
 ## Chat
 
+- chat_access_explained
 - chat_feedback_submitted
 - chat_injection_detected
 - chat_pii_detected
 - chat_session_accessed
 - chat_thread_accessed
+- chat_user_footprint_viewed
 
 ## Credits
 
@@ -135194,7 +135321,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`SecretAbsenceMixin`](#secretabsencemixin) | `waldur_mastermind.marketplace.tests.test_network_options` | No description available |
 | [`LimitActionPermissionMixin`](#limitactionpermissionmixin) | `waldur_mastermind.marketplace.tests.test_order_creation_permission` | No description available |
 | [`OrderResourceVisibilityMixin`](#orderresourcevisibilitymixin) | `waldur_mastermind.marketplace.tests.test_order_resource_visibility` | No description available |
-| [`PrepaidRenewalMixin`](#prepaidrenewalmixin) | `waldur_mastermind.marketplace.tests.test_renewal_billing` | A prepaid storage allocation of 50 at 4 |
+| [`PrepaidRenewalMixin`](#prepaidrenewalmixin) | `waldur_mastermind.invoices.tests.test_renewal_billing` | A prepaid storage allocation of 50 at 4 |
 | [`ScopeHelperAgreementMixin`](#scopehelperagreementmixin) | `waldur_mastermind.marketplace.tests.test_scope_helpers_by_permission` | Each helper must list exactly the scopes has_permission allows |
 | [`GrantMixin`](#grantmixin) | `waldur_mastermind.marketplace.tests.test_slug_permissions` | No description available |
 | [`SpendingLimitsSetupMixin`](#spendinglimitssetupmixin) | `waldur_mastermind.marketplace.tests.test_spending_limits` | No description available |
@@ -136859,7 +136986,7 @@ the first site alone.
 
 ### PrepaidRenewalMixin
 
-**Module:** `waldur_mastermind.marketplace.tests.test_renewal_billing`
+**Module:** `waldur_mastermind.invoices.tests.test_renewal_billing`
 
 **Description:**
 
