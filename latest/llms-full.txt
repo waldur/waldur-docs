@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-11-30T03:04:02.218076Z
+Generated: 2026-11-30T05:14:17.064936Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -11483,6 +11483,10 @@ options:
 ## print_notifications
 
 Prints Mastermind notifications with a description and templates
+
+## print_permission_enums
+
+Prints all Waldur permission and role enums as TypeScript code.
 
 ## print_permissions_description
 
@@ -78748,6 +78752,9 @@ automatically in pre-commit (`tach-check`) and GitLab CI
 # Validate all module boundaries (same check as CI and pre-commit)
 uv run tach check
 
+# Validate third-party imports against pyproject.toml
+uv run tach check-external
+
 # Inspect every file and line creating a dependency from a module
 uv run tach report src/waldur_mastermind/invoices
 uv run tach report src/waldur_core/structure --dependencies -d waldur_mastermind.marketplace
@@ -78892,16 +78899,18 @@ violations** across all 6 layers.
   ]
   ```
 
-### Phase 4: Enforce Layers (active) and External Dependencies
+### Phase 4: Enforce Layers and External Dependencies (completed)
 
 1. **Global layer enforcement (completed)**: `layers = ["composition", "integrations", "supporting", "marketplace", "tenancy", "kernel"]`
    and `layers_explicit_depends_on = true` are enabled in `tach.toml`, and every
    one of the 67 `[[modules]]` entries declares its `layer`. Upward cross-layer
    dependencies are structurally impossible and fail `tach check` in CI and
    pre-commit even if listed in `depends_on`.
-2. **External dependencies (next)**: configure `[external]` renames/exclusions
-   in `tach.toml` and enable `tach check-external` in CI to keep
-   `pyproject.toml` dependencies aligned with actual imports.
+2. **External dependencies (completed)**: `[external]` in `tach.toml` maps
+   non-matching import/package names (`rename`) and documents runtime-only
+   packages (`exclude`), and `tach check-external` runs in both CI
+   (`Check module boundaries`) and pre-commit (`tach-check-external`) to keep
+   `pyproject.toml` aligned with actual `src/` imports.
 
 ## Adding a New Django App or Package
 
@@ -117366,13 +117375,6 @@ MIT — Copyright (c) 2025-2026 OpenNode OÜ.
 
 # Waldur MCP server
 
-!!! note "Superseded by the remote MCP server"
-    Waldur now serves MCP itself, on `/mcp` of the API's address. AI clients such as
-    Claude, ChatGPT, Cursor and VS Code connect to it by URL and sign in with OAuth, with
-    nothing to install. See [Connect AI clients over MCP](../../user-guide/end-users/mcp-clients.md)
-    and, for operators, [Remote MCP server](../../admin-guide/mcp-server.md). This page
-    describes the earlier local package for Claude Desktop.
-
 Waldur MCP server enables integration between Waldur instance and Claude Desktop by implementing the Model Context Protocol (MCP). This allows Claude to interact with your Waldur instance directly.
 
 ## Quickstart
@@ -117400,7 +117402,7 @@ uv pip install waldur-mcp-server
 ### Generate Waldur Token
 
 1. Log in to your Waldur instance
-2. Navigate to **Profile > Credentials > API token**
+2. Navigate to Username > Credentials > API Token
 3. Generate a new token with appropriate token lifetime - you'll need it for configuration
 
 ### Claude Desktop MCP Server Configuration
@@ -132905,6 +132907,7 @@ td:nth-child(4) {
 | `add_marketplace_resource_uuid` | `Custom Signal (pre_serializer_fields)` | `OpenStackNestedVolumeSerializer` | Add a marketplace resource UUID field to the serializer. |
 | `add_openstack_config_drive_default` | `Custom Signal (pre_serializer_fields)` | `PublicOfferingDetailsSerializer` | Expose the OpenStack-wide config_drive default on public offering details. |
 | `add_payment_profile` | `Custom Signal (pre_serializer_fields)` | `CustomerSerializer` | Add a payment profile field to the serializer. |
+| `add_payment_profile` | `Custom Signal (pre_serializer_fields)` | `MarketplaceProviderCustomerSerializer` | Add a payment profile field to the serializer. |
 | `add_price_estimate` | `Custom Signal (pre_serializer_fields)` | `ProjectSerializer` | Add a billing price estimate field to the serializer. |
 | `add_price_estimate` | `Custom Signal (pre_serializer_fields)` | `ProjectEstimatedCostPolicySerializer` | Add a billing price estimate field to the serializer. |
 | `add_price_estimate` | `Custom Signal (pre_serializer_fields)` | `CustomerSerializer` | Add a billing price estimate field to the serializer. |
@@ -133351,7 +133354,7 @@ td:nth-child(4) {
 
 ## Summary
 
-Total unique handlers found: 834
+Total unique handlers found: 835
 
 - **waldur_auth_saml2**: 1 handlers
 - **waldur_auth_social**: 2 handlers
@@ -133359,7 +133362,7 @@ Total unique handlers found: 834
 - **waldur_core**: 354 handlers
 - **waldur_freeipa**: 13 handlers
 - **waldur_lexis**: 1 handlers
-- **waldur_mastermind**: 415 handlers
+- **waldur_mastermind**: 416 handlers
 - **waldur_openportal**: 10 handlers
 - **waldur_openstack**: 15 handlers
 - **waldur_openstack_replication**: 1 handlers
@@ -135245,6 +135248,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`AugmentedSerializerMixin`](#augmentedserializermixin) | `waldur_core.core.serializers` | This mixin provides several extensions to stock Serializer class:  1 |
 | [`ConditionalUniqueValidatedInSerializerMixin`](#conditionaluniquevalidatedinserializermixin) | `waldur_core.core.serializers` | Leaves conditional UniqueConstraints (such as one active row per customer) to... |
 | [`NetworkAclValidationMixin`](#networkaclvalidationmixin) | `waldur_core.core.serializers` | Validate + canonicalise ``allowed_networks`` and enforce the entry cap |
+| [`ProtectedFieldsMixin`](#protectedfieldsmixin) | `waldur_core.core.serializers` | Enforce ``Meta |
 | [`RestrictedSerializerMixin`](#restrictedserializermixin) | `waldur_core.core.serializers` | This mixin allows to specify list of fields to be rendered by serializer |
 | [`SlugSerializerMixin`](#slugserializermixin) | `waldur_core.core.serializers` | Ensures that slug is editable only by staff |
 | [`TranslatedModelSerializerMixin`](#translatedmodelserializermixin) | `waldur_core.core.serializers` | A `ModelSerializer` is just a regular `Serializer`, except that:  * A set of ... |
@@ -135305,6 +135309,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`PeriodMixin`](#periodmixin) | `waldur_mastermind.invoices.models` | Make subclasses preserve the alters_data attribute on overridden methods |
 | [`PaidCreditAffiliateMixin`](#paidcreditaffiliatemixin) | `waldur_mastermind.invoices.tests.test_credit_lots` | The referred customer's invoice is 300; the affiliate earns 10% |
 | [`SettlementTestMixin`](#settlementtestmixin) | `waldur_mastermind.invoices.tests.test_earlier_invoices_settlement` | No description available |
+| [`PrepaidRenewalMixin`](#prepaidrenewalmixin) | `waldur_mastermind.invoices.tests.test_renewal_billing` | A prepaid storage allocation of 50 at 4 |
 | [`ConnectedResourceMixin`](#connectedresourcemixin) | `waldur_mastermind.marketplace.admin` | Protects object from modification if there are connected resources |
 | [`ParentInlineMixin`](#parentinlinemixin) | `waldur_mastermind.marketplace.admin` | Mixin to get parent object from request in Django admin inline views |
 | [`OfferingFilterMixin`](#offeringfiltermixin) | `waldur_mastermind.marketplace.filters` | Mixin to provide common offering-related filters |
@@ -135321,7 +135326,6 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`SecretAbsenceMixin`](#secretabsencemixin) | `waldur_mastermind.marketplace.tests.test_network_options` | No description available |
 | [`LimitActionPermissionMixin`](#limitactionpermissionmixin) | `waldur_mastermind.marketplace.tests.test_order_creation_permission` | No description available |
 | [`OrderResourceVisibilityMixin`](#orderresourcevisibilitymixin) | `waldur_mastermind.marketplace.tests.test_order_resource_visibility` | No description available |
-| [`PrepaidRenewalMixin`](#prepaidrenewalmixin) | `waldur_mastermind.invoices.tests.test_renewal_billing` | A prepaid storage allocation of 50 at 4 |
 | [`ScopeHelperAgreementMixin`](#scopehelperagreementmixin) | `waldur_mastermind.marketplace.tests.test_scope_helpers_by_permission` | Each helper must list exactly the scopes has_permission allows |
 | [`GrantMixin`](#grantmixin) | `waldur_mastermind.marketplace.tests.test_slug_permissions` | No description available |
 | [`SpendingLimitsSetupMixin`](#spendinglimitssetupmixin) | `waldur_mastermind.marketplace.tests.test_spending_limits` | No description available |
@@ -136117,6 +136121,22 @@ which runs first and answers with a generic "must make a unique set".
 
 Validate + canonicalise ``allowed_networks`` and enforce the entry cap.
 
+### ProtectedFieldsMixin
+
+**Module:** `waldur_core.core.serializers`
+
+**Description:**
+
+Enforce ``Meta.protected_fields`` alone, without the rest of
+``AugmentedSerializerMixin``.
+
+List it before ``ModelSerializer`` in the bases: ``ModelSerializer``'s
+``get_fields()`` does not call ``super()``, so a mixin after it never runs.
+For a serializer that lists ``AugmentedSerializerMixin`` after
+``ModelSerializer``, moving that mixin to the front would also change its
+``url`` view name, which ``AugmentedSerializerMixin.get_extra_kwargs()``
+rewrites.
+
 ### RestrictedSerializerMixin
 
 **Module:** `waldur_core.core.serializers`
@@ -136820,6 +136840,15 @@ The referred customer's invoice is 300; the affiliate earns 10%.
 
 **Description:** No description available.
 
+### PrepaidRenewalMixin
+
+**Module:** `waldur_mastermind.invoices.tests.test_renewal_billing`
+
+**Description:**
+
+A prepaid storage allocation of 50 at 4.5 a month, paid until 2024-04-15,
+and the helpers to renew it.
+
 ### ConnectedResourceMixin
 
 **Module:** `waldur_mastermind.marketplace.admin`
@@ -136983,15 +137012,6 @@ the first site alone.
 **Module:** `waldur_mastermind.marketplace.tests.test_order_resource_visibility`
 
 **Description:** No description available.
-
-### PrepaidRenewalMixin
-
-**Module:** `waldur_mastermind.invoices.tests.test_renewal_billing`
-
-**Description:**
-
-A prepaid storage allocation of 50 at 4.5 a month, paid until 2024-04-15,
-and the helpers to renew it.
 
 ### ScopeHelperAgreementMixin
 
