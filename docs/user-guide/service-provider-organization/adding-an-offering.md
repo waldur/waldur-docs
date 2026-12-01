@@ -540,8 +540,8 @@ The questions a customer answers when ordering an offering are configured on the
 
 A follow-up question often only makes sense after a certain answer. Open the input in the **Add option** or edit dialog, and under **Show only when** click **Add rule**:
 
-1. Pick an earlier input. Only **Boolean**, **Select** and **Select multiple options** inputs can control visibility, and the controlling input must come before the dependent one in the list.
-2. Pick the values that show the input: **Checked** or **Unchecked** for a **Boolean** input, or one or more choices for a select. A **Boolean** input the customer has not ticked counts as unchecked. For **Select multiple options**, the input is shown when any of the picked choices is selected.
+1. Pick an earlier input. Only **Boolean**, **Select** and **Select multiple options** inputs can control visibility, and the controlling input must come before the dependent one in the list. An earlier **Kubernetes Cluster Configuration** input offers two of its own answers: **Longhorn installed** and **Topology**, listed as, for example, *Kubernetes cluster: Longhorn installed*.
+2. Pick the values that show the input: **Checked** or **Unchecked** for a **Boolean** input or **Longhorn installed**, or one or more choices for a select or **Topology**. A **Boolean** input the customer has not ticked counts as unchecked, and so does a cluster without Longhorn. For **Select multiple options**, the input is shown when any of the picked choices is selected.
 
 While the rule does not match, the input is hidden in the order form. A hidden input is never required, and a value it had is cleared and not stored with the order or the resource. Rules can be chained: when an input is hidden, inputs that depend on it are hidden too. **Remove rule** makes the input always visible again.
 
@@ -549,17 +549,22 @@ For example, to ask which backups a customer wants and, for each of them, which 
 
 | Input | Type | Show only when |
 |---|---|---|
+| Kubernetes cluster | Kubernetes Cluster Configuration | — |
 | etcd snapshots | Boolean | — |
 | etcd snapshot storage account | Select: *Own account*, *Request a new account on behalf of the project* (required) | etcd snapshots is **Checked** |
 | Velero backups | Boolean | — |
 | Velero backup storage account | Select, same choices (required) | Velero backups is **Checked** |
-| Longhorn backups | Boolean | — |
+| Longhorn backups | Boolean | Kubernetes cluster: Longhorn installed is **Checked** |
 | Longhorn backup storage account | Select, same choices (required) | Longhorn backups is **Checked** |
 
-A customer who ticks only **Velero backups** sees and must answer only the Velero account question.
+A customer who ticks only **Velero backups** sees and must answer only the Velero account question, and is offered **Longhorn backups** only when they tick **Install Longhorn distributed storage** in the cluster input.
+
+![Show only when rule on the Longhorn answer of a Kubernetes cluster input](../img/offering-option-visible-if-longhorn.png)
 
 !!! note
-    An input that another input's rule refers to cannot be deleted, and it cannot lose its type or a choice the rule uses. Change or remove the rule first.
+    An input that another input's rule refers to cannot be deleted, and it cannot lose its type or a choice the rule uses. A **Kubernetes Cluster Configuration** input whose answers a rule uses cannot change its type either. Change or remove the rule first.
+
+    Through the API a rule names the input's key in `field`, or, for an answer inside a cluster input, the input's key and the answer's key joined by a dot: `{"field": "k8s_cluster.install_longhorn", "values": [true]}`. Only `install_longhorn` and `topology` can be used this way.
 
 ### Checking what customers type
 
@@ -614,7 +619,7 @@ A value stays taken until its resource is terminated, including while the resour
 The **Kubernetes Cluster Configuration** input lets the customer describe a cluster: Kubernetes version, the OpenStack infrastructure of each site, node groups, inbound access rules and, if you allow them, egress rules. Its settings decide what the customer may choose:
 
 - **Cluster topology**: how the controller nodes are placed.
-- **Site infrastructure**: whether the customer picks the OpenStack infrastructure of each site, or you fix it.
+- **Site infrastructure**: whether the customer picks the site of each datacenter and the VPC there is created with the order, whether you fix the sites, or whether the customer deploys into VPCs the project already has.
 - **Controller Node Defaults** and **Load Balancer Defaults**: the size of the controller nodes, and whether clusters get load balancer nodes and of what size.
 - **Worker Node Requirements**: **Minimal vCPUs per Worker** and **Minimal RAM per Worker (GB)**. The order form only offers worker flavors that meet them.
 - **Available Kubernetes Versions**: the versions the customer can pick.
@@ -631,6 +636,14 @@ Waldur collects and checks the configuration and stores it with the order. Your 
 - **Customer chooses** — the order form shows a **Cluster topology** selector with both layouts. Switching it keeps the version, access rules, Longhorn and load balancer choices, and resets the per-datacenter infrastructure and node groups.
 
 When **Cluster topology** is left empty, the customer chooses. The upgrade that introduced this input converted the earlier **Single-Datacenter Kubernetes Configuration** and **Multi-Datacenter Kubernetes Configuration** inputs into it. Where such an input left **Cluster topology** empty, the upgrade set it to the layout the old input implied: one site or three sites. Orders that request a topology the offering does not allow, or the wrong number of datacenters for their topology, are rejected.
+
+#### Where a cluster is deployed
+
+**Site infrastructure** offers three ways:
+
+- **Customer picks the site; the VPC is created with the order** (the default): the customer picks, for each datacenter, a **Site**, an OpenStack tenant offering, and your team creates a VPC there for the cluster.
+- **Provider fixes the sites**: see below.
+- **Customer picks one of the project's existing VPCs**: see [Deploy into the project's existing VPCs](#deploy-into-the-projects-existing-vpcs).
 
 #### Fix the sites a cluster is deployed to
 
@@ -667,6 +680,51 @@ Besides checking the order form, Waldur checks a cluster on fixed sites when the
 #### Change the sites of an offering with running clusters
 
 Changing the sites later does not move existing clusters. When a cluster's configuration is edited and it runs on other sites than you now offer, the form says so and keeps the cluster as it is. **Move to the current sites** switches it to your current sites. Its node groups are kept, and each keeps its flavor when the new sites share a flavor of that name; the others have to be picked again.
+
+#### Deploy into the project's existing VPCs
+
+When customers already have VPCs, set **Site infrastructure** to **Customer picks one of the project's existing VPCs**. For each datacenter the order form then asks for:
+
+- **VPC**: one of the project's VPCs, that is, its OpenStack tenants in state OK. Each datacenter needs a different VPC. The VPC's site becomes the datacenter's site, and the flavors are listed from it.
+- **Network** and **Subnet** (optional): an internal network of that VPC and one of its subnets, for the cluster's nodes.
+
+![Order form asking for the project's VPC, network and subnet of a datacenter](../img/order-form-k8s-project-vpc.png)
+
+Waldur checks the choice when the order is submitted, edited or approved:
+
+- the VPC must belong to the order's project and be in state OK, and the network and subnet must be the VPC's;
+- the VPC must have the **Instance** and **Volume** offerings Waldur creates for a VPC, as your team creates the nodes and their volumes through them;
+- each node group's flavor must be one of the VPC's site, and worker and combined groups must meet the **Worker Node Requirements**.
+
+It stores with the order the VPC's name and backend ID, its site, the network and subnet with the subnet's CIDR, and the VPC's **Instance** and **Volume** offerings. These are looked up by Waldur, never taken from the form.
+
+!!! note
+    A cluster in the project's VPCs can only be an order input: it cannot be added on the **Resource options** tab, and it cannot be requested in a call for proposals, as both lack the project the VPCs are checked against.
+
+#### Node group profiles
+
+Each node group has a profile:
+
+- **Dedicated worker**: runs application pods and services only. Its flavor must meet the **Worker Node Requirements**.
+- **Dedicated storage**: serves Longhorn distributed storage only, with a **Virtual SAN Disk** in addition to the data disk.
+- **Combined worker + storage**: runs application pods and serves Longhorn storage on the same nodes. It meets the worker requirements, and has a worker's data disk and the virtual SAN disk.
+
+The order form requires at least one dedicated worker or combined group in every datacenter, and, for a cluster with Longhorn, at least three storage or combined nodes in all. Waldur itself checks each group's profile, its virtual SAN disk and, where it picks the flavors, the worker requirements.
+
+![Node group profiles in the Kubernetes order form](../img/order-form-k8s-node-profiles.png)
+
+#### Cluster add-ons
+
+Add-ons such as an ingress controller, kured for coordinated node reboots or Kubernetes audit logging are ordinary inputs next to the cluster input, so you add and remove them without changes to Waldur. For example:
+
+| Input | Type | Show only when |
+|---|---|---|
+| Ingress controller | Select: *None*, *nginx*, *Traefik* | — |
+| kured | Boolean | — |
+| Kubernetes audit log | Boolean | — |
+| Longhorn backups | Boolean | Kubernetes cluster: Longhorn installed is **Checked** |
+
+Longhorn itself stays a choice inside the cluster input, as it depends on the cluster's storage nodes.
 
 #### Egress rules
 
@@ -827,6 +885,56 @@ The ordered value is then shown on the resource's **Options** tab, where custome
     A Component Sum cannot be a resource option: it follows the components it adds up.
 
 To stop customers from shrinking or removing such a size, turn on **Increase only** on the calculated component — see [Allowing only increases](#allowing-only-increases).
+
+## Tickets for request-based offerings
+
+Orders for a request-based offering are handed to your service desk as a ticket. The **Ticket description format** in the offering's provisioning settings decides how the ticket for a new order describes it; tickets for changes, renewals and terminations stay as text:
+
+- **Text: one line per option** (the default): a line per order input, followed by the order's details.
+- **YAML: the whole request as one document**: one YAML document that your team or your automation can read as a whole. Its keys are `order`, `resource`, `customer` (the ordering organization, with its slug and registration code) and `project`, `offering`, `plan` with its components, `created_by`, the start and end dates when set, `proposal` and `project_team` where they apply, `limits`, `cost`, and `options`, every input by its key.
+
+![Ticket description format in a request-based offering's provisioning settings](../img/offering-ticket-description-format.png)
+
+In the YAML document, each datacenter of a Kubernetes cluster names its site with the site's provider and a link, and lists the project's VPCs on that site with the Instance and Volume offerings of each, or, for a cluster ordered into existing VPCs, the VPC, network and subnet picked. For example:
+
+```yaml
+options:
+  k8s_cluster:
+    topology: 3-datacenter
+    datacenters:
+    - id: datacenter-1
+      name: Datacenter 1
+      openstack_infrastructure:
+        uuid: 0dde0a92172849308f4e6a55fe4d820e
+        name: Site 1
+        provider: Cloud provider
+        url: https://portal.example.com/marketplace-public-offering/0dde0a92172849308f4e6a55fe4d820e/
+      vpc:
+        uuid: d7c5ce3d54d34efa85a8770a2fa67987
+        name: project-vpc-1
+        backend_id: 8f3c0e21a7d94b6e9d0c
+      network:
+        uuid: b9d381db4fa44766831ea77abd2deef8
+        name: project-net-1
+      subnet:
+        uuid: 27d5d9b3fa2444e0a076118b6df4d6ef
+        name: project-subnet-1
+        cidr: 10.11.0.0/24
+      instance_offering:
+        uuid: 25bf7758f7ca44198e7b394e2d8903c9
+        name: Virtual machine in project-vpc-1
+      volume_offering:
+        uuid: 116868dd46ff4a34b37aa6ad0f56b8e7
+        name: Volume in project-vpc-1
+      node_groups:
+      - id: dc1-combined-1
+        type: combined
+        node_count: 1
+  ingress_controller: Traefik
+  kured: true
+```
+
+With either format, Waldur no longer turns dashes and quotes into typographic ones, so a slug such as `acme--2` reaches the ticket as written, and the ticket links to the order in the syntax of your service desk. In the YAML format the whole document is a preformatted block, so every value appears exactly as typed.
 
 ## Offering management
 
