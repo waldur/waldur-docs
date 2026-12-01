@@ -21,6 +21,8 @@ users**. The **Configuration** tab holds the general settings:
 
 ![Service desk configuration](../../img/service-desk-settings.png)
 
+A request-based offering's provider chooses how its order tickets describe the order, as text or as one YAML document: see [Tickets for request-based offerings](../../service-provider-organization/adding-an-offering.md#tickets-for-request-based-offerings).
+
 ## Choosing a backend
 
 | Backend | Where tickets live | When to use it |
