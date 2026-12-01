@@ -201,8 +201,10 @@ stay in `creating` and nobody is invited. It also adds `host.docker.internal`,
 the name Tuwunel reaches Waldur by, to `ALLOWED_HOSTS`, and defaults the
 LiveKit Constance keys to the stack's key, secret and URLs. If you run a
 Celery worker instead, add `host.docker.internal` to `ALLOWED_HOSTS` yourself.
-The bot waits until the homeserver and the appservice token are configured,
-so it can start before the appservice is set up. Without it, commands go
+The bot waits until `MATRIX_ENABLED` is on and the homeserver and the
+appservice token are configured, so it can start before the appservice is set
+up. Switching `MATRIX_ENABLED` off stops it within 30 seconds, and it waits
+again until chat is switched back on. Without it, commands go
 unanswered and **Matrix bot running** fails in **Diagnostics**.
 
 Health check:
@@ -1039,11 +1041,34 @@ notifications from their browser while Waldur is in the background. What
 members see and choose is described in the end-user guide's
 [Chat notifications](../user-guide/end-users/chat-notifications.md).
 
+### Switching chat notifications on
+
+`MATRIX_CHAT_NOTIFICATIONS_ENABLED` (**Administration → Configuration → Matrix chat**,
+off by default) is staff's switch for all of them: pop-ups in Waldur, desktop
+notifications, the offer of desktop notifications beside the composer, and
+chat email. While it is off:
+
+- Waldur shows no chat pop-ups or desktop notifications, and **Notification
+  settings** holds only the room levels, which belong to the chat itself.
+- Nothing is recorded for chat email, and the next mail run (every 5
+  minutes) drops what was waiting, unread messages for level **Mentions and a
+  daily summary** included. Switching it on again therefore mails nothing old,
+  once that run has happened.
+- Members can't change their chat email level or pause; the API answers `409`.
+
+Chat itself, room levels and unread counts are not affected, nor is an old
+mail's unsubscribe link. With `MATRIX_ENABLED` off the same holds: nothing is
+recorded or mailed, what was waiting is dropped, and the bot stops until chat is
+on again, so mentions sent meanwhile are never mailed.
+Homeport reads the setting when it loads, so open tabs follow a change after
+a reload.
+
 ### The chat email notification
 
 Chat email is the `matrix_chat.chat_digest` notification: one mail per person
-listing every project room with something waiting for them. It is switched on
-and off like any other notification, by staff under **Support → User
+listing every project room with something waiting for them. It needs
+`MATRIX_CHAT_NOTIFICATIONS_ENABLED` on as well; this second switch turns chat
+email alone off. It is switched on and off like any other notification, by staff under **Support → User
 management → Notifications**, or in `notifications.json` (the
 `waldur.notifications` map in the Helm chart's values); see
 [Enabling notifications](mastermind-configuration/email.md#3-enabling-notifications).
@@ -1051,7 +1076,8 @@ management → Notifications**, or in `notifications.json` (the
 - **It starts disabled**, on fresh installs and upgrades alike, like every
   other notification. To offer chat email, list
   `"matrix_chat.chat_digest": true` in `notifications.json` or switch it on
-  under **Notifications**.
+  under **Notifications**. While it is disabled, nothing is recorded for it,
+  and what was waiting is dropped.
 - **Every member starts at level Off** and opts in under **Email** in the
   chat's **Notification settings**, so enabling the notification mails nobody
   until they do. While it is disabled, that section says **Chat email isn't
