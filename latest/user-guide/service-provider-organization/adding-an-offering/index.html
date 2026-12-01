@@ -2932,6 +2932,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#kubernetes-egress-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Kubernetes egress rules
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#calculating-limits-from-one-answer" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -25471,6 +25482,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#kubernetes-egress-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Kubernetes egress rules
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#calculating-limits-from-one-answer" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -26448,6 +26470,23 @@ the whole offering component.</p>
 <p><a class="glightbox" data-type="image" data-width="100%" data-height="auto" href="../../img/resource-options-vpn-secret.png" data-desc-position="bottom"><img alt="Resource options with the VPN summary and the pre-shared key shown as set" src="../../img/resource-options-vpn-secret.png"></a></p>
 <p>You set and read secrets on the resource's <strong>Secrets</strong> tab in your provider view, whoever set them. Every change and every read is recorded in the resource's events.</p>
 <p><a class="glightbox" data-type="image" data-width="100%" data-height="auto" href="../../img/provider-resource-secrets.png" data-desc-position="bottom"><img alt="Provider view of a resource's Secrets tab with Replace and Reveal" src="../../img/provider-resource-secrets.png"></a></p>
+<h3 id="kubernetes-egress-rules">Kubernetes egress rules</h3>
+<p>Customers can restrict where a cluster may connect to. The rules are collected and checked by Waldur; your own automation applies them to the cluster, so turn this on only once it does.</p>
+<p>In the Kubernetes input's settings, under <strong>Egress rules</strong>:</p>
+<ul>
+<li><strong>Customers may set egress rules</strong> adds an <strong>Egress rules</strong> table to the order form's <strong>Security configuration</strong>.</li>
+<li><strong>Allow domain name destinations</strong> lets customers list domain names, such as <code>registry.example.com</code> or <code>*.example.com</code>, besides networks (CIDR). Leave it off unless your firewall or network policy can enforce rules by name.</li>
+<li><strong>Baseline destinations</strong> are reached by every restricted cluster, for example DNS, NTP, container registries and OS mirrors. Customers see them read-only.</li>
+</ul>
+<p><a class="glightbox" data-type="image" data-width="100%" data-height="auto" href="../../img/offering-k8s-egress-settings.png" data-desc-position="bottom"><img alt="Egress rules settings of a Kubernetes input with a DNS baseline destination" src="../../img/offering-k8s-egress-settings.png"></a></p>
+<p>A cluster ordered without egress rules keeps unrestricted outbound traffic. As soon as a customer adds a rule, outbound traffic is denied except to the customer's destinations and the baseline ones. Each rule names a network, written with its prefix length such as <code>10.20.0.0/16</code>, or a domain. Protocol and ports are optional: leaving both empty allows any traffic to that destination, and ports without a protocol cover TCP and UDP.</p>
+<p><a class="glightbox" data-type="image" data-width="100%" data-height="auto" href="../../img/offering-k8s-egress-order-form.png" data-desc-position="bottom"><img alt="Egress rules in the order form: the provider's baseline destinations and one customer rule" src="../../img/offering-k8s-egress-order-form.png"></a></p>
+<p>To let customers change the rules of an existing cluster, add a <strong>Kubernetes Egress Rules</strong> input on the <strong>Resource options</strong> tab. It is offered when the offering has exactly one Kubernetes input and follows that input's egress settings. Each cluster starts with the rules it was ordered with, including clusters created before the input was added. Changes appear on the resource's <strong>Options</strong> tab, or as an update order when the offering creates orders for option changes. If you later turn egress rules off, customers can still see and remove the rules a cluster has, but not add new ones.</p>
+<p>The <strong>Public access rules</strong> and <strong>Administrative access rules</strong> tables cover inbound traffic only.</p>
+<div class="admonition warning">
+<p class="admonition-title">Outbound rows from before egress rules</p>
+<p>Rows marked as outbound in those tables before egress rules existed were moved to the cluster's egress rules, and egress rules were turned on for the offerings that had them. Such a cluster now counts as restricted to those destinations and your baseline ones. Check what your automation will apply to these clusters when you upgrade.</p>
+</div>
 <h3 id="calculating-limits-from-one-answer">Calculating limits from one answer</h3>
 <p>Some offerings are billed for several limit components that the customer should not have to size one by one. A managed database, for example, may be billed for primary data, primary write-ahead log (WAL), replica data, replica WAL and a daily full backup, while the customer only knows how much data they want to store. Two input types derive such limits from a single answer:</p>
 <ul>

@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-01T07:42:26.178700Z
+Generated: 2026-12-01T07:48:33.955108Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -108800,6 +108800,29 @@ When the customer enters the secret, the order form shows a masked field. Afterw
 You set and read secrets on the resource's **Secrets** tab in your provider view, whoever set them. Every change and every read is recorded in the resource's events.
 
 [Image: Provider view of a resource's Secrets tab with Replace and Reveal]
+
+### Kubernetes egress rules
+
+Customers can restrict where a cluster may connect to. The rules are collected and checked by Waldur; your own automation applies them to the cluster, so turn this on only once it does.
+
+In the Kubernetes input's settings, under **Egress rules**:
+
+- **Customers may set egress rules** adds an **Egress rules** table to the order form's **Security configuration**.
+- **Allow domain name destinations** lets customers list domain names, such as `registry.example.com` or `*.example.com`, besides networks (CIDR). Leave it off unless your firewall or network policy can enforce rules by name.
+- **Baseline destinations** are reached by every restricted cluster, for example DNS, NTP, container registries and OS mirrors. Customers see them read-only.
+
+[Image: Egress rules settings of a Kubernetes input with a DNS baseline destination]
+
+A cluster ordered without egress rules keeps unrestricted outbound traffic. As soon as a customer adds a rule, outbound traffic is denied except to the customer's destinations and the baseline ones. Each rule names a network, written with its prefix length such as `10.20.0.0/16`, or a domain. Protocol and ports are optional: leaving both empty allows any traffic to that destination, and ports without a protocol cover TCP and UDP.
+
+[Image: Egress rules in the order form: the provider's baseline destinations and one customer rule]
+
+To let customers change the rules of an existing cluster, add a **Kubernetes Egress Rules** input on the **Resource options** tab. It is offered when the offering has exactly one Kubernetes input and follows that input's egress settings. Each cluster starts with the rules it was ordered with, including clusters created before the input was added. Changes appear on the resource's **Options** tab, or as an update order when the offering creates orders for option changes. If you later turn egress rules off, customers can still see and remove the rules a cluster has, but not add new ones.
+
+The **Public access rules** and **Administrative access rules** tables cover inbound traffic only.
+
+!!! warning "Outbound rows from before egress rules"
+    Rows marked as outbound in those tables before egress rules existed were moved to the cluster's egress rules, and egress rules were turned on for the offerings that had them. Such a cluster now counts as restricted to those destinations and your baseline ones. Check what your automation will apply to these clusters when you upgrade.
 
 ### Calculating limits from one answer
 
