@@ -192,6 +192,10 @@ If the **Email** section says **Chat email isn't available**, the operator
 of your Waldur has not switched chat email on, and you cannot choose a level.
 Pausing still works.
 
+If **Notification settings** shows only **Rooms**, the operator has switched
+chat notifications off: Waldur then shows no pop-ups or desktop notifications
+and sends no chat email.
+
 ### Pausing
 
 Under **Pause** in [Notification settings](#notification-settings), choose
