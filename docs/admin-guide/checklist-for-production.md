@@ -223,8 +223,10 @@ A backup counts only once you have restored it. See [Backups](backups.md).
       down, and queues that keep growing.
 - [ ] **Keep logs for as long as you need them, and no longer.** Compose: each container's
       Docker log rotates at `DOCKER_LOG_MAX_SIZE` × `DOCKER_LOG_MAX_FILE` (these override
-      `/etc/docker/daemon.json`), and the copies in `LOG_FOLDER` follow the `logger` service's
-      own limits. Helm: ship pod logs to your cluster's log platform.
+      `/etc/docker/daemon.json`, so set the driver in Compose, not there). Keep more by raising
+      them, or switch to another logging driver or a log shipper; see
+      [Logs](deployment/docker-compose/index.md#logs). Helm: ship pod logs to your cluster's
+      log platform.
 
 ### Capacity and resilience
 
