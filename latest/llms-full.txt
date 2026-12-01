@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-01T21:44:18.151212Z
+Generated: 2026-12-01T23:02:09.929884Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -16155,6 +16155,16 @@ Public URL(s) of the MCP endpoint, space-separated (e.g. https://api.example.com
 
 Maximum number of log rows to keep per agent identity. Oldest rows are deleted when exceeded.
 
+### Feedback
+
+#### FEEDBACK_SCREENSHOT_RETENTION_DAYS
+
+**Type:** int
+
+**Default value:** 180
+
+Days to keep the screenshot of a closed feedback report. Set to 0 to keep them.
+
 ### Event consumers
 
 #### EVENT_CONSUMER_EPHEMERAL_IDLE_HOURS
@@ -24049,6 +24059,53 @@ Sent to every address in VERSION_UPDATE_NOTIFICATION_EMAILS once for every new W
 
 ```
 
+## WALDUR_MASTERMIND.FEEDBACK
+
+### feedback.report_closed
+
+Sent to the author of a feedback report when staff close it with a reply.
+
+#### Templates
+
+=== "feedback/report_closed_subject.txt"
+
+```txt
+
+    We replied to your feedback
+
+```
+
+=== "feedback/report_closed_message.txt"
+
+```txt
+
+    Hello,
+
+    Thank you for your feedback:
+
+    {{ report.comment }}
+
+    Our reply:
+
+    {{ report.resolution_message }}
+
+    You can see all the feedback you sent and our replies here: {{ link }}
+
+```
+
+=== "feedback/report_closed_message.html"
+
+```txt
+
+    <p>Hello,</p>
+    <p>Thank you for your feedback:</p>
+    <blockquote>{{ report.comment|linebreaksbr }}</blockquote>
+    <p>Our reply:</p>
+    <blockquote>{{ report.resolution_message|linebreaksbr }}</blockquote>
+    <p>You can see all the feedback you sent and our replies <a href="{{ link }}">here</a>.</p>
+
+```
+
 ---
 
 ### Operator report
@@ -24209,6 +24266,7 @@ td:nth-child(4) {
 | `delete-dangling-event-subscriptions` | `waldur_core.logging.delete_dangling_event_subscriptions` | 1 hour | No description available |
 | `delete-expired-events` | `waldur_core.logging.delete_expired_events` | Cron: `30 4 * * * (m/h/dM/MY/d)` | Delete events older than EVENT_RETENTION_DAYS, with their feed entries.<br><br>WALDUR_CORE["EVENT_RETENTION_DAYS"] is a deployment setting, not a runtime<br>one; 0 (the default) keeps events forever. Events are deleted oldest first<br>in batches, each in its own transaction, so the first run on a large table<br>neither holds one long transaction nor locks the table. Feed rows go with<br>their event through the cascade.<br><br>A run stops after EVENT_RETENTION_TIME_BUDGET seconds, or when the soft<br>time limit interrupts it, and queues a fresh run for the rest. Overlapping<br>runs (a manual one, or a queued one meeting the next beat) skip the rows<br>another run has locked rather than wait for them.<br><br>Returns the number of events this run deleted. |
 | `delete-idle-ephemeral-event-consumers` | `waldur_core.logging.delete_idle_ephemeral_event_consumers` | 1 hour | Delete ephemeral (browser) event consumers nobody reads any more.<br><br>The realtime UI registers an ephemeral consumer per tab and deletes it on<br>explicit logout. A tab that is closed, or whose session simply ends, leaves<br>the consumer behind, and its queue keeps receiving every event for its<br>bindings. The owner's DRF token usually stays valid after a tab closes, so<br>the token-based sweeps do not catch this case.<br><br>- Owner deactivated, or without an active DRF token or PAT (OIDC-registered<br> consumers excepted, see ``_owner_signed_out``): deleted at once.<br>- Queue with a reader: ``unread_since`` is cleared.<br>- Queue without a reader, or missing: ``unread_since`` is stamped on the<br> first run that sees it, and the consumer is deleted once that is older<br> than ``EVENT_CONSUMER_EPHEMERAL_IDLE_HOURS`` (at least one hour).<br><br>Readers are sampled once per run (hourly), so a consumer goes up to an hour<br>past the threshold before it is deleted. The whole broker is read in one<br>request first; if that fails, nothing is deleted this run: an unreadable<br>broker is not evidence of an unread queue, and a row must not be deleted<br>while its queue and RabbitMQ user cannot be removed. |
+| `delete-old-feedback-screenshots` | `waldur_mastermind.feedback.delete_old_screenshots` | 1 day | No description available |
 | `delete-old-verifications` | `waldur_core.onboarding.delete_old_verifications` | 1 day | This task runs daily to delete verifications that are in FAILED or EXPIRED<br>status and were last modified more than 30 days ago. |
 | `delete-stale-event-subscriptions` | `waldur_core.logging.delete_stale_event_subscriptions` | 1 day | No description available |
 | `delete-stale-user-revisions` | `waldur_core.delete_stale_user_revisions` | Cron: `0 3 * * * (m/h/dM/MY/d)` | Prune reversion history for users.<br><br>Every audited change to a user opens a revision, and federated deployments<br>sync users on every login, so core.User is the fastest-growing versioned<br>table. USER_REVISION_KEEP_MINIMUM guarantees each user keeps a usable trail<br>however old it is: without it, a quiet account would eventually lose its<br>history entirely.<br><br>Note that a revision is deleted whole, taking every version it holds with<br>it. Revisions written by the per-user signal handler hold exactly one user,<br>but an admin bulk action writes one revision covering all users it touched -<br>those are pruned together, which is fine as they share an age. |
@@ -27029,6 +27087,47 @@ Reminder about upcoming booking.
 </p>
 </body>
 </html>
+
+```
+
+## waldur_mastermind.feedback
+
+### report_closed_message.html (waldur_mastermind.feedback)
+
+```html
+
+<p>Hello,</p>
+<p>Thank you for your feedback:</p>
+<blockquote>{{ report.comment|linebreaksbr }}</blockquote>
+<p>Our reply:</p>
+<blockquote>{{ report.resolution_message|linebreaksbr }}</blockquote>
+<p>You can see all the feedback you sent and our replies <a href="{{ link }}">here</a>.</p>
+
+```
+
+### report_closed_message.txt (waldur_mastermind.feedback)
+
+```txt
+
+Hello,
+
+Thank you for your feedback:
+
+{{ report.comment }}
+
+Our reply:
+
+{{ report.resolution_message }}
+
+You can see all the feedback you sent and our replies here: {{ link }}
+
+```
+
+### report_closed_subject.txt (waldur_mastermind.feedback)
+
+```txt
+
+We replied to your feedback
 
 ```
 
@@ -77242,8 +77341,9 @@ sites in `fixed_openstack_offerings`, per topology and in site order:
   see the OpenStack offerings.
 - An order is refused when its datacenters do not use the provider's sites in
   order, when the node groups differ between sites, when a flavor is not that
-  site's own or differs in size between the sites, or when a worker flavor is
-  below `minimal_worker_vcpus` / `minimal_worker_ram_gb`. Each site's node
+  site's own or differs in size between the sites, when a worker or combined
+  flavor is below `minimal_worker_vcpus` / `minimal_worker_ram_gb`, or when a
+  storage or combined group has no `virtual_san_disk_size_gb`. Each site's node
   groups carry that site's flavor UUID.
 
 The check runs through `register_option_value_check` in
@@ -109204,8 +109304,8 @@ The questions a customer answers when ordering an offering are configured on the
 
 A follow-up question often only makes sense after a certain answer. Open the input in the **Add option** or edit dialog, and under **Show only when** click **Add rule**:
 
-1. Pick an earlier input. Only **Boolean**, **Select** and **Select multiple options** inputs can control visibility, and the controlling input must come before the dependent one in the list.
-2. Pick the values that show the input: **Checked** or **Unchecked** for a **Boolean** input, or one or more choices for a select. A **Boolean** input the customer has not ticked counts as unchecked. For **Select multiple options**, the input is shown when any of the picked choices is selected.
+1. Pick an earlier input. Only **Boolean**, **Select** and **Select multiple options** inputs can control visibility, and the controlling input must come before the dependent one in the list. An earlier **Kubernetes Cluster Configuration** input offers two of its own answers: **Longhorn installed** and **Topology**, listed as, for example, *Kubernetes cluster: Longhorn installed*.
+2. Pick the values that show the input: **Checked** or **Unchecked** for a **Boolean** input or **Longhorn installed**, or one or more choices for a select or **Topology**. A **Boolean** input the customer has not ticked counts as unchecked, and so does a cluster without Longhorn. For **Select multiple options**, the input is shown when any of the picked choices is selected.
 
 While the rule does not match, the input is hidden in the order form. A hidden input is never required, and a value it had is cleared and not stored with the order or the resource. Rules can be chained: when an input is hidden, inputs that depend on it are hidden too. **Remove rule** makes the input always visible again.
 
@@ -109213,17 +109313,22 @@ For example, to ask which backups a customer wants and, for each of them, which 
 
 | Input | Type | Show only when |
 |---|---|---|
+| Kubernetes cluster | Kubernetes Cluster Configuration | — |
 | etcd snapshots | Boolean | — |
 | etcd snapshot storage account | Select: *Own account*, *Request a new account on behalf of the project* (required) | etcd snapshots is **Checked** |
 | Velero backups | Boolean | — |
 | Velero backup storage account | Select, same choices (required) | Velero backups is **Checked** |
-| Longhorn backups | Boolean | — |
+| Longhorn backups | Boolean | Kubernetes cluster: Longhorn installed is **Checked** |
 | Longhorn backup storage account | Select, same choices (required) | Longhorn backups is **Checked** |
 
-A customer who ticks only **Velero backups** sees and must answer only the Velero account question.
+A customer who ticks only **Velero backups** sees and must answer only the Velero account question, and is offered **Longhorn backups** only when they tick **Install Longhorn distributed storage** in the cluster input.
+
+[Image: Show only when rule on the Longhorn answer of a Kubernetes cluster input]
 
 !!! note
-    An input that another input's rule refers to cannot be deleted, and it cannot lose its type or a choice the rule uses. Change or remove the rule first.
+    An input that another input's rule refers to cannot be deleted, and it cannot lose its type or a choice the rule uses. A **Kubernetes Cluster Configuration** input whose answers a rule uses cannot change its type either. Change or remove the rule first.
+
+    Through the API a rule names the input's key in `field`, or, for an answer inside a cluster input, the input's key and the answer's key joined by a dot: `{"field": "k8s_cluster.install_longhorn", "values": [true]}`. Only `install_longhorn` and `topology` can be used this way.
 
 ### Checking what customers type
 
@@ -109278,7 +109383,7 @@ A value stays taken until its resource is terminated, including while the resour
 The **Kubernetes Cluster Configuration** input lets the customer describe a cluster: Kubernetes version, the OpenStack infrastructure of each site, node groups, inbound access rules and, if you allow them, egress rules. Its settings decide what the customer may choose:
 
 - **Cluster topology**: how the controller nodes are placed.
-- **Site infrastructure**: whether the customer picks the OpenStack infrastructure of each site, or you fix it.
+- **Site infrastructure**: whether the customer picks the site of each datacenter and the VPC there is created with the order, whether you fix the sites, or whether the customer deploys into VPCs the project already has.
 - **Controller Node Defaults** and **Load Balancer Defaults**: the size of the controller nodes, and whether clusters get load balancer nodes and of what size.
 - **Worker Node Requirements**: **Minimal vCPUs per Worker** and **Minimal RAM per Worker (GB)**. The order form only offers worker flavors that meet them.
 - **Available Kubernetes Versions**: the versions the customer can pick.
@@ -109295,6 +109400,14 @@ Waldur collects and checks the configuration and stores it with the order. Your 
 - **Customer chooses** — the order form shows a **Cluster topology** selector with both layouts. Switching it keeps the version, access rules, Longhorn and load balancer choices, and resets the per-datacenter infrastructure and node groups.
 
 When **Cluster topology** is left empty, the customer chooses. The upgrade that introduced this input converted the earlier **Single-Datacenter Kubernetes Configuration** and **Multi-Datacenter Kubernetes Configuration** inputs into it. Where such an input left **Cluster topology** empty, the upgrade set it to the layout the old input implied: one site or three sites. Orders that request a topology the offering does not allow, or the wrong number of datacenters for their topology, are rejected.
+
+#### Where a cluster is deployed
+
+**Site infrastructure** offers three ways:
+
+- **Customer picks the site; the VPC is created with the order** (the default): the customer picks, for each datacenter, a **Site**, an OpenStack tenant offering, and your team creates a VPC there for the cluster.
+- **Provider fixes the sites**: see below.
+- **Customer picks one of the project's existing VPCs**: see [Deploy into the project's existing VPCs](#deploy-into-the-projects-existing-vpcs).
 
 #### Fix the sites a cluster is deployed to
 
@@ -109331,6 +109444,51 @@ Besides checking the order form, Waldur checks a cluster on fixed sites when the
 #### Change the sites of an offering with running clusters
 
 Changing the sites later does not move existing clusters. When a cluster's configuration is edited and it runs on other sites than you now offer, the form says so and keeps the cluster as it is. **Move to the current sites** switches it to your current sites. Its node groups are kept, and each keeps its flavor when the new sites share a flavor of that name; the others have to be picked again.
+
+#### Deploy into the project's existing VPCs
+
+When customers already have VPCs, set **Site infrastructure** to **Customer picks one of the project's existing VPCs**. For each datacenter the order form then asks for:
+
+- **VPC**: one of the project's VPCs, that is, its OpenStack tenants in state OK. Each datacenter needs a different VPC. The VPC's site becomes the datacenter's site, and the flavors are listed from it.
+- **Network** and **Subnet** (optional): an internal network of that VPC and one of its subnets, for the cluster's nodes.
+
+[Image: Order form asking for the project's VPC, network and subnet of a datacenter]
+
+Waldur checks the choice when the order is submitted, edited or approved:
+
+- the VPC must belong to the order's project and be in state OK, and the network and subnet must be the VPC's;
+- the VPC must have the **Instance** and **Volume** offerings Waldur creates for a VPC, as your team creates the nodes and their volumes through them;
+- each node group's flavor must be one of the VPC's site, and worker and combined groups must meet the **Worker Node Requirements**.
+
+It stores with the order the VPC's name and backend ID, its site, the network and subnet with the subnet's CIDR, and the VPC's **Instance** and **Volume** offerings. These are looked up by Waldur, never taken from the form.
+
+!!! note
+    A cluster in the project's VPCs can only be an order input: it cannot be added on the **Resource options** tab, and it cannot be requested in a call for proposals, as both lack the project the VPCs are checked against.
+
+#### Node group profiles
+
+Each node group has a profile:
+
+- **Dedicated worker**: runs application pods and services only. Its flavor must meet the **Worker Node Requirements**.
+- **Dedicated storage**: serves Longhorn distributed storage only, with a **Virtual SAN Disk** in addition to the data disk.
+- **Combined worker + storage**: runs application pods and serves Longhorn storage on the same nodes. It meets the worker requirements, and has a worker's data disk and the virtual SAN disk.
+
+The order form requires at least one dedicated worker or combined group in every datacenter, and, for a cluster with Longhorn, at least three storage or combined nodes in all. Waldur itself checks each group's profile, its virtual SAN disk and, where it picks the flavors, the worker requirements.
+
+[Image: Node group profiles in the Kubernetes order form]
+
+#### Cluster add-ons
+
+Add-ons such as an ingress controller, kured for coordinated node reboots or Kubernetes audit logging are ordinary inputs next to the cluster input, so you add and remove them without changes to Waldur. For example:
+
+| Input | Type | Show only when |
+|---|---|---|
+| Ingress controller | Select: *None*, *nginx*, *Traefik* | — |
+| kured | Boolean | — |
+| Kubernetes audit log | Boolean | — |
+| Longhorn backups | Boolean | Kubernetes cluster: Longhorn installed is **Checked** |
+
+Longhorn itself stays a choice inside the cluster input, as it depends on the cluster's storage nodes.
 
 #### Egress rules
 
@@ -109491,6 +109649,56 @@ The ordered value is then shown on the resource's **Options** tab, where custome
     A Component Sum cannot be a resource option: it follows the components it adds up.
 
 To stop customers from shrinking or removing such a size, turn on **Increase only** on the calculated component — see [Allowing only increases](#allowing-only-increases).
+
+## Tickets for request-based offerings
+
+Orders for a request-based offering are handed to your service desk as a ticket. The **Ticket description format** in the offering's provisioning settings decides how the ticket for a new order describes it; tickets for changes, renewals and terminations stay as text:
+
+- **Text: one line per option** (the default): a line per order input, followed by the order's details.
+- **YAML: the whole request as one document**: one YAML document that your team or your automation can read as a whole. Its keys are `order`, `resource`, `customer` (the ordering organization, with its slug and registration code) and `project`, `offering`, `plan` with its components, `created_by`, the start and end dates when set, `proposal` and `project_team` where they apply, `limits`, `cost`, and `options`, every input by its key.
+
+[Image: Ticket description format in a request-based offering's provisioning settings]
+
+In the YAML document, each datacenter of a Kubernetes cluster names its site with the site's provider and a link, and lists the project's VPCs on that site with the Instance and Volume offerings of each, or, for a cluster ordered into existing VPCs, the VPC, network and subnet picked. For example:
+
+```yaml
+options:
+  k8s_cluster:
+    topology: 3-datacenter
+    datacenters:
+    - id: datacenter-1
+      name: Datacenter 1
+      openstack_infrastructure:
+        uuid: 0dde0a92172849308f4e6a55fe4d820e
+        name: Site 1
+        provider: Cloud provider
+        url: https://portal.example.com/marketplace-public-offering/0dde0a92172849308f4e6a55fe4d820e/
+      vpc:
+        uuid: d7c5ce3d54d34efa85a8770a2fa67987
+        name: project-vpc-1
+        backend_id: 8f3c0e21a7d94b6e9d0c
+      network:
+        uuid: b9d381db4fa44766831ea77abd2deef8
+        name: project-net-1
+      subnet:
+        uuid: 27d5d9b3fa2444e0a076118b6df4d6ef
+        name: project-subnet-1
+        cidr: 10.11.0.0/24
+      instance_offering:
+        uuid: 25bf7758f7ca44198e7b394e2d8903c9
+        name: Virtual machine in project-vpc-1
+      volume_offering:
+        uuid: 116868dd46ff4a34b37aa6ad0f56b8e7
+        name: Volume in project-vpc-1
+      node_groups:
+      - id: dc1-combined-1
+        type: combined
+        node_count: 1
+  ingress_controller: Traefik
+  kured: true
+```
+
+With either format, Waldur no longer turns dashes and quotes into typographic ones, so a slug such as `acme--2` reaches the ticket as written, and the ticket links to the order in the syntax of your service desk. In the YAML format the whole document is a preformatted block, so every value appears exactly as typed.
 
 ## Offering management
 
@@ -116428,6 +116636,8 @@ users**. The **Configuration** tab holds the general settings:
 * **Waldur support sla enabled**, **sla response hours** and **sla resolution hours** - Track SLA deadlines for the first response and the resolution of tickets in the built-in service desk.
 
 [Image: Service desk configuration]
+
+A request-based offering's provider chooses how its order tickets describe the order, as text or as one YAML document: see [Tickets for request-based offerings](../../service-provider-organization/adding-an-offering.md#tickets-for-request-based-offerings).
 
 ## Choosing a backend
 
@@ -126462,9 +126672,10 @@ off:
   stop.
 
 The homeserver and its rooms keep working, and so do Element and other clients,
-chat drawers that are already open until they next need a session, and the bot
-process. Deactivating, reactivating and deleting users still end and restore
-Matrix access.
+and chat drawers that are already open until they next need a session. The bot
+process stops syncing within 30 seconds and waits until chat is switched back
+on; mentions sent meanwhile are never mailed. Deactivating, reactivating and
+deleting users still end and restore Matrix access.
 
 Nothing catches up when chat is switched back on, so a user whose role was
 revoked meanwhile is still in the room and reads its new messages. After
@@ -127699,6 +127910,7 @@ packaged deployment, the Setup wizard sets most of them.
 | Setting | Default | Description |
 | --- | --- | --- |
 | `MATRIX_ENABLED` | `False` | Enable Matrix chat integration; see [Turning chat off](#turning-chat-off) |
+| `MATRIX_CHAT_NOTIFICATIONS_ENABLED` | `False` | Notify members of chat activity: in-app toasts, desktop notifications and the chat mail. The mail also needs the `matrix_chat.chat_digest` notification type enabled. While off, nothing is recorded for the mail, and the next mail run (every 5 minutes) drops what was waiting |
 | `MATRIX_AUTO_CREATE_PROJECT_ROOMS` | `False` | Create a room for every project created from then on; see [Creating project rooms](#creating-project-rooms) |
 | `MATRIX_HOMESERVER_URL` | `""` | **Wiring.** Homeserver URL (e.g., `https://matrix.example.com`) that Waldur calls, including the admin API under `/_synapse/admin` |
 | `MATRIX_HOMESERVER_PUBLIC_URL` | `""` | **Wiring.** Homeserver URL browsers use, when it differs from `MATRIX_HOMESERVER_URL`; blank falls back to it |
@@ -127712,6 +127924,7 @@ packaged deployment, the Setup wizard sets most of them.
 | `MATRIX_HISTORY_EXPORT_RETENTION_DAYS` | `90` | Days to keep history exports, files included; each room's newest completed export is kept; `0` or less keeps them forever |
 | `MATRIX_TICKET_CONTEXT_MESSAGES` | `20` | Messages `!ticket` reads: the latest of its thread, or the replied-to message and those before it |
 | `MATRIX_TICKET_DRAFT_TTL_MINUTES` | `15` | Minutes a `!ticket` draft can be sent before it expires; its content is then erased, and the row is kept 7 days |
+| `MATRIX_CHAT_MAIL_MORNING_HOUR` | `8` | Hour of the day, 0 to 23 in UTC, of the daily chat mail check for members at email level All; unread messages alone are mailed then |
 | `MATRIX_USER_REGISTRATION_SECRET` | `""` | **Wiring.** The homeserver's registration token, and with zero-touch setup also its `registration_shared_secret`. See [Registration secret](#registration-secret) |
 | `MATRIX_LIVEKIT_KEY`, `MATRIX_LIVEKIT_SECRET` | `""` | **Wiring.** LiveKit API key and secret; see [Calls](#calls) |
 | `MATRIX_LIVEKIT_URL` | `""` | **Wiring.** Internal LiveKit URL; blank falls back to `http://livekit:7880` |
@@ -133409,6 +133622,7 @@ introducing `SUBSCRIBE_*` permissions that would have to be kept in sync.
 - event_consumer_registered_with_broad_credential
 - event_consumer_resync_requested
 - event_consumer_webhook_updated
+- feedback_report_created
 - feedback_survey_answered
 - freeipa_profile_created
 - freeipa_profile_deleted
@@ -136561,6 +136775,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`DeploymentPresetsMixin`](#deploymentpresetsmixin) | `waldur_mastermind.demo_presets.tests.test_demo_preset_deployment` | Built-in presets in one temporary directory and the deployment's in another, ... |
 | [`PreviewTestMixin`](#previewtestmixin) | `waldur_mastermind.demo_presets.tests.test_demo_preset_preview` | No description available |
 | [`PresetSettingsTestMixin`](#presetsettingstestmixin) | `waldur_mastermind.demo_presets.tests.test_demo_preset_settings` | No description available |
+| [`AudienceRulesMixin`](#audiencerulesmixin) | `waldur_mastermind.feedback.serializers` | Writes nested audience rules: each save replaces the owner's rules |
 | [`FeedbackTestMixin`](#feedbacktestmixin) | `waldur_mastermind.feedback.tests.test_feedback` | No description available |
 | [`PeriodMixin`](#periodmixin) | `waldur_mastermind.invoices.models` | Make subclasses preserve the alters_data attribute on overridden methods |
 | [`PaidCreditAffiliateMixin`](#paidcreditaffiliatemixin) | `waldur_mastermind.invoices.tests.test_credit_lots` | The referred customer's invoice is 300; the affiliate earns 10% |
@@ -138067,6 +138282,14 @@ another, set as its extra directory.
 **Module:** `waldur_mastermind.demo_presets.tests.test_demo_preset_settings`
 
 **Description:** No description available.
+
+### AudienceRulesMixin
+
+**Module:** `waldur_mastermind.feedback.serializers`
+
+**Description:**
+
+Writes nested audience rules: each save replaces the owner's rules.
 
 ### FeedbackTestMixin
 
