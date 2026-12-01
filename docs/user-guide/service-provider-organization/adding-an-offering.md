@@ -573,6 +573,29 @@ The **Single-Datacenter Kubernetes Configuration** and **Multi-Datacenter Kubern
 
 When **Cluster topology** is left empty, the input type decides: one site for the single-datacenter input, three sites for the multi-datacenter one. Orders that request a topology the offering does not allow, or the wrong number of datacenters for their topology, are rejected.
 
+### Kubernetes egress rules
+
+Customers can restrict where a cluster may connect to. The rules are collected and checked by Waldur; your own automation applies them to the cluster, so turn this on only once it does.
+
+In the Kubernetes input's settings, under **Egress rules**:
+
+- **Customers may set egress rules** adds an **Egress rules** table to the order form's **Security configuration**.
+- **Allow domain name destinations** lets customers list domain names, such as `registry.example.com` or `*.example.com`, besides networks (CIDR). Leave it off unless your firewall or network policy can enforce rules by name.
+- **Baseline destinations** are reached by every restricted cluster, for example DNS, NTP, container registries and OS mirrors. Customers see them read-only.
+
+![Egress rules settings of a Kubernetes input with a DNS baseline destination](../img/offering-k8s-egress-settings.png)
+
+A cluster ordered without egress rules keeps unrestricted outbound traffic. As soon as a customer adds a rule, outbound traffic is denied except to the customer's destinations and the baseline ones. Each rule names a network, written with its prefix length such as `10.20.0.0/16`, or a domain. Protocol and ports are optional: leaving both empty allows any traffic to that destination, and ports without a protocol cover TCP and UDP.
+
+![Egress rules in the order form: the provider's baseline destinations and one customer rule](../img/offering-k8s-egress-order-form.png)
+
+To let customers change the rules of an existing cluster, add a **Kubernetes Egress Rules** input on the **Resource options** tab. It is offered when the offering has exactly one Kubernetes input and follows that input's egress settings. Each cluster starts with the rules it was ordered with, including clusters created before the input was added. Changes appear on the resource's **Options** tab, or as an update order when the offering creates orders for option changes. If you later turn egress rules off, customers can still see and remove the rules a cluster has, but not add new ones.
+
+The **Public access rules** and **Administrative access rules** tables cover inbound traffic only.
+
+!!! warning "Outbound rows from before egress rules"
+    Rows marked as outbound in those tables before egress rules existed were moved to the cluster's egress rules, and egress rules were turned on for the offerings that had them. Such a cluster now counts as restricted to those destinations and your baseline ones. Check what your automation will apply to these clusters when you upgrade.
+
 ### Calculating limits from one answer
 
 Some offerings are billed for several limit components that the customer should not have to size one by one. A managed database, for example, may be billed for primary data, primary write-ahead log (WAL), replica data, replica WAL and a daily full backup, while the customer only knows how much data they want to store. Two input types derive such limits from a single answer:
