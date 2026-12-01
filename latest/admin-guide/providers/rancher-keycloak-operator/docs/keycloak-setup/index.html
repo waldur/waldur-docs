@@ -13,7 +13,7 @@
         <link rel="prev" href="../../">
       
       
-        <link rel="next" href="../../../remote-waldur/">
+        <link rel="next" href="../migrate-from-keycloak-mode/">
       
       
         
@@ -31,7 +31,7 @@
     
     
       
-        <title>Keycloak setup for the operator - Waldur Documentation</title>
+        <title>Keycloak and Rancher setup for token-based access - Waldur Documentation</title>
       
     
     
@@ -107,7 +107,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#keycloak-setup-for-the-operator" class="md-skip">
+        <a href="#keycloak-and-rancher-setup-for-token-based-access" class="md-skip">
           Skip to content
         </a>
       
@@ -144,7 +144,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              Keycloak setup for the operator
+              Keycloak and Rancher setup for token-based access
             
           </span>
         </div>
@@ -11968,7 +11968,7 @@
   <span class="md-ellipsis">
     
   
-    Keycloak setup for the operator
+    Keycloak and Rancher setup for token-based access
   
 
     
@@ -11986,7 +11986,7 @@
   <span class="md-ellipsis">
     
   
-    Keycloak setup for the operator
+    Keycloak and Rancher setup for token-based access
   
 
     
@@ -12012,72 +12012,66 @@
     <ul class="md-nav__list" data-md-component="toc">
       
         <li class="md-nav__item">
-  <a href="#1-operator-admin-credential" class="md-nav__link">
+  <a href="#1-rancher-oidc-client" class="md-nav__link">
     <span class="md-ellipsis">
       
-        1. Operator admin credential
+        1. Rancher OIDC client
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="1. Operator admin credential">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#required-roles" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Required roles
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#wiring-it-into-the-operator" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Wiring it into the operator
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#verify" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Verify
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
         <li class="md-nav__item">
-  <a href="#2-rancher-oidc-client-the-part-that-makes-groups-mean-something" class="md-nav__link">
+  <a href="#2-offline_access-for-kubeconfig-and-api-tokens" class="md-nav__link">
     <span class="md-ellipsis">
       
-        2. Rancher OIDC client (the part that makes groups mean something)
+        2. offline_access for kubeconfig and API tokens
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="2. Rancher OIDC client (the part that makes groups mean something)">
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-realm-default-roles-keycloak-oidc-provider-only" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Realm default roles (Keycloak (OIDC) provider only)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-the-waldur-roles-mapper" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. The Waldur roles mapper
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-rancher-side" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Rancher side
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5. Rancher side">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#client-configuration" class="md-nav__link">
+  <a href="#plain-oidc-oidc" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Client configuration
+        Plain OIDC (oidc)
       
     </span>
   </a>
@@ -12085,10 +12079,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#group-membership-mapper" class="md-nav__link">
+  <a href="#keycloak-oidc-keycloakoidc" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Group membership mapper
+        Keycloak (OIDC) (keycloakoidc)
       
     </span>
   </a>
@@ -12096,10 +12090,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#rancher-side" class="md-nav__link">
+  <a href="#both-providers" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Rancher side
+        Both providers
       
     </span>
   </a>
@@ -12123,10 +12117,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#3-group-naming-constraints" class="md-nav__link">
+  <a href="#6-group-naming-constraints" class="md-nav__link">
     <span class="md-ellipsis">
       
-        3. Group naming constraints
+        6. Group naming constraints
       
     </span>
   </a>
@@ -12134,82 +12128,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#4-looking-members-up-by-a-user-attribute" class="md-nav__link">
+  <a href="#7-cleanup-semantics" class="md-nav__link">
     <span class="md-ellipsis">
       
-        4. Looking members up by a user attribute
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#5-pre-creating-users-who-have-not-logged-in-yet" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        5. Pre-creating users who have not logged in yet
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#6-keeping-members-a-keycloak-admin-added-by-hand" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        6. Keeping members a Keycloak admin added by hand
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="6. Keeping members a Keycloak admin added by hand">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#what-the-operator-remembers" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        What the operator remembers
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#the-rules" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        The rules
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#before-turning-it-on" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Before turning it on
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#7-cleanup-semantics-to-be-aware-of" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        7. Cleanup semantics to be aware of
+        7. Cleanup semantics
       
     </span>
   </a>
@@ -12220,6 +12142,34 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../migrate-from-keycloak-mode/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migrating from the Keycloak membership mode
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -24360,72 +24310,66 @@
     <ul class="md-nav__list" data-md-component="toc">
       
         <li class="md-nav__item">
-  <a href="#1-operator-admin-credential" class="md-nav__link">
+  <a href="#1-rancher-oidc-client" class="md-nav__link">
     <span class="md-ellipsis">
       
-        1. Operator admin credential
+        1. Rancher OIDC client
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="1. Operator admin credential">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#required-roles" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Required roles
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#wiring-it-into-the-operator" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Wiring it into the operator
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#verify" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Verify
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
         <li class="md-nav__item">
-  <a href="#2-rancher-oidc-client-the-part-that-makes-groups-mean-something" class="md-nav__link">
+  <a href="#2-offline_access-for-kubeconfig-and-api-tokens" class="md-nav__link">
     <span class="md-ellipsis">
       
-        2. Rancher OIDC client (the part that makes groups mean something)
+        2. offline_access for kubeconfig and API tokens
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="2. Rancher OIDC client (the part that makes groups mean something)">
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-realm-default-roles-keycloak-oidc-provider-only" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Realm default roles (Keycloak (OIDC) provider only)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-the-waldur-roles-mapper" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. The Waldur roles mapper
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-rancher-side" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Rancher side
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5. Rancher side">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#client-configuration" class="md-nav__link">
+  <a href="#plain-oidc-oidc" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Client configuration
+        Plain OIDC (oidc)
       
     </span>
   </a>
@@ -24433,10 +24377,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#group-membership-mapper" class="md-nav__link">
+  <a href="#keycloak-oidc-keycloakoidc" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Group membership mapper
+        Keycloak (OIDC) (keycloakoidc)
       
     </span>
   </a>
@@ -24444,10 +24388,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#rancher-side" class="md-nav__link">
+  <a href="#both-providers" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Rancher side
+        Both providers
       
     </span>
   </a>
@@ -24471,10 +24415,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#3-group-naming-constraints" class="md-nav__link">
+  <a href="#6-group-naming-constraints" class="md-nav__link">
     <span class="md-ellipsis">
       
-        3. Group naming constraints
+        6. Group naming constraints
       
     </span>
   </a>
@@ -24482,82 +24426,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#4-looking-members-up-by-a-user-attribute" class="md-nav__link">
+  <a href="#7-cleanup-semantics" class="md-nav__link">
     <span class="md-ellipsis">
       
-        4. Looking members up by a user attribute
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#5-pre-creating-users-who-have-not-logged-in-yet" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        5. Pre-creating users who have not logged in yet
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#6-keeping-members-a-keycloak-admin-added-by-hand" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        6. Keeping members a Keycloak admin added by hand
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="6. Keeping members a Keycloak admin added by hand">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#what-the-operator-remembers" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        What the operator remembers
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#the-rules" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        The rules
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#before-turning-it-on" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Before turning it on
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#7-cleanup-semantics-to-be-aware-of" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        7. Cleanup semantics to be aware of
+        7. Cleanup semantics
       
     </span>
   </a>
@@ -24579,170 +24451,40 @@
                 
                   
 
-<h1 id="keycloak-setup-for-the-operator">Keycloak setup for the operator</h1>
+<h1 id="keycloak-and-rancher-setup-for-token-based-access">Keycloak and Rancher setup for token-based access</h1>
 <!-- EXTERNAL DOCUMENT
 Source: https://code.opennodecloud.com/waldur/rancher-keycloak-operator.git
 Branch: main
 Remote Path: docs/keycloak-setup.md/.
 Local Path: docs/admin-guide/providers/rancher-keycloak-operator/docs/keycloak-setup.md
-Last Sync: 2026-11-26T06:57:07.212727
+Last Sync: 2026-12-01T10:41:48.550563
 
 WARNING: This file is automatically synchronized from the source repository.
 DO NOT EDIT this file directly. Changes will be overwritten.
 Edit the source at: https://code.opennodecloud.com/waldur/rancher-keycloak-operator.git/-/tree/main/docs/keycloak-setup.md/.
 -->
 
-<p>Two independent pieces have to exist in Keycloak before the operator is
-useful:</p>
-<ol>
-<li><strong>An admin credential for the operator itself</strong> — so it can create
-   groups and manage memberships via the Keycloak admin REST API.</li>
-<li><strong>A Rancher OIDC client with a <code>groups</code> claim</strong> — so that the groups
-   the operator creates actually translate into Rancher access when a
-   user logs in. Without this, the operator happily creates groups and
-   bindings that grant nobody anything.</li>
-</ol>
-<p><code>scripts/keycloak-bootstrap.sh</code> performs both idempotently. The sections
-below explain what it does and why, so you can also do it by hand in the
-admin console.</p>
+<p>The operator never calls Keycloak. It binds Rancher projects and clusters
+to group principals of the form:</p>
+<div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1</span></pre></div></td><td class="code"><div><pre><span></span><code>&lt;provider&gt;_group://&lt;groupName&gt;
+</code></pre></div></td></tr></tbody></table></div>
+<p>where <code>&lt;provider&gt;</code> is Rancher's auth provider: <code>keycloakoidc</code> or <code>oidc</code>
+(see <a href="#5-rancher-side">step 5</a>). The operator's
+<code>RANCHER_GROUP_PRINCIPAL_PREFIX</code> must match it.</p>
+<p>A person reaches such a principal when the token Rancher receives at login
+or refresh lists <code>&lt;groupName&gt;</code>. With Waldur, those names come from the
+Waldur protocol mapper (<code>WaldurOIDCResourceRolesMapper</code> in
+waldur-keycloak-mapper): at token time it asks Waldur which resource and
+resource-project roles the person holds and writes the matching group
+names into a top-level <code>roles</code> claim. Rancher v2.14.3 turns each entry into
+a group principal. Nobody syncs membership: a grant
+or revoke in Waldur reaches Rancher at the person's next token refresh.</p>
+<p>Everything below has to be in place before the bindings grant anything.
+<code>scripts/keycloak-bootstrap.sh</code> sets up steps 1 to 3 idempotently (step 3
+only with <code>RANCHER_PROVIDER=keycloakoidc</code>); the mapper (step 4) and the
+Rancher side (step 5) are configured by hand.</p>
 <hr>
-<h2 id="1-operator-admin-credential">1. Operator admin credential</h2>
-<p>The operator authenticates with the <strong>password grant against
-<code>admin-cli</code></strong> (<code>keycloak_client.py</code>). It does <em>not</em> support client
-credentials / service accounts — the client ID is hardcoded to
-<code>admin-cli</code> and there is no env var to override it. So you need a real
-user with a password.</p>
-<p>Create a dedicated user (do not reuse the realm super-admin):</p>
-<table>
-<thead>
-<tr>
-<th>Field</th>
-<th>Value</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Realm</td>
-<td>the realm holding the managed groups (→ <code>KEYCLOAK_USER_REALM = KEYCLOAK_REALM</code>), or <code>master</code></td>
-</tr>
-<tr>
-<td>Username</td>
-<td>e.g. <code>rancher-operator</code></td>
-</tr>
-<tr>
-<td>Password</td>
-<td>non-temporary — a temporary password makes the token request fail</td>
-</tr>
-<tr>
-<td><strong>Email</strong></td>
-<td><strong>required</strong> — set one (e.g. <code>rancher-operator@noreply.invalid</code>) and mark it verified</td>
-</tr>
-<tr>
-<td>Required actions</td>
-<td>none</td>
-</tr>
-</tbody>
-</table>
-<blockquote>
-<p>The email is not cosmetic. Keycloak's declarative user profile marks
-email required, so a user without one trips the <code>VERIFY_PROFILE</code>
-required action at authentication time and the password grant fails
-with <code>"error_description": "Account is not fully set up"</code> — even though
-the user's <code>requiredActions</code> list reads as empty in the admin API.
-This is the single most likely reason a freshly created operator user
-can't log in.</p>
-</blockquote>
-<h3 id="required-roles">Required roles</h3>
-<p>Assign these <strong>client roles of the <code>realm-management</code> client</strong> in the
-target realm:</p>
-<table>
-<thead>
-<tr>
-<th>Role</th>
-<th>Needed for</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>manage-users</code></td>
-<td>create/delete groups, add/remove users from groups (Keycloak files group writes under the users permission set)</td>
-</tr>
-<tr>
-<td><code>view-users</code></td>
-<td>read users, groups and group members (composite: includes <code>query-users</code>, <code>query-groups</code>)</td>
-</tr>
-</tbody>
-</table>
-<p>That is the minimal set for every call the operator makes:
-<code>GET /users/{id}</code>, <code>GET /users?username=&amp;exact=true</code>,
-<code>GET /users?q=&lt;attr&gt;:&lt;value&gt;&amp;exact=true</code> (attribute-mode members, see §4), <code>GET|POST /groups</code>,
-<code>POST /groups/{id}/children</code>, <code>DELETE /groups/{id}</code>,
-<code>GET /groups/{id}/members</code>, <code>PUT|DELETE /users/{id}/groups/{gid}</code>.
-Members with <code>federatedIdentity</code> (see §5) add <code>GET /users/{id}/federated-identity</code>,
-and with <code>createMissingUsers</code> on also <code>GET /users?idpAlias=&amp;idpUserId=</code> and
-<code>POST|DELETE /users</code>, all covered by the same two roles (verified with
-an operator user holding only these two).
-No <code>manage-realm</code>, no <code>admin</code> role.</p>
-<blockquote>
-<p>If the user lives in <code>master</code> instead of the target realm, assign the
-same two roles from the <strong><code>&lt;realm&gt;-realm</code></strong> client in <code>master</code>
-(e.g. <code>riigipilv-realm</code>) rather than from <code>realm-management</code>.</p>
-</blockquote>
-<h3 id="wiring-it-into-the-operator">Wiring it into the operator</h3>
-<div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1</span>
-<span class="normal">2</span>
-<span class="normal">3</span>
-<span class="normal">4</span>
-<span class="normal">5</span></pre></div></td><td class="code"><div><pre><span></span><code>--set<span class="w"> </span>config.keycloak.url<span class="o">=</span>https://keycloak.example.com<span class="w"> </span><span class="se">\</span>
---set<span class="w"> </span>config.keycloak.realm<span class="o">=</span>myrealm<span class="w"> </span><span class="se">\</span>
---set<span class="w"> </span>config.keycloak.userRealm<span class="o">=</span>myrealm<span class="w"> </span><span class="se">\</span>
---set<span class="w"> </span>config.keycloak.username<span class="o">=</span>rancher-operator<span class="w"> </span><span class="se">\</span>
---set<span class="w"> </span>config.keycloak.password<span class="o">=</span><span class="s1">'&lt;password&gt;'</span>
-</code></pre></div></td></tr></tbody></table></div>
-<p><code>KEYCLOAK_URL</code> must be the <strong>base</strong> URL. The client builds
-<code>/admin/realms/...</code> and <code>/realms/{userRealm}/protocol/openid-connect/token</code>
-directly onto it — for Keycloak &lt; 17 (legacy WildFly distribution) you
-must include the <code>/auth</code> suffix in the URL.</p>
-<h3 id="verify">Verify</h3>
-<div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1</span>
-<span class="normal">2</span>
-<span class="normal">3</span>
-<span class="normal">4</span>
-<span class="normal">5</span>
-<span class="normal">6</span>
-<span class="normal">7</span>
-<span class="normal">8</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nv">TOKEN</span><span class="o">=</span><span class="k">$(</span>curl<span class="w"> </span>-s<span class="w"> </span>-d<span class="w"> </span><span class="nv">grant_type</span><span class="o">=</span>password<span class="w"> </span>-d<span class="w"> </span><span class="nv">client_id</span><span class="o">=</span>admin-cli<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>-d<span class="w"> </span><span class="nv">username</span><span class="o">=</span>rancher-operator<span class="w"> </span>-d<span class="w"> </span><span class="nv">password</span><span class="o">=</span><span class="s1">'&lt;password&gt;'</span><span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>https://keycloak.example.com/realms/myrealm/protocol/openid-connect/token<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span><span class="p">|</span><span class="w"> </span>jq<span class="w"> </span>-r<span class="w"> </span>.access_token<span class="k">)</span>
-
-<span class="c1"># must return 200 with a group list, not 403</span>
-curl<span class="w"> </span>-s<span class="w"> </span>-o<span class="w"> </span>/dev/null<span class="w"> </span>-w<span class="w"> </span><span class="s1">'%{http_code}\n'</span><span class="w"> </span>-H<span class="w"> </span><span class="s2">"Authorization: Bearer </span><span class="nv">$TOKEN</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>https://keycloak.example.com/admin/realms/myrealm/groups
-</code></pre></div></td></tr></tbody></table></div>
-<hr>
-<h2 id="2-rancher-oidc-client-the-part-that-makes-groups-mean-something">2. Rancher OIDC client (the part that makes groups mean something)</h2>
-<p>The operator writes bindings whose principal is:</p>
-<div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1</span></pre></div></td><td class="code"><div><pre><span></span><code>keycloakoidc_group://&lt;groupName&gt;
-</code></pre></div></td></tr></tbody></table></div>
-<p>Both binding scopes use that same principal format, so nothing here is
-scope-specific: project-scope <code>spec.keycloak.roleBindings</code> produce
-ProjectRoleTemplateBindings, and (since 0.4.0) cluster-scope
-<code>spec.cluster.keycloak.roleBindings</code> produce ClusterRoleTemplateBindings.
-Cluster-scope groups are created under the <em>same</em> Keycloak parent group
-as the project-scope ones.</p>
-<p>Three things must line up for that principal to resolve at login time:</p>
-<ol>
-<li><strong>Rancher must use the "Keycloak (OIDC)" auth provider</strong> — not
-   Keycloak SAML, not the generic OIDC provider. The provider name is
-   baked into the principal prefix (<code>keycloakoidc_</code>); a generic OIDC
-   config produces <code>oidc_group://</code> and the bindings will never match.</li>
-<li><strong>The token must carry a <code>groups</code> claim.</strong></li>
-<li><strong>The claim must contain the bare group name</strong>, not the full path.
-   The operator uses <code>groupName</code> alone, so a mapper with <em>Full group
-   path</em> enabled emits <code>/parent/child</code> and nothing matches.</li>
-</ol>
-<h3 id="client-configuration">Client configuration</h3>
+<h2 id="1-rancher-oidc-client">1. Rancher OIDC client</h2>
 <table>
 <thead>
 <tr>
@@ -24764,10 +24506,6 @@ as the project-scope ones.</p>
 <td>Enabled</td>
 </tr>
 <tr>
-<td>Direct access grants</td>
-<td>Optional</td>
-</tr>
-<tr>
 <td>Valid redirect URIs</td>
 <td><code>https://&lt;rancher-host&gt;/verify-auth</code></td>
 </tr>
@@ -24777,52 +24515,157 @@ as the project-scope ones.</p>
 </tr>
 </tbody>
 </table>
-<h3 id="group-membership-mapper">Group membership mapper</h3>
-<p>Add a <strong>Group Membership</strong> mapper on the client (Client → Client scopes →
-<code>rancher-dedicated</code> → Add mapper → By configuration → Group Membership):</p>
+<p>A <strong>Group Membership</strong> mapper with claim <code>groups</code> and <em>Full group path</em>
+<strong>off</strong> keeps groups that people maintain by hand in Keycloak working
+next to the Waldur ones: Rancher merges <code>groups</code> and <code>roles</code> into one set
+of group principals. The operator does not need it.</p>
+<h2 id="2-offline_access-for-kubeconfig-and-api-tokens">2. <code>offline_access</code> for kubeconfig and API tokens</h2>
+<p>Add <code>offline_access</code> to the client's optional scopes and to Rancher's OIDC
+scopes (<code>openid profile email offline_access</code>). Rancher refreshes the
+groups of a kubeconfig or API token with the refresh token it stored at
+login. Without <code>offline_access</code> that refresh token dies with the Keycloak
+SSO session (<em>SSO Session Max</em>, 10 hours by default); every refresh then
+fails with <code>invalid_grant</code>, Rancher keeps the last groups it saw, and a
+revoke in Waldur never reaches those tokens.</p>
+<h2 id="3-realm-default-roles-keycloak-oidc-provider-only">3. Realm default roles (Keycloak (OIDC) provider only)</h2>
+<p>Skip this step with the plain <code>oidc</code> provider.</p>
+<p>During a refresh Rancher's <code>keycloakoidc</code> provider looks the user up with
+the <strong>user's own token</strong> (<code>GET /admin/realms/&lt;realm&gt;/users/&lt;id&gt;</code>). Add
+<code>realm-management</code> <code>view-users</code>, <code>query-users</code> and <code>query-groups</code> to the
+realm's default roles. Without them every refresh fails with 403, Rancher
+discards it and keeps the groups from login time, so grants and revokes
+reach a session only at its next login. Rancher's log shows the failure as
+<code>getFromKeyCloakByID … PermissionDenied 403</code>.</p>
+<p><strong>The exposure:</strong> with these default roles, anyone who can log in to the
+realm can list and read every user of the realm, with their attributes,
+and every group, through Keycloak's admin API. That is why the plain
+<code>oidc</code> provider is recommended for new setups.</p>
+<h2 id="4-the-waldur-roles-mapper">4. The Waldur roles mapper</h2>
+<p>Add <code>WaldurOIDCResourceRolesMapper</code> to the Rancher client (see the
+waldur-keycloak-mapper documentation for its settings). What matters for
+the operator:</p>
+<ul>
+<li><strong>Group-name templates must match the site agent's.</strong> The site agent
+  writes <code>spec.keycloak.roleBindings[].groupName</code> (and the cluster ones)
+  from its <code>group_name_template</code> and <code>cluster_group_name_template</code>; the
+  mapper renders the names it puts into the token from its own copy of
+  them. A name the token never carries binds nobody.</li>
+<li><strong>Its Waldur token is read from an environment variable</strong>, scoped to the
+  provider's organization.</li>
+<li><strong>Outage behaviour.</strong> The mapper fails non-login requests with 503 when
+  Waldur is unreachable, so Rancher keeps the last-known groups instead of
+  dropping them. Its optional cache (in Keycloak's single-use store) also
+  serves logins during an outage; a cache max age of 1 to 4 hours is a
+  reasonable start. A revoke made within that window before an outage
+  keeps working until the entry expires.</li>
+<li><strong>Revocation latency</strong> is Rancher's <code>auth-user-info-max-age-seconds</code>
+  (3600 by default): Rancher re-reads a session's groups at most that
+  often.</li>
+</ul>
+<h2 id="5-rancher-side">5. Rancher side</h2>
+<p>Rancher has three OIDC-based providers that can work with Keycloak:</p>
 <table>
 <thead>
 <tr>
-<th>Setting</th>
+<th>Provider (API type)</th>
+<th>Principal prefix</th>
+<th>Group refresh</th>
+<th>Realm default roles (step 3)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>oidc</code></strong> (<code>oidcConfig</code>), recommended for new setups</td>
+<td><code>oidc_group://</code></td>
+<td>from the token and userinfo</td>
+<td>not needed</td>
+</tr>
+<tr>
+<td><code>keycloakoidc</code> (<code>keyCloakOIDCConfig</code>)</td>
+<td><code>keycloakoidc_group://</code> (operator default)</td>
+<td>also reads the user through Keycloak's admin API</td>
+<td>needed</td>
+</tr>
+<tr>
+<td><code>genericoidc</code> (<code>genericOIDCConfig</code>)</td>
+<td>—</td>
+<td><strong>never</strong>: Rancher lists it in its <code>UnrefreshableProviders</code></td>
+<td>not supported</td>
+</tr>
+</tbody>
+</table>
+<p>With <code>genericoidc</code> a revoke in Waldur would never reach an existing
+session or token, so the operator refuses <code>genericoidc_group://</code>. A generic
+OIDC principal also never matches a <code>keycloakoidc_group://</code> binding: set
+the operator's prefix to the provider actually enabled.</p>
+<p>For both supported providers, Rancher reads group names from the <code>groups</code>
+claim and from the top-level <code>roles</code> claim and merges them, so the
+Waldur mapper's <code>roles</code> and hand-made Keycloak groups both work. The plain
+<code>oidc</code> provider builds principals from the claims alone; it never calls
+Keycloak's admin API.</p>
+<h3 id="plain-oidc-oidc">Plain OIDC (<code>oidc</code>)</h3>
+<p><strong>Users &amp; Authentication → Auth Provider → OpenID Connect</strong>, or the
+<code>oidc</code> AuthConfig:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
 <th>Value</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>Name</td>
-<td><code>groups</code></td>
+<td><code>clientId</code> / <code>clientSecret</code></td>
+<td>the Rancher client from step 1</td>
 </tr>
 <tr>
-<td>Token Claim Name</td>
-<td><code>groups</code></td>
+<td><code>issuer</code></td>
+<td><code>https://keycloak.example.com/realms/myrealm</code></td>
 </tr>
 <tr>
-<td><strong>Full group path</strong></td>
-<td><strong>Off</strong> ← critical</td>
+<td><code>authEndpoint</code></td>
+<td><code>&lt;issuer&gt;/protocol/openid-connect/auth</code></td>
 </tr>
 <tr>
-<td>Add to ID token</td>
-<td>On</td>
+<td><code>tokenEndpoint</code></td>
+<td><code>&lt;issuer&gt;/protocol/openid-connect/token</code></td>
 </tr>
 <tr>
-<td>Add to access token</td>
-<td>On</td>
+<td><code>userInfoEndpoint</code></td>
+<td><code>&lt;issuer&gt;/protocol/openid-connect/userinfo</code></td>
 </tr>
 <tr>
-<td>Add to userinfo</td>
-<td>On</td>
+<td><code>jwksUrl</code></td>
+<td><code>&lt;issuer&gt;/protocol/openid-connect/certs</code></td>
+</tr>
+<tr>
+<td><code>rancherUrl</code></td>
+<td><code>https://&lt;rancher-host&gt;/verify-auth</code></td>
+</tr>
+<tr>
+<td><code>scope</code></td>
+<td><code>openid profile email offline_access</code></td>
+</tr>
+<tr>
+<td><code>groupsClaim</code></td>
+<td><code>groups</code> (the default; <code>roles</code> is read in addition)</td>
+</tr>
+<tr>
+<td><code>rancherApiHost</code></td>
+<td><code>https://&lt;rancher-host&gt;</code></td>
 </tr>
 </tbody>
 </table>
-<blockquote>
-<p>Keycloak ships a built-in <code>groups</code> client scope. It is not in the
-default scopes, and in several versions its mapper has <em>Full group
-path</em> set to <strong>true</strong>. Prefer a dedicated client mapper as above; if
-you use the built-in scope instead, open its mapper and turn full path
-off.</p>
-</blockquote>
-<h3 id="rancher-side">Rancher side</h3>
-<p>In Rancher: <strong>Users &amp; Authentication → Auth Provider → Keycloak (OIDC)</strong></p>
+<p>Operator: <code>RANCHER_GROUP_PRINCIPAL_PREFIX=oidc_group://</code> (helm
+<code>config.rancher.groupPrincipalPrefix</code>).</p>
+<p>On Rancher 2.14.x and up to 2.15.4, after a group refresh with the plain
+<code>oidc</code> provider, the impersonation extra <code>principalid</code> (visible in
+Kubernetes audit logs) shows <code>oidc_group://&lt;sub&gt;</code> instead of the user
+principal: <code>GetPrincipal</code> compared the principal ID where it meant the
+principal type. Groups and RBAC are not affected. Fixed in Rancher 2.15.6
+and 2.16.0.</p>
+<h3 id="keycloak-oidc-keycloakoidc">Keycloak (OIDC) (<code>keycloakoidc</code>)</h3>
+<p><strong>Users &amp; Authentication → Auth Provider → Keycloak (OIDC)</strong></p>
 <table>
 <thead>
 <tr>
@@ -24847,10 +24690,27 @@ off.</p>
 <td>Rancher URL</td>
 <td><code>https://&lt;rancher-host&gt;</code></td>
 </tr>
+<tr>
+<td>Scopes</td>
+<td><code>openid profile email offline_access</code></td>
+</tr>
+<tr>
+<td><code>rancherApiHost</code> (AuthConfig)</td>
+<td><code>https://&lt;rancher-host&gt;</code></td>
+</tr>
 </tbody>
 </table>
-<p>Enable it <strong>before</strong> the operator reconciles its first CR — Rancher can
-reject a <code>groupPrincipalId</code> for an auth provider that is not configured.</p>
+<p>Needs the realm default roles of step 3. Operator: the default prefix
+<code>keycloakoidc_group://</code>.</p>
+<h3 id="both-providers">Both providers</h3>
+<p>Set <code>rancherApiHost</code> to the Rancher URL: without it, Rancher 2.14
+advertises a relative redirect URL and browser login loops back to
+<code>?timed-out</code>.</p>
+<p>Enable the provider <strong>before</strong> the operator reconciles its first CR:
+Rancher can reject a <code>groupPrincipalId</code> for an auth provider that is not
+configured. A binding to a group that exists only in tokens is accepted
+and honoured at login and refresh; no Keycloak group of that name is
+needed.</p>
 <h3 id="verify-the-claim-end-to-end">Verify the claim end to end</h3>
 <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1</span>
 <span class="normal">2</span>
@@ -24860,292 +24720,34 @@ reject a <code>groupPrincipalId</code> for an auth provider that is not configur
 curl<span class="w"> </span>-s<span class="w"> </span>-d<span class="w"> </span><span class="nv">grant_type</span><span class="o">=</span>password<span class="w"> </span>-d<span class="w"> </span><span class="nv">client_id</span><span class="o">=</span>rancher<span class="w"> </span>-d<span class="w"> </span><span class="nv">client_secret</span><span class="o">=</span><span class="s1">'&lt;secret&gt;'</span><span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>-d<span class="w"> </span><span class="nv">scope</span><span class="o">=</span>openid<span class="w"> </span>-d<span class="w"> </span><span class="nv">username</span><span class="o">=</span><span class="s1">'&lt;test-user&gt;'</span><span class="w"> </span>-d<span class="w"> </span><span class="nv">password</span><span class="o">=</span><span class="s1">'&lt;pw&gt;'</span><span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>https://keycloak.example.com/realms/myrealm/protocol/openid-connect/token<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span><span class="p">|</span><span class="w"> </span>jq<span class="w"> </span>-r<span class="w"> </span>.id_token<span class="w"> </span><span class="p">|</span><span class="w"> </span>cut<span class="w"> </span>-d.<span class="w"> </span>-f2<span class="w"> </span><span class="p">|</span><span class="w"> </span>base64<span class="w"> </span>-d<span class="w"> </span><span class="m">2</span>&gt;/dev/null<span class="w"> </span><span class="p">|</span><span class="w"> </span>jq<span class="w"> </span>.groups
+<span class="w">  </span><span class="p">|</span><span class="w"> </span>jq<span class="w"> </span>-r<span class="w"> </span>.id_token<span class="w"> </span><span class="p">|</span><span class="w"> </span>cut<span class="w"> </span>-d.<span class="w"> </span>-f2<span class="w"> </span><span class="p">|</span><span class="w"> </span>base64<span class="w"> </span>-d<span class="w"> </span><span class="m">2</span>&gt;/dev/null<span class="w"> </span><span class="p">|</span><span class="w"> </span>jq<span class="w"> </span><span class="s1">'{roles, groups}'</span>
 </code></pre></div></td></tr></tbody></table></div>
-<p>Expect bare names — <code>["p-abc-admin"]</code>, <strong>not</strong> <code>["/parent/p-abc-admin"]</code>.</p>
+<p><code>roles</code> should list the person's Waldur group names, e.g.
+<code>["c_c-m-abc123_&lt;rp-uuid&gt;_admin"]</code>.</p>
 <hr>
-<h2 id="3-group-naming-constraints">3. Group naming constraints</h2>
+<h2 id="6-group-naming-constraints">6. Group naming constraints</h2>
 <ul>
-<li><strong>Names must be unique realm-wide.</strong> <code>get_group_by_name</code> searches
-  top-level groups and one level of subgroups and returns the first
-  exact name match (<code>keycloak_client.py:107-116</code>), and Rancher principals
-  are name-only. Two same-named groups under different parents will
-  collide. Namespace them, e.g. <code>&lt;project-slug&gt;-admin</code>.</li>
-<li><strong>Only one level of nesting is resolvable.</strong> The CR's
-  <code>keycloak.parentGroupName</code> → <code>roleBindings[].groupName</code> shape (parent →
-  child) is exactly what the lookup supports. Deeper hierarchies created
-  by hand won't be found.</li>
-<li>The operator tags what it creates with the group attribute
-  <code>managed_by=rancher-keycloak-operator</code>. Handy for auditing; it is not
-  used for filtering.</li>
+<li><strong>Names are global.</strong> Rancher principals carry the name only, so two
+  offerings, clusters or hand-made groups using the same name share the
+  same access. The site agent's default templates include the cluster ID
+  and the resource or resource-project UUID for that reason.</li>
+<li><strong>A Keycloak group with the same name as a Waldur group grants the same
+  access</strong> through the <code>groups</code> claim. After moving from the operator's
+  Keycloak membership mode, empty or delete the groups it filled (see
+  <a href="../migrate-from-keycloak-mode/">migrate-from-keycloak-mode.md</a>),
+  otherwise their members keep access that Waldur no longer grants.</li>
 </ul>
-<h2 id="4-looking-members-up-by-a-user-attribute">4. Looking members up by a user attribute</h2>
-<p>Each CR member names a Keycloak user in one of three ways:</p>
-<table>
-<thead>
-<tr>
-<th>Member fields</th>
-<th><code>userIdentifier</code> is</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>lookupByID: true</code> (default)</td>
-<td>the Keycloak user UUID</td>
-</tr>
-<tr>
-<td><code>lookupByID: false</code></td>
-<td>the Keycloak username</td>
-</tr>
-<tr>
-<td><code>lookupAttribute: &lt;name&gt;</code></td>
-<td>the value of user attribute <code>&lt;name&gt;</code>; <code>lookupByID</code> is ignored</td>
-</tr>
-</tbody>
-</table>
-<p>The attribute form exists for deployments where Waldur and Rancher
-authenticate against <strong>different</strong> Keycloaks, so neither the UUID nor
-necessarily the username is shared. The identifier both sides do share
-(typically a national civil code) is then sent by the site agent, and
-the Rancher-side Keycloak may hold it as a user attribute instead of
-the username:</p>
-<div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1</span>
-<span class="normal">2</span>
-<span class="normal">3</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nt">members</span><span class="p">:</span>
-<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">userIdentifier</span><span class="p">:</span><span class="w"> </span><span class="s">"38001010001"</span>
-<span class="w">    </span><span class="nt">lookupAttribute</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">civil_code</span>
-</code></pre></div></td></tr></tbody></table></div>
-<p>If the Rancher Keycloak stores the civil code <em>as the username</em>, use
-<code>lookupByID: false</code> instead — no attribute setup is needed.</p>
-<p>What has to hold for attribute lookup to work:</p>
-<ul>
-<li><strong>Only administrators may write the attribute.</strong> Attribute lookup
-  gives the grant to whoever holds the value, so a user who could edit
-  the attribute in the Account Console, at registration or on the
-  first-broker-login profile review could copy someone else's civil
-  code into their own profile and receive that person's access. On
-  Keycloak 24+ (declarative user profile always on), declare the
-  attribute in <em>Realm settings → User profile</em> with <strong>edit permission
-  <code>admin</code> only</strong> (view <code>admin</code>), or fill it from an identity-provider
-  or LDAP mapper. Leaving it undeclared works only with
-  <em>Unmanaged attributes</em> set to <em>Only administrators can write</em>
-  (<code>ADMIN_EDIT</code>). Never use <em>Enabled</em>, which lets users edit it.
-  The operator enforces this: before matching by an attribute it reads
-  <code>GET /users/profile</code>. If users can edit the attribute, or the profile
-  can't be read, it logs an error, adds nobody by that attribute, and
-  stops keeping current members on the strength of it. The check is
-  cached for five minutes, so fixing the realm needs no restart.</li>
-<li><strong>The attribute must be visible to the admin API.</strong> An attribute that
-  is neither declared nor allowed as unmanaged is neither searchable
-  with <code>q=</code> nor returned in group member listings, so every lookup
-  silently finds nobody and the user is never added.</li>
-<li><strong>The operator credential needs <code>view-users</code></strong> (already part of the
-  minimal role set in §1); the search is <code>GET /users?q=&lt;name&gt;:&lt;value&gt;</code>.</li>
-<li><strong>Values must match exactly</strong> what the site agent sends: same
-  attribute name, same value, no extra whitespace or prefix such as a
-  country code. The operator re-checks every search hit against the
-  returned attributes and keeps only exact matches, so a substring
-  match in Keycloak's search can never resolve to the wrong user.</li>
-<li><strong>Values must be unique.</strong> Keycloak does not enforce uniqueness of
-  attributes. If a value matches more than one user, the operator adds
-  nobody and logs an error with the attribute name and match count
-  (values are masked in logs, e.g. <code>3800…01</code>).</li>
-</ul>
-<p>Status <code>syncedMembers</code> echoes the attribute value for members matched
-by attribute (as it echoes the username for username-mode members), so
-the site agent can confirm each grant against what it submitted.</p>
-<h2 id="5-pre-creating-users-who-have-not-logged-in-yet">5. Pre-creating users who have not logged in yet</h2>
-<p>When Waldur and this Keycloak sign users in through the <strong>same upstream
-identity provider</strong> (TARA, say), Keycloak creates a user only during the
-person's first login. A member added in Waldur before that is not found
-(<code>User … not found in Keycloak</code>), and when they do log in, their first
-token has no <code>groups</code> claim, because the operator adds them on its next
-reconcile. Rancher grants nothing until they log in again.</p>
-<p>With <code>createMissingUsers</code> on, the operator creates such a user up front,
-already linked to the identity provider, so the first login lands on it
-with its groups in place. It applies to members that look like this:</p>
-<div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1</span>
-<span class="normal">2</span>
-<span class="normal">3</span>
-<span class="normal">4</span>
-<span class="normal">5</span>
-<span class="normal">6</span>
-<span class="normal">7</span>
-<span class="normal">8</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nt">members</span><span class="p">:</span>
-<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">userIdentifier</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ee38001010001</span><span class="w">      </span><span class="c1"># username, lowercase</span>
-<span class="w">    </span><span class="nt">lookupByID</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span>
-<span class="w">    </span><span class="nt">federatedIdentity</span><span class="p">:</span>
-<span class="w">      </span><span class="nt">provider</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tara</span><span class="w">                   </span><span class="c1"># identity provider alias in this realm</span>
-<span class="w">      </span><span class="nt">userId</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">EE38001010001</span><span class="w">            </span><span class="c1"># the id the provider sends (its `sub`), case preserved</span>
-<span class="w">    </span><span class="nt">firstName</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Mari</span><span class="w">                    </span><span class="c1"># optional, for the user created up front</span>
-<span class="w">    </span><span class="nt">lastName</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Maasikas</span>
-</code></pre></div></td></tr></tbody></table></div>
-<p>A member with <code>federatedIdentity</code> names a person by their id at the
-provider, so on every reconcile of a username-mode member (<code>lookupByID:
-false</code>, no <code>lookupAttribute</code>):</p>
-<ol>
-<li><strong>The user found by username must hold exactly that link.</strong> Only then is
-   it added to the group, and it stays in the group only while it holds the
-   link. A local account or a leftover user that happens to have the
-   username gets nothing, and a user linked to a different id is removed
-   with an error. This applies even with <code>createMissingUsers</code> off, so check
-   that existing users' links match before the field is sent. Members
-   without <code>federatedIdentity</code> keep plain username matching. A confirmed
-   link is re-read every five minutes, so a link an admin removes stops
-   counting within that time. If Keycloak cannot be asked, the member is
-   kept and the error is reported through <code>MembershipSynced</code>.</li>
-<li><strong>If no user has the username</strong>, and <code>createMissingUsers</code> is on, the
-   operator first checks that no user holds the identity yet. If one does,
-   under another username, nothing is created and an error is logged.
-   Otherwise it creates the user <strong>with the link in the same request</strong>
-   (<code>POST /users</code> with <code>federatedIdentities</code>), so no crash or timeout can
-   leave the user without its link.</li>
-<li><strong>The result is verified</strong> before the user is added. Keycloak checks
-   neither side of a link:</li>
-<li>A link to an alias the realm does not have is silently dropped, while
-     the request still succeeds (<code>201</code> here, <code>204</code> on the separate link
-     endpoint).</li>
-<li>Several users may hold the same provider identity. Every login with
-     that identity then fails with an internal error
-     (<code>More results found for identityProvider=…</code>).</li>
-</ol>
-<p>So the new user must hold the link and be its <strong>only</strong> holder. If not, or
-   if verifying fails, the user is deleted again.
-4. <strong>An existing user is never linked.</strong> Linking an account the operator
-   did not create would hand it to whoever holds the external identity.
-   When two CRs create the same member at once, one of the creates gets a
-   <code>409</code>. That reconcile adopts the user only if it already holds exactly
-   the link.</p>
-<p><strong>Names.</strong> A user created this way gets the member's <code>firstName</code> and
-<code>lastName</code>, if the CR carries them, so admins see who it is before the
-person first logs in. They are set only when the user is created: the
-operator never changes the profile of an existing user. After the first
-login the identity provider's mappers own the profile, and with sync mode
-<em>force</em> they overwrite these names with the ones the provider sends.</p>
-<p>A failure for one member, such as a refused create or a timeout, is logged
-and reported through <code>MembershipSynced</code>. The binding's other members still
-sync.</p>
-<p><strong>Recovering a broken user.</strong> A user created from a wrong <code>userId</code> (wrong
-case or a missing prefix) can never be logged in to. The person's login
-ends at Keycloak's <em>account already exists</em> page, because the username is
-taken by a user that isn't linked to them. The operator removes such a user
-from its groups and logs the mismatch. Fix the <code>userId</code> the CR is generated
-from, then delete the user in Keycloak, and the next reconcile recreates it
-correctly. The same applies to an unlinked user left behind by any other
-means.</p>
-<p>Requirements:</p>
-<ul>
-<li><strong><code>userId</code> must be the id Keycloak stores for the provider</strong>, which is
-  case-sensitive. Open any user who has logged in through the provider →
-  <em>Identity provider links</em> → <em>User ID</em> and compare.</li>
-<li><strong><code>userIdentifier</code> must be lowercase</strong> and equal to the username Keycloak
-  would give that person (e.g. from a <code>${CLAIM.sub}</code> username template).
-  Keycloak stores usernames lowercased; a mixed-case identifier is refused
-  rather than created, since it would never match on later reconciles.</li>
-<li><strong>The identity provider must fill the user profile on login.</strong> A
-  pre-created user has only a username. Set the provider's mappers to sync
-  mode <code>FORCE</code> for the attributes it sends (email, first and last name). If
-  the realm's user profile requires an attribute the provider does not send,
-  for example email from TARA, Keycloak shows an <em>Update profile</em> form on
-  login. It does that for every first login from that provider, whether the
-  user was pre-created or not, so making such attributes optional in
-  <em>Realm settings → User profile</em> is a realm decision, not a requirement of
-  this feature.</li>
-</ul>
-<p>Users the operator created are not deleted when they leave every project or
-never log in.</p>
-<p>Enable it with the helm value <code>config.keycloak.createMissingUsers: "true"</code>
-(env <code>KEYCLOAK_CREATE_MISSING_USERS=true</code>). It is off by default: it decides
-that the realm holds users who have never logged in.</p>
-<h2 id="6-keeping-members-a-keycloak-admin-added-by-hand">6. Keeping members a Keycloak admin added by hand</h2>
-<p>The operator makes each group's membership match the CR: whoever the CR does
-not name is removed. A deployment that still grants Rancher access in Keycloak
-while moving to Waldur can instead keep those people and have the CR's writer
-import them.</p>
-<p>Set <code>config.keycloak.externalMemberPattern</code> (env
-<code>KEYCLOAK_EXTERNAL_MEMBER_PATTERN</code>) to a regular expression the whole
-username must match, for example <code>^[a-z]{2}[0-9]+$</code> for usernames that are
-national identity codes. Keycloak stores usernames in lowercase, so a pattern
-with uppercase letters never matches. An invalid pattern stops the operator at
-startup. With <code>existingSecret</code>, add the variable to that secret yourself.</p>
-<h3 id="what-the-operator-remembers">What the operator remembers</h3>
-<p>To tell "the writer dropped them" from "someone added them in Keycloak", the
-operator keeps a history per group in <code>status.memberHistory</code>, by Keycloak user
-id. It is written back even when a reconcile fails, and it is kept for groups
-that leave the spec:</p>
-<ul>
-<li><strong>managed</strong>: users the spec named;</li>
-<li><strong>removed</strong>: users the operator took out, and when;</li>
-<li><strong>external</strong>: users kept although the spec never named them, and since when.</li>
-</ul>
-<h3 id="the-rules">The rules</h3>
-<p>For a group member the spec does not name, in this order:</p>
-<ol>
-<li><strong>The spec had them</strong> (managed): the writer removed them. They are taken out
-   and recorded as removed.</li>
-<li><strong>They were removed less than the grace period ago</strong>: someone or something
-   put them back, for example another CR on a shared cluster group that still
-   carries the old spec. They are taken out again.</li>
-<li><strong>Their username does not match the pattern</strong>: they are taken out, as
-   without the pattern.</li>
-<li><strong>Otherwise</strong> they were added in Keycloak. They are kept and listed in the
-   binding's <code>status.*RoleBindings[].externalMembers</code> (username, first and
-   last name and identity-provider links, never their email), and left out of
-   <code>syncedMembers</code>. If the writer names them within the grace period they
-   become managed. If not (the import was refused, or the writer cannot see the
-   grant, for example because the person has not accepted the offering's terms),
-   they are taken out and not reported again until the grace period has passed.</li>
-</ol>
-<p>The grace period is <code>config.keycloak.externalMemberGraceSeconds</code> (env
-<code>KEYCLOAK_EXTERNAL_MEMBER_GRACE_SECONDS</code>), 900 seconds by default. A person
-the writer removed and a Keycloak admin adds back <em>after</em> the grace period
-counts as a new addition and is imported again.</p>
-<p>The Waldur site agent's <code>rancher-kc-crd</code> plugin, with <code>import_external_members</code>
-on, turns reported members into Waldur roles; on its next cycle they are
-ordinary members of the CR.</p>
-<h3 id="before-turning-it-on">Before turning it on</h3>
-<ul>
-<li><strong>Anyone who can edit these groups can grant access in Waldur.</strong> That is the
-  point of the feature, but it makes Keycloak group admins as powerful as the
-  people who manage the team in Waldur. The pattern limits which accounts can
-  be imported, not who adds them.</li>
-<li><strong>The CR status is trusted.</strong> The writer imports whoever <code>externalMembers</code>
-  lists, and <code>memberHistory</code> decides who is listed. Keep write access to
-  <code>managedrancherprojects/status</code> in the operator's namespace to the
-  operator's service account.</li>
-<li><strong>Rollout order.</strong> Have the CR writer emit a binding for every mapped role
-  first (the site agent does with <code>import_external_members</code> on), and let one
-  cycle pass before setting the pattern. Members left behind in a group whose
-  binding had disappeared from the CR are then removed instead of imported.</li>
-<li><strong>A refused import does not stick.</strong> Someone the writer never takes over is
-  removed after the grace period and stays out for another grace period;
-  after that, being put back counts as a new addition again. A Keycloak admin,
-  or an identity-provider mapper that assigns groups at login, can therefore
-  keep such a person in the group about half the time. Treat the grace period
-  accordingly.</li>
-<li><strong>The CR status carries personal data</strong>: <code>externalMembers</code> lists usernames
-  and identity-provider ids, which are civil codes in such deployments. Read
-  access to the CRs exposes them, as it already does for the spec.</li>
-<li><strong>A CR created afresh starts with no history</strong>, so everyone in its groups who
-  matches the pattern and is not in its spec is reported as external once.
-  People the writer already grants are matched to those grants.</li>
-</ul>
-<p>Empty (the default) keeps today's behaviour: every member the CR does not
-name is removed.</p>
-<h2 id="7-cleanup-semantics-to-be-aware-of">7. Cleanup semantics to be aware of</h2>
-<p>On CR deletion the operator removes members (by the UUIDs Keycloak
-lists for each group, whatever form the spec used) and deletes the CR's
-project groups. Cluster-scope groups and the per-cluster parent group are
-shared by every CR on the same cluster (one per ResourceProject of a Waldur
-Resource), so they stay while any other CR for that cluster exists. The
-last CR removes the cluster groups as well.</p>
-<p>The parent group is deleted <strong>only if it has no child groups left</strong>.
-Keycloak deletes a group's subgroups along with it, so this check is what
-keeps one CR's deletion from taking its siblings' groups. It reads
-<code>subGroupCount</code> from <code>GET /groups/{id}</code>: Keycloak 26 leaves <code>subGroups</code>
-empty there and lists children only under <code>/groups/{id}/children</code>.
-Pre-existing groups adopted by name are deleted the same way as ones it
-created — don't point a CR at a group you also use for something else.</p>
+<h2 id="7-cleanup-semantics">7. Cleanup semantics</h2>
+<p>On CR deletion the operator removes the CR's project bindings and its
+Rancher project. A cluster binding is shared by every CR that names the
+same <code>(groupName, rancherRole)</code> pair (with the site agent's per-resource
+cluster group names, the CRs of one Waldur Resource), so it stays while
+another live CR on the cluster still names that pair; the last such CR
+removes it.</p>
+<p>The project is deleted only by the id tracked in <code>status.rancherProjectId</code>
+and only while it carries the CR's <code>spec.resourceProjectUuid</code> in its
+<code>waldur/resource_project_uuid</code> annotation. A project is never looked up
+or deleted by name.</p>
 
 
 
