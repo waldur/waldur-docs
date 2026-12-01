@@ -1032,6 +1032,129 @@ details, including how the bot decides which backup it may write into.
 
 ---
 
+## Chat email and desktop notifications
+
+Members can get chat email about mentions they have not read, and desktop
+notifications from their browser while Waldur is in the background. What
+members see and choose is described in the end-user guide's
+[Chat notifications](../user-guide/end-users/chat-notifications.md).
+
+### The chat email notification
+
+Chat email is the `matrix_chat.chat_digest` notification: one mail per person
+listing every project room with something waiting for them. It is switched on
+and off like any other notification, by staff under **Support → User
+management → Notifications**, or in `notifications.json` (the
+`waldur.notifications` map in the Helm chart's values); see
+[Enabling notifications](mastermind-configuration/email.md#3-enabling-notifications).
+
+- **It starts disabled**, on fresh installs and upgrades alike, like every
+  other notification. To offer chat email, list
+  `"matrix_chat.chat_digest": true` in `notifications.json` or switch it on
+  under **Notifications**.
+- **Every member starts at level Off** and opts in under **Email** in the
+  chat's **Notification settings**, so enabling the notification mails nobody
+  until they do. While it is disabled, that section says **Chat email isn't
+  available** and the levels can't be changed.
+
+Members with no email address, deactivated users, and users whose
+**Notifications** setting staff switched off on their profile get no chat
+email.
+
+### When it is sent
+
+A Celery beat task, `send_chat_mail`, runs every 5 minutes. A member at level
+**Mentions** or **Mentions and a daily summary** (`all` in the API) is mailed when a mention, a reply to them, or an
+`@room` from a room admin (at or above the room's `notifications.room` power
+level, 50 by default) has waited unread for an hour, or an hour after they
+were added to a room, unless they started a web chat session since (see
+below). The rules, all fixed in code:
+
+- one mail per person holds everything pending at send time, across rooms,
+  and nobody gets more than one chat mail every 4 hours; each item is mailed
+  at most once;
+- at **Mentions and a daily summary**, every mail also lists the rooms with unread messages
+  that no earlier mail listed, and those alone make a mail due once a day,
+  from 08:00 UTC by default (the morning mail; set the hour, 0 to 23 in
+  UTC, with the `MATRIX_CHAT_MAIL_MORNING_HOUR` setting under
+  **Administration → Configuration → Matrix chat**);
+- a room the member muted never appears, and neither do the bot's own
+  messages, the welcome included;
+- a "you were added" item does not depend on read state: it is dropped once
+  the member starts a web chat session after joining, which homeport does on
+  every page load. Only a member's first join to a room counts; members
+  already in rooms when you upgrade get none;
+- members can pause chat email for up to 7 days; what is still unread goes
+  out once the pause ends.
+
+Encrypted rooms leave the homeserver unable to tell a mention from any other
+message, so the bot keeps an **ask log**: for each decrypted message that
+mentions someone who has chat email on, it records the room, the event ID, the
+sender and the person mentioned, never the text. Nothing is recorded for
+members at level Off, nor in rooms other than project rooms (such as workflow
+step discussions), which chat email does not cover. `cleanup_old_chat_asks`, daily at 03:40
+UTC, deletes rows older than 7 days and clears "you were added" marks as old;
+a paused member's rows and marks wait until the pause ends. Recording starts
+once the `matrix_bot` process runs the new version. While no bot runs,
+mentions are not recorded, so they reach chat email only as unread messages,
+at **Mentions and a daily summary**. To check whether a message is still unread, the task reads
+the member's notifications on the homeserver through the appservice, so it
+works for members who never opened the chat.
+
+The mail never contains message text, attachment names or thread titles, and
+it has no tracking images or click-tracking redirects. For each room it lists
+the project and organization, the number of unread messages, up to three
+senders' Waldur names, the number of mentions, and a link to the project's
+**Communication** page. Each mail is rendered in the member's preferred
+language.
+
+### Unsubscribe links
+
+Every chat mail ends with a **Notification settings** link
+(`/chat/notifications/` in homeport, which asks the member to sign in and
+opens the chat notification settings) and an unsubscribe link. The
+unsubscribe link opens a page in homeport that works without signing in; only
+its **Turn off chat email** button changes anything, as link scanners open
+links too. Its token is signed with `SECRET_KEY`, names the user and when they
+last changed their chat email level, and can do nothing but set that user's
+chat email to Off. It is valid for 60 days, or until the member changes their
+level, whichever comes first, so an old mail can't switch off mail the member
+has turned back on. The endpoint takes no sign-in and is rate-limited per
+client address (the `matrix_email_unsubscribe` throttle scope, 600/min, high enough
+for mail providers that send one-click requests from shared addresses).
+
+Mail providers can also show their own unsubscribe button, using RFC 8058
+one-click headers (`List-Unsubscribe` and `List-Unsubscribe-Post`). The
+provider POSTs straight to the API, so Waldur adds these headers only when
+`WALDUR_CORE["MASTERMIND_URL"]` is set; set it to the API's public HTTPS
+address, which must route `/api/matrix/email-unsubscribe/` to Waldur. The
+setting is shared: it also sets the SAML2 service provider's entity ID and
+endpoints, the logo URLs in `/api/configuration/`, and the callback URLs of
+orders for remote marketplace offerings, so check those when you change it.
+A mail app that opens the unsubscribe URL in a browser instead is redirected
+to the homeport page (without a token, to the chat notification settings). The setting is empty by default:
+
+- Helm: set `waldur.mastermindUrl`, for example
+  `https://api.waldur.example.com`.
+- Docker Compose: add
+  `WALDUR_CORE["MASTERMIND_URL"] = "https://api.waldur.example.com"` to
+  `config/waldur-mastermind/override.conf.py`.
+
+Without it, mails carry no such headers and the footer link still works.
+
+### Desktop notifications
+
+Desktop notifications need nothing from the operator. Homeport registers a
+notification-only service worker, `notification-sw.js` at its base path, with
+no fetch handler and no caching. The homeport image's nginx serves it with
+`expires -1`; if you serve homeport behind your own proxy or CDN, do not cache
+that file either, or browsers keep an old worker. A new worker takes over open
+tabs as soon as it is installed, so a deploy needs no tab to be closed. The
+homeport image's Content-Security-Policy allows it, as its `worker-src` lists
+`'self'`; a policy of your own must do the same.
+
+---
+
 ## Operational notes
 
 - **Tear-down on logout.** The embedded Matrix client disconnects whenever
@@ -1039,7 +1162,10 @@ details, including how the bot decides which backup it may write into.
   device out, which revokes its tokens; otherwise its access token expires
   within `access_token_ttl` and its refresh token after `refresh_token_ttl` of
   disuse. Re-logins start a fresh client instance, so a shared
-  workstation never leaks one user's session to the next. The same teardown
+  workstation never leaks one user's session to the next. Signing out, or a
+  session expiring, in one tab signs every other Waldur tab of that browser
+  out too, so a tab left open in the background stops syncing chat and
+  showing desktop notifications for the user who left. The same teardown
   removes the matrix-js-sdk `Sync` listener and any per-call sub-module
   handlers.
 - **Webhook rate limit.** The appservice endpoints
@@ -1074,11 +1200,15 @@ details, including how the bot decides which backup it may write into.
   at 03:15 prunes webhook idempotency rows older than 30 days;
   `cleanup_old_outbox_messages` at 03:20 prunes old sent and failed messages
   from the bot's outbox; `cleanup_old_history_exports` at 03:30 applies the
-  export retention; and `prune_all_web_devices` at 03:45 signs out idle web
-  chat devices. Every ten minutes `scrub_expired_temporary_passwords` replaces
-  the temporary passwords of encryption resets whose lease ran out. The
-  [scheduled jobs reference](mastermind-configuration/scheduled.md) lists every
-  task Waldur schedules.
+  export retention; `cleanup_old_chat_asks` at 03:40 deletes the bot's ask log
+  rows and clears chat email's new-chat marks older than 7 days, except a
+  paused member's, which wait until the pause ends; and
+  `prune_all_web_devices` at 03:45 signs out idle web chat devices. Every ten
+  minutes `scrub_expired_temporary_passwords` replaces the temporary passwords
+  of encryption resets whose lease ran out, and every five minutes `send_chat_mail` sends the chat email that is due
+  (see [Chat email and desktop notifications](#chat-email-and-desktop-notifications)).
+  The [scheduled jobs reference](mastermind-configuration/scheduled.md) lists
+  every task Waldur schedules.
 - **History export.** Disabling a room can optionally export its history.
   The bot process makes every export: it pages through the room and decrypts
   each message with the room keys in its crypto store, so an export holds the
