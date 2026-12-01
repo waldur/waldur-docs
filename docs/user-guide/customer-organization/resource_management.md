@@ -234,6 +234,34 @@ Click **Request for a change** to submit it. The change is an order, so it follo
 
 ![Change resource limits dialog with new limits and price difference](../img/resource-change-limits.png)
 
+On a **prepaid** resource the dialog shows what the change costs now: the difference for the
+rest of the term, counted in calendar months to the end date, for example *€1,899.52 for 7.07
+months, to 3 Jul 2027*. Where the provider gives a volume discount, a note names the allocation
+it is based on, for example *200 TB allocation: 30% volume discount, €814.08 off*. If the
+discount is worked out on your organization's total allocation, the dialog says it is applied on
+the invoice instead.
+
+![Raising a prepaid limit, with the volume discount and the supplier's details](../img/prepaid-limit-raise.png)
+
+A lower limit shows the credit, which is given back at the discount the capacity was charged
+with. If the provider moves the end date instead, the dialog shows the new end date.
+
+![Lowering a prepaid limit on an offering that moves the end date](../img/prepaid-limit-decrease-end-date.png)
+
+See [Prepaid allocations](../../admin-guide/billing-and-accounting.md#prepaid-allocations) for
+how the amounts are worked out.
+
+If the provider shares its details, a **Supplier** block lists them (name, address, phone, email,
+VAT and registration numbers, contact details) for your purchase order. It is also shown on the
+renewal review and on the details of orders that create, change or renew a resource.
+
+![The renewal review: the rest of the current term, the extension and the supplier](../img/prepaid-renewal-review.png)
+
+The order keeps the charge it was quoted, and is updated to what was charged if it is approved
+later.
+
+![A limit-change order with its recorded charge and the supplier](../img/prepaid-order-summary.png)
+
 A provider can allow some limits only to grow, typically storage that is already in use.
 Such a limit shows **Can only be increased** under its input and cannot be set below its
 current value, here or anywhere else you change limits. To reduce it, contact the provider.
