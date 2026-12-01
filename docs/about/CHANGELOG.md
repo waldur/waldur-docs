@@ -1,5 +1,53 @@
 # Changelog
 
+## 8.1.5-rc.7 - 2026-12-01
+
+### Highlights
+
+This release makes prepaid billing predictable. Prepaid periods are now priced in calendar months, and limit changes are priced the same way as renewals, volume discounts included. The amount shown when ordering a limit change is recorded on the order and matches the invoice. Service providers can choose to show their supplier details to consumers. Users can now hold roles only on individual resources, and staff receive a new weekly operator report.
+
+### What's New
+
+- **Supplier details on purchases**: Service providers can opt in to show their supplier details to consumers. The details appear on order summaries, in the change-limits dialog and in the renewal review step.
+- **Resource-level roles**: Users who hold only a resource or resource-project role are now fully supported. Those roles can be managed from the resource's team tab.
+- **Resource roles for identity providers**: A new endpoint lists a user's resource roles for identity provider integrations.
+- **Weekly operator report**: Staff can receive a weekly email report. It starts with last week's purchase orders, and an offering-level switch includes or excludes an offering. The report settings are in the administration area.
+- **Invitation audit events**: Invitation lifecycle events are recorded in the audit log and shown in the UI's event categories.
+- **Offering grace period**: Staff can set a grace period for an individual offering.
+
+### Improvements
+
+- **Prepaid pricing in calendar months**: Prepaid periods and limit changes are priced by whole calendar months, with the same volume discount a renewal gets. The UI shows charges for the months they cover.
+- **Limit-change quotes match invoices**: The backend calculates the price of a prepaid limit change, records it on the order and shows it in the order details. One-time limit changes are labelled as one-time instead of per plan unit.
+- **Total-period limit billing**: A change to a total-period limit is billed in the same units as its first charge. A lowered limit is refunded at the discount it was charged at, invoice items record their period details, and historical allocation is counted net of decreases.
+- **Readable support tickets**: Order attributes in tickets are formatted as YAML, HTML is cleaned, and the format is chosen per service desk. Membership-change tickets include the role's description.
+- **Image downscaling**: Brand icons, whitelabeling logos and avatars are downscaled on upload. A management command downscales images that were uploaded earlier.
+- **Custom role checks**: Importing roles now warns when custom roles drop permissions that the shipped defaults grant.
+- **Order events**: A "requested" event is now logged for new update and terminate orders.
+- **SLURM periodic settings**: Settings are now sent to offerings that use a unified site-agent queue, and only when a site agent is listening on the offering.
+- **OpenStack self-heal**: Unused duplicate per-tenant OpenStack offerings are merged by self-heal, and no new duplicates are created.
+- **UI polish**: Table first columns are shown in primary text and the remaining columns muted. Card descriptions now sit in the card header. Several new shared UI components were added.
+
+### Bug Fixes
+
+- When a purchase creates the month's invoice, other resources are billed as the monthly invoice would bill them. Limits replaced by a change are billed up to the date of the change.
+- Fixed duplicate SMAX comments when a sync and another writer save the same comment at once.
+- Internal requests no longer attribute later audit events to the wrong user.
+- The offering admin page no longer lists every user.
+- A service account's notification email can now be cleared.
+- Prices are hidden in the resource "View change" dialog when billing information is concealed.
+- An inherited limit plan is now described by its components' limit period.
+- Offering screenshots without a thumbnail are now displayed.
+- Helm: the bundled RabbitMQ's IPv6 settings are applied only on IPv6-only pods.
+
+### Core Component Activity
+
+- **Waldur Mastermind**: [45 commits](https://github.com/waldur/waldur-mastermind/compare/8.1.5-rc.6...8.1.5-rc.7) - prepaid billing accuracy, supplier details, resource-level roles, operator report, and the marketplace split into domain modules
+- **Waldur Homeport**: [19 commits](https://github.com/waldur/waldur-homeport/compare/8.1.5-rc.6...8.1.5-rc.7) - prepaid charge display, supplier details, resource team role management, operator report settings and UI component updates
+- **Waldur Helm**: [3 commits](https://github.com/waldur/waldur-helm/compare/8.1.5-rc.6...8.1.5-rc.7) - bundled RabbitMQ IPv6 fix and a nightly upgrade test
+
+---
+
 ## 8.1.5-rc.6 - 2026-11-29
 
 ### Highlights
