@@ -95,7 +95,7 @@ Use `/skill-name` for detailed workflows:
 - `waldur-helm` → `docs/admin-guide/deployment/helm/`
 - `waldur-docker-compose` → `docs/admin-guide/deployment/docker-compose/`
 - `waldur-site-agent` → `docs/admin-guide/providers/site-agent/`
-- `rancher-keycloak-operator` → `docs/admin-guide/providers/rancher-keycloak-operator/` (README and Keycloak setup only)
+- `rancher-keycloak-operator` → `docs/admin-guide/providers/rancher-keycloak-operator/` (README, Keycloak setup, migration from the Keycloak mode and the two RoleTemplate examples; not the internal tier-1 runbook)
 
 Run `python scripts/sync-external-docs.py` to pull updates.
 

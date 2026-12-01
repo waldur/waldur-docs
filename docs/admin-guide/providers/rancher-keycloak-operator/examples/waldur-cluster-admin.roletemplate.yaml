@@ -1,0 +1,216 @@
+apiVersion: management.cattle.io/v3
+kind: RoleTemplate
+metadata:
+  name: waldur-cluster-admin
+  annotations:
+    waldur.com/purpose: 'Cluster admin granted from Waldur, for the operators of the
+      cluster only: a fully trusted role. Like cluster-owner without member management,
+      Kubernetes RBAC writes or cluster edits, but the inherited Kubernetes edit reaches
+      cluster-admin through the system namespaces.'
+displayName: Waldur Cluster Admin
+description: Fully trusted role for the cluster's operators. Cluster owner without member
+  management, Kubernetes RBAC writes or cluster edits; access is managed in Waldur, but
+  the inherited Kubernetes edit can reach cluster-admin through the system namespaces.
+context: cluster
+builtin: false
+external: false
+hidden: false
+locked: false
+# Derived from the built-in cluster-owner on Rancher v2.14.3, which grants
+# '*' on every resource of the downstream cluster plus 'own' on the
+# management cluster object. A wildcard cannot be narrowed, so this
+# template lists what it keeps instead:
+#
+# - Kubernetes `edit` in every namespace of the cluster (inherited below):
+#   workloads, services, ingresses, config maps, secrets, PVCs, service
+#   accounts, and the custom resources whose ClusterRoles aggregate to
+#   edit. `edit` holds no Role/RoleBinding writes and no quota writes.
+# - namespaces, nodes, persistent volumes and storage classes;
+# - read access to the cluster's projects, members (PRTBs and CRTBs),
+#   Kubernetes RBAC objects, machines and etcd snapshots.
+#
+# Left out, compared with cluster-owner:
+#
+# - managing members: no `own` on the cluster, no writes to
+#   clusterroletemplatebindings or projectroletemplatebindings, and no
+#   project creation (the creator of a project becomes its owner);
+# - Kubernetes RBAC: no writes to roles, rolebindings, clusterroles,
+#   clusterrolebindings, no `bind`, `escalate` or user/group
+#   `impersonate`, no approving certificate signing requests;
+# - the cluster object: no writes to management.cattle.io or
+#   provisioning.cattle.io clusters, machines, machine configs or
+#   project quotas (Waldur sets them), no `updatepsa` on projects;
+# - cluster-scoped extension points: CRDs, admission webhooks, API
+#   services, priority and runtime classes are read-only.
+#
+# Inherited from `edit` and not removable without dropping it: reading
+# every secret, including service-account tokens in kube-system and
+# cattle-system, running pods under any service account, impersonating
+# service accounts and minting their tokens. Someone holding this role
+# can therefore reach cluster-admin through the system namespaces: it is
+# a fully trusted role, to be granted only to the operators of the cluster.
+roleTemplateNames:
+- edit
+rules:
+- apiGroups:
+  - ui.cattle.io
+  resources:
+  - navlinks
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - management.cattle.io
+  resources:
+  - clusters
+  verbs:
+  - get
+- apiGroups:
+  - management.cattle.io
+  resources:
+  - projects
+  - projectroletemplatebindings
+  - clusterroletemplatebindings
+  - clusterevents
+  - nodes
+  - nodepools
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - ''
+  resources:
+  - namespaces
+  - nodes
+  - persistentvolumes
+  - persistentvolumeclaims
+  verbs:
+  - '*'
+- apiGroups:
+  - storage.k8s.io
+  resources:
+  - storageclasses
+  - volumeattachments
+  verbs:
+  - '*'
+- apiGroups:
+  - storage.k8s.io
+  resources:
+  - csidrivers
+  - csinodes
+  - csistoragecapacities
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - rbac.authorization.k8s.io
+  resources:
+  - roles
+  - rolebindings
+  - clusterroles
+  - clusterrolebindings
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - apiextensions.k8s.io
+  resources:
+  - customresourcedefinitions
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - admissionregistration.k8s.io
+  resources:
+  - mutatingwebhookconfigurations
+  - validatingwebhookconfigurations
+  - validatingadmissionpolicies
+  - validatingadmissionpolicybindings
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - apiregistration.k8s.io
+  resources:
+  - apiservices
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - networking.k8s.io
+  resources:
+  - ingressclasses
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - scheduling.k8s.io
+  resources:
+  - priorityclasses
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - node.k8s.io
+  resources:
+  - runtimeclasses
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - metrics.k8s.io
+  resources:
+  - nodes
+  - pods
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - catalog.cattle.io
+  resources:
+  - clusterrepos
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - rke.cattle.io
+  resources:
+  - etcdsnapshots
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - cluster.x-k8s.io
+  resources:
+  - machines
+  - machinedeployments
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - rke-machine-config.cattle.io
+  - rke-machine.cattle.io
+  resources:
+  - '*'
+  verbs:
+  - get
+  - list
+  - watch
+- nonResourceURLs:
+  - '*'
+  verbs:
+  - get
