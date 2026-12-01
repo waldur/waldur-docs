@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-01T08:47:05.655866Z
+Generated: 2026-12-01T11:33:43.716751Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -6316,7 +6316,7 @@ separate parts of RabbitMQ default to IPv4 and both are redirected:
 
 | part | what defaults to IPv4 | how the chart fixes it |
 |---|---|---|
-| Erlang name resolution | epmd resolves the node's own hostname through `inet`, which asks for A records only | an inetrc with `{inet6, true}` plus `-proto_dist inet6_tcp`, applied from a `rabbitmq-env.conf` that tests `/proc/net/if_inet6` at container start |
+| Erlang name resolution | epmd resolves the node's own hostname through `inet`, which asks for A records only | an inetrc with `{inet6, true}` plus `-proto_dist inet6_tcp`, applied from a `rabbitmq-env.conf` only when, at container start, the node's host name has no IPv4 address |
 | Cowboy HTTP listeners | the management API (15672) and web-STOMP (15674) bind `0.0.0.0` | `management.tcp.ip = ::` and `web_stomp.tcp.ip = ::` in `rabbitmq.config.extraConfiguration` |
 
 Without the first, the broker aborts at boot even though the AAAA record
@@ -6325,6 +6325,14 @@ resolves:
 ```text
 {epmd_error,"<pod>.<svc>.<ns>.svc.cluster.local",nxdomain}
 ```
+
+The same settings must not reach an IPv4-only or dual-stack pod. Since
+Erlang/OTP 28 (RabbitMQ 4.4 images ship OTP 29) the node's startup lookup of its
+own host name honours `{inet6, true}`, so an A-only name resolves to nothing and
+the broker aborts with the same `epmd_error ... nxdomain`. That is why the env
+file checks `getent -s files ahostsv4` for the node's host name, which kubelet
+writes into `/etc/hosts`, rather than only whether the kernel has IPv6. CI boots the bundled
+broker on IPv4-only, IPv6-only and dual-stack kind clusters to keep it that way.
 
 The CLI half of it (`CTL_ERL_ARGS`) is not optional. Both the liveness and the
 readiness probe run `rabbitmq-diagnostics -q check_running`, so without it the
@@ -10392,6 +10400,10 @@ options:
 
 List open project and customer service accounts whose username is invalid or shared with another open service account, and those closed in Waldur only. Read-only.
 
+## check_total_limit_units
+
+Find the resources whose next limit change will be credited a large amount. A TOTAL-period limit change on an OpenStack tenant or SLURM offering used to be billed on the raw new limit (MB, minutes) against the converted first charge (GB, hours), which left the billed total equal to the raw limit. Billing now compares converted limits, so the next limit change of such a resource -- to any component, by an order, set_limits or a backend sync -- credits the whole excess. Those are marked [raw limit billed], with that credit. A terminated resource never changes its limits again, so it is never credited: those are marked for a refund by hand. Any other difference between the billed total and the converted limit is listed too, marked for a check by hand. Only the components the current plan bills as TOTAL limits are checked, which are the ones a limit change bills. Read-only: nothing is changed.
+
 ## clean_celery_results
 
 Clean up old Celery task results from the database to prevent bloat.
@@ -10574,6 +10586,24 @@ positional arguments:
     info                Show detailed information about a preset
     load                Load a preset into the database
     export              Export current database state as a preset
+
+```
+
+## downscale_media_images
+
+Downscale existing oversized media images (brand icons, logos, and ImageModelMixin images) in PostgreSQL storage.
+
+```bash
+
+usage: waldur downscale_media_images [--dry-run] [--setting SETTING]
+                                     [--quality QUALITY]
+
+options:
+  --dry-run          Show what would be downscaled without modifying database
+                     records.
+  --setting SETTING  Downscale only the image associated with a specific
+                     Constance setting (e.g. SIDEBAR_LOGO).
+  --quality QUALITY  JPEG/WebP output quality (default: 85).
 
 ```
 
@@ -10970,10 +11000,21 @@ Import roles configuration in YAML format
 
 ```bash
 
-usage: waldur import_roles roles_file
+usage: waldur import_roles [--defaults DEFAULTS] [--override OVERRIDE]
+                           roles_file
 
 positional arguments:
-  roles_file  Specifies location of roles configuration file.
+  roles_file           Specifies location of roles configuration file.
+
+options:
+  --defaults DEFAULTS  Roles file the deployment ships (permissions.yaml). A
+                       role in roles_file that leaves out a permission this
+                       file grants the same role is reported, since importing
+                       roles_file removes it.
+  --override OVERRIDE  permissions-override.yaml applied after this import.
+                       Permissions its add_permissions restore, or its
+                       drop_permissions remove on purpose, are not reported as
+                       left out.
 
 ```
 
@@ -15038,6 +15079,30 @@ Default logout URL used as fallback when IdentityProvider does not have a logout
 
 OAuth/OIDC token claim name containing user roles for automatic staff/support assignment. If the claim contains 'staff', user gets is_staff=True. If it contains 'support', user gets is_support=True. Leave empty to disable role synchronization from identity provider.
 
+### Operator report
+
+#### OPERATOR_REPORT_EMAILS
+
+**Type:** str
+
+Comma-separated list of email addresses that receive the weekly operator report, a summary of the previous 7 days. The purchase orders section attaches the purchase order PDFs of offerings with include_purchase_orders_in_operator_report. Leave empty to send none. The structure.operator_report notification must also be enabled.
+
+#### OPERATOR_REPORT_DAY_OF_WEEK
+
+**Type:** choice_field
+
+**Default value:** monday
+
+Day the operator report is sent, at 10:00 UTC.
+
+#### OPERATOR_REPORT_MAX_EMAIL_SIZE_MB
+
+**Type:** int
+
+**Default value:** 10
+
+Largest operator report email, in megabytes, counting the encoded attachments. Attachments that do not fit go into further numbered emails; a file larger than about 70% of this is listed, not attached.
+
 ### Onboarding settings
 
 #### ONBOARDING_VALIDATION_METHODS
@@ -17316,6 +17381,54 @@ A notification sent to Waldur operators when a user's profile is updated.
     {% for f in fields %}
         {{ f.name }} from {{ f.old_value }} to {{ f.new_value }}{% if not forloop.last %}, {% else %}.{% endif %}
     {% endfor %}
+
+```
+
+### structure.operator_report
+
+Weekly summary of the previous 7 days, sent to OPERATOR_REPORT_EMAILS on OPERATOR_REPORT_DAY_OF_WEEK. The purchase orders section attaches purchase order documents.
+
+#### Templates
+
+=== "structure/operator_report_subject.txt"
+
+```txt
+
+    {% load i18n %}{% blocktrans %}Operator report {{ period_label }}{% endblocktrans %}
+
+```
+
+=== "structure/operator_report_message.txt"
+
+```txt
+
+    {% load i18n %}{% trans "Operator report" %}
+    {% trans "Period" %}: {{ period_label }}
+    {% for section in sections %}
+    {{ section.title }}
+    {{ section.text }}
+    {% endfor %}
+    {% trans "This is an automated weekly report." %}
+
+```
+
+=== "structure/operator_report_message.html"
+
+```txt
+
+    {% load i18n %}
+    <!DOCTYPE html>
+    <html>
+    <body style="font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px;">
+      <h1 style="color: #333;">{% trans "Operator report" %}</h1>
+      <p style="color: #666;">{% trans "Period" %}: {{ period_label }}</p>
+      {% for section in sections %}
+        <h2 style="color: #444; border-bottom: 1px solid #ddd; padding-bottom: 8px;">{{ section.title }}</h2>
+        {{ section.html|safe }}
+      {% endfor %}
+      <p style="color: #999; font-size: 12px;">{% trans "This is an automated weekly report." %}</p>
+    </body>
+    </html>
 
 ```
 
@@ -23884,6 +23997,100 @@ Sent to every address in VERSION_UPDATE_NOTIFICATION_EMAILS once for every new W
 
 ---
 
+### Operator report
+<!-- Source: docs/admin-guide/mastermind-configuration/operator-report.md -->
+
+# Operator report
+
+The operator report is a weekly email that summarises the previous 7 days of a deployment
+for its operators, such as a purchasing or finance team. It is built from sections that
+apps register. The first section lists purchase orders.
+
+## Turning it on
+
+1. Set `OPERATOR_REPORT_EMAILS` to a comma-separated list of addresses. Empty means no
+   report.
+2. Enable the `structure.operator_report` notification under Administration →
+   Notifications. Like every notification it is off by default, and without it nothing is
+   sent.
+3. Optionally set `OPERATOR_REPORT_DAY_OF_WEEK` (default Monday) and
+   `OPERATOR_REPORT_MAX_EMAIL_SIZE_MB` (default 10).
+
+All three settings are in the "Operator report" group of the settings page. Only staff can
+change them.
+
+## When it is sent and what it covers
+
+A daily job runs at 10:00 UTC and sends the report only on the configured day, so the
+local time shifts with daylight saving. The report covers the 7 days before that day,
+from 00:00 UTC seven days earlier up to 00:00 UTC on the report day. The subject names the
+period. A week with nothing to report sends no email, and the report is sent at most once
+per day.
+
+## Purchase orders section
+
+Turn on `include_purchase_orders_in_operator_report` for each offering whose purchase
+orders should be reported. Only staff can change it.
+
+The section lists the orders of those offerings that were **approved** during the period
+and have a purchase order document, except rejected and cancelled ones. Approved orders
+whose provisioning later failed are included, with their state. Each row gives the
+organization, project, offering and plan, requester, creation and approval dates, state,
+type, cost and a link to the order, and the document is attached as
+`<date>_<project>_<order>.pdf`, dated by the order's creation.
+
+An order counts as approved once it leaves review, to wait for its start date or to start
+executing. Until then its purchase order can still be uploaded, replaced or removed; after
+it the document is final. So every purchase order is reported once, in the week its order
+is approved, however long after the order was placed it was uploaded. Orders still under
+review wait for a later report.
+
+Approval times are recorded from the upgrade that introduced this report on. Orders that
+had already finished by then are never reported. Orders still in flight at the upgrade are
+stamped, and reported once, when they next reach an approved state: one waiting for review
+when it is approved, one waiting for its start date when it starts executing, and one
+already executing when it completes. For the last two, the approval date in the report is
+that later date, not the original approval.
+
+A purchase order whose file is missing from storage is listed as missing, with the order
+link, and not attached; a warning naming the order is logged.
+
+## Size limit and numbered emails
+
+`OPERATOR_REPORT_MAX_EMAIL_SIZE_MB` caps each email, measured as sent, so it includes the
+roughly one-third growth that encoding adds to attachments. When the attachments do not all
+fit, the first email carries the full report and as many documents as fit. Further emails
+are numbered `(2/3)`, `(3/3)` and list only the documents they carry. A document larger
+than about 70% of the cap is listed as "too large to attach", with a link to the order,
+since encoding and the report body would push it over. The size is measured with the CRLF
+line endings that mail servers count.
+
+Set the cap below the smallest limit of the receiving mail servers. A server that rejects
+an email after Waldur's mail relay has accepted it sends a bounce to the sender address,
+and Waldur does not see it.
+
+## Re-sending a week
+
+If the job did not run on the report day, or the mail server refused an email (logged as a
+warning that names the period and the part), send that week again with:
+
+```bash
+waldur shell -c 'from waldur_core.structure.digest_tasks import send_operator_report; send_operator_report(period_end="2026-11-30", force=True)'
+```
+
+`period_end` is the report day, and `force` skips the day check and the once-per-day guard.
+It sends every part of that week's report to every recipient again, not only a part that
+was refused.
+
+## Adding a section
+
+Subclass `BaseOperatorReportSection` from `waldur_core.structure.operator_report` in
+`<app>/operator_report.py`, implement `get_section_data(period_start, period_end,
+max_attachment_bytes)`, and call `register_section`. The module is discovered at startup.
+Return `None` when there is nothing for the period, so the section is left out.
+
+---
+
 ### Scheduled Background Jobs
 <!-- Source: docs/admin-guide/mastermind-configuration/scheduled.md -->
 
@@ -24016,6 +24223,7 @@ td:nth-child(4) {
 | `send-messages-about-pending-orders` | `waldur_mastermind.marketplace_site_agent.send_messages_about_pending_orders` | 1 hour | Send a message about pending orders created 1 hour ago.<br><br>Uses MessageStateTracker to skip sending if order state hasn't changed<br>since the last notification, preventing redundant messages from hourly<br>task execution. |
 | `send-notifications-about-upcoming-ends` | `invoices.send_notifications_about_upcoming_ends` | 1 day | Send notifications about upcoming end dates of fixed payment profiles. |
 | `send-offering-team-digests` | `waldur_mastermind.proposal.send_offering_team_digests` | 1 day | A daily digest of the open work of each person's offering teams, to<br>the offering managers and to those slots are handed to, when something<br>opened since yesterday or fell overdue. |
+| `send-operator-report` | `waldur_core.structure.send_operator_report` | Cron: `0 10 * * * (m/h/dM/MY/d)` | Daily task: on OPERATOR_REPORT_DAY_OF_WEEK, mail the report on the<br>previous 7 days. ``force`` with ``period_end`` ("YYYY-MM-DD") re-sends a<br>given week on any day, for a week whose report did not go out. |
 | `send-project-digest-notifications` | `waldur_core.structure.send_project_digest_notifications` | Cron: `0 8 * * * (m/h/dM/MY/d)` | Daily task. For each org with an enabled digest config,<br>check if it's time to send based on frequency + last_sent_at,<br>then dispatch per-customer subtasks. |
 | `send-reminder-for-pending-invitations` | `waldur_core.users.send_reminder_for_pending_invitations` | 1 day | Send reminder emails for pending invitations that are about to expire. |
 | `send-round-report-reminders` | `waldur_mastermind.proposal.send_round_report_reminders` | 1 day | Remind the authors of draft round reports of a step due in<br>``ROUND_REPORT_REMINDER_DAYS`` days, once per lead time, recorded in the<br>round step's ledger. Returns how many reports were reminded of. |
@@ -25579,6 +25787,44 @@ Project end date change request for {{ project_end_date_change_request.project.n
 
 ```
 
+### operator_report_followup.html (waldur_core.structure)
+
+```html
+
+{% load i18n %}
+<!DOCTYPE html>
+<html>
+<body style="font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px;">
+  <p>{% trans "Operator report" %}, {% trans "period" %} {{ period_label }}</p>
+  <p>{% trans "More attachments of this report, which did not fit in the previous email:" %}</p>
+  <ul>
+    {% for attachment in attachments %}<li>{{ attachment.filename }}: {{ attachment.row_label }}</li>{% endfor %}
+  </ul>
+</body>
+</html>
+
+```
+
+### operator_report_message.html (waldur_core.structure)
+
+```html
+
+{% load i18n %}
+<!DOCTYPE html>
+<html>
+<body style="font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px;">
+  <h1 style="color: #333;">{% trans "Operator report" %}</h1>
+  <p style="color: #666;">{% trans "Period" %}: {{ period_label }}</p>
+  {% for section in sections %}
+    <h2 style="color: #444; border-bottom: 1px solid #ddd; padding-bottom: 8px;">{{ section.title }}</h2>
+    {{ section.html|safe }}
+  {% endfor %}
+  <p style="color: #999; font-size: 12px;">{% trans "This is an automated weekly report." %}</p>
+</body>
+</html>
+
+```
+
 ### notification_project_end_date_change_request_rejected_message.html (waldur_core.structure)
 
 ```html
@@ -25618,6 +25864,20 @@ You can view the project here:
 {{ project_url }}
 
 Thank you!
+
+```
+
+### operator_report_message.txt (waldur_core.structure)
+
+```txt
+
+{% load i18n %}{% trans "Operator report" %}
+{% trans "Period" %}: {{ period_label }}
+{% for section in sections %}
+{{ section.title }}
+{{ section.text }}
+{% endfor %}
+{% trans "This is an automated weekly report." %}
 
 ```
 
@@ -25699,6 +25959,17 @@ User {{user.full_name}} (id={{ user.id }}) profile has been updated:
 
 ```
 
+### operator_report_followup.txt (waldur_core.structure)
+
+```txt
+
+{% load i18n %}{% trans "Operator report" %}, {% trans "period" %} {{ period_label }}
+{% trans "More attachments of this report, which did not fit in the previous email:" %}
+{% for attachment in attachments %}
+- {{ attachment.filename }}: {{ attachment.row_label }}{% endfor %}
+
+```
+
 ### project_digest_subject.txt (waldur_core.structure)
 
 ```txt
@@ -25723,6 +25994,14 @@ User {{user.full_name}} (id={{ user.id }}) profile has been updated:
 ```txt
 
 Role granted.
+
+```
+
+### operator_report_subject.txt (waldur_core.structure)
+
+```txt
+
+{% load i18n %}{% blocktrans %}Operator report {{ period_label }}{% endblocktrans %}
 
 ```
 
@@ -27447,6 +27726,20 @@ Reminder about stale resources.
 
 ```
 
+### operator_report_purchase_orders.txt (waldur_mastermind.marketplace)
+
+```txt
+
+{% load i18n %}{% for row in rows %}- {{ row.order.project.customer.name }} / {{ row.order.project.name }}
+  {% trans "Offering" %}: {{ row.order.offering.name }}{% if row.order.plan %} ({{ row.order.plan.name }}){% endif %}
+  {% trans "Requested by" %}: {{ row.order.created_by.full_name }} <{{ row.order.created_by.email }}>
+  {% trans "Created" %}: {{ row.order.created|date:"Y-m-d" }} · {% trans "Approved" %}: {{ row.order.approved_at|date:"Y-m-d" }} · {% trans "State" %}: {{ row.state }} · {% trans "Type" %}: {{ row.type }}{% if row.order.cost is not None %} · {% trans "Cost" %}: {{ row.order.cost|floatformat:2 }}{% endif %}
+  {% if row.attached %}{% trans "Attached as" %}: {{ row.filename }}{% elif row.missing %}{% trans "Purchase order file is missing, check the order" %}{% else %}{% trans "Purchase order too large to attach, download it from the order" %}{% endif %}
+  {{ row.url }}
+{% endfor %}
+
+```
+
 ### notification_resource_limit_change_request_created_message.html (waldur_mastermind.marketplace)
 
 ```html
@@ -27878,6 +28171,40 @@ If you are aware of that, then no actions are needed from your side.
 If you need to update project end date, please update it in project details.
 
 Thank you!
+
+```
+
+### operator_report_purchase_orders.html (waldur_mastermind.marketplace)
+
+```html
+
+{% load i18n %}
+<table style="border-collapse: collapse; width: 100%; font-size: 13px;">
+  <tr style="text-align: left; border-bottom: 2px solid #ddd;">
+    <th style="padding: 8px 6px;">{% trans "Organization / project" %}</th>
+    <th style="padding: 8px 6px;">{% trans "Offering" %}</th>
+    <th style="padding: 8px 6px;">{% trans "Requested by" %}</th>
+    <th style="padding: 8px 6px; white-space: nowrap;">{% trans "Created" %}</th>
+    <th style="padding: 8px 6px; white-space: nowrap;">{% trans "Approved" %}</th>
+    <th style="padding: 8px 6px; white-space: nowrap;">{% trans "State" %}</th>
+    <th style="padding: 8px 6px; white-space: nowrap;">{% trans "Type" %}</th>
+    <th style="padding: 8px 6px; white-space: nowrap; text-align: right;">{% trans "Cost" %}</th>
+    <th style="padding: 8px 6px;">{% trans "Purchase order" %}</th>
+  </tr>
+  {% for row in rows %}
+  <tr style="border-bottom: 1px solid #eee; vertical-align: top;">
+    <td style="padding: 8px 6px;">{{ row.order.project.customer.name }} / {{ row.order.project.name }}</td>
+    <td style="padding: 8px 6px;">{{ row.order.offering.name }}{% if row.order.plan %}<br><span style="color: #777;">{{ row.order.plan.name }}</span>{% endif %}</td>
+    <td style="padding: 8px 6px;">{{ row.order.created_by.full_name }}<br><span style="color: #777;">{{ row.order.created_by.email }}</span></td>
+    <td style="padding: 8px 6px; white-space: nowrap;">{{ row.order.created|date:"Y-m-d" }}</td>
+    <td style="padding: 8px 6px; white-space: nowrap;">{{ row.order.approved_at|date:"Y-m-d" }}</td>
+    <td style="padding: 8px 6px; white-space: nowrap;">{{ row.state }}</td>
+    <td style="padding: 8px 6px; white-space: nowrap;">{{ row.type }}</td>
+    <td style="padding: 8px 6px; white-space: nowrap; text-align: right;">{% if row.order.cost is not None %}{{ row.order.cost|floatformat:2 }}{% endif %}</td>
+    <td style="padding: 8px 6px;">{% if row.attached %}{{ row.filename }}{% elif row.missing %}{% trans "Purchase order file is missing, check the order" %}{% else %}{% trans "Purchase order too large to attach, download it from the order" %}{% endif %}<br><a href="{{ row.url }}">{% trans "Open order" %}</a></td>
+  </tr>
+  {% endfor %}
+</table>
 
 ```
 
@@ -28685,6 +29012,10 @@ No active support resources found for this user.
 Marketplace resource UUID: {{order.resource.uuid.hex}}
 Old limits: {{ old_limits }}.
 New limits: {{ new_limits }}.
+{% if cost_change %}Cost of this change: {{ cost_change }}
+{% endif %}{% if recurring_cost_change %}Change of the recurring cost: {{ recurring_cost_change }}
+{% endif %}{% if new_end_date %}New end date: {{ new_end_date }}
+{% endif %}
 
 ```
 
@@ -31949,9 +32280,187 @@ raising storage from 50 TB to 200 TB charges the 150 TB at the discount of a 200
 credit is given back at the discount the capacity was charged at, so, on an offering that credits
 lowered limits, raising into a tier and lowering again on the same day nets to nothing.
 
-Where the discount is worked out on the organization's total across its resources, it depends on
-everything else on the month's invoice. The change is then quoted without it, and the discount is
-applied on the invoice.
+The discount is worked out on each month's invoice, from the charges on it. All charges for one
+resource on the same invoice count as one allocation, at the largest it reached that month. Each
+of them then gets that allocation's discount, including a charge made earlier in the month. A
+charge on an earlier month's invoice keeps the discount it got.
+
+Where the discount is worked out on the organization's total, the volume is the sum of the
+allocations charged on that month's invoice, across the organization's resources. Prepaid
+resources charged in an earlier month are on that month's invoice and do not count. The volume
+depends on everything else on the month's invoice, so the change is quoted without the discount,
+and the discount is applied on the invoice.
+
+### Worked examples
+
+The examples below follow one resource. Its offering has a single prepaid storage component,
+priced at €2.56 per TB per month, with the volume discount formula `30 if usage >= 100 else 0`,
+worked out per resource: 30% off for an allocation of 100 TB or more. The resource is bought with
+50 TB, from 26 November 2026 to 3 July 2027.
+
+Amounts are rounded as the invoice rounds them. The units charged (TB × months) are kept to ten
+decimal places, and each price is then rounded **up** to the cent. A discount is rounded up to the
+cent on its own, from the unrounded price.
+
+#### Purchase
+
+26 November 2026 to 3 July 2027 is 7 + 7/30 = 7.2333 months (see [Counting months](#counting-months)).
+
+| Line | Calculation | Amount |
+|------|-------------|-------:|
+| Storage | 50 TB × 7.2333 months = 361.6666666667 TB-months × €2.56 | €925.87 |
+
+50 TB is below the 100 TB tier, so there is no discount.
+
+#### Raising the limit
+
+On 1 December 2026 the limit is raised from 50 TB to 200 TB. Counted back from 3 July, there are
+7 whole months to 3 December, plus the 2 days from 1 to 3 December, out of the 30-day month from
+3 November to 3 December: 7 + 2/30 = 7.0667 months.
+
+| Line | Calculation | Amount |
+|------|-------------|-------:|
+| Raise | 150 TB × 7.0667 months = 1,060 TB-months × €2.56 | €2,713.60 |
+| Volume discount | 30%: the tier of the 200 TB allocation, not of the 150 TB added | −€814.08 |
+| **Total** | | **€1,899.52** |
+
+If the same order is approved on 15 December instead, it is priced again on that day, for the
+months left then: 6 whole months back to 3 January, plus 19 days out of the 31-day month from
+3 December to 3 January, which makes 6.6129 months. That is 991.9354838710 TB-months, so
+€2,539.36, less €761.81 of discount: €1,777.55. The order is updated to that amount, so it
+matches the invoice.
+
+#### Raising and lowering on the same day
+
+Lowering the limit from 200 TB back to 50 TB, also on 1 December, credits the same 1,060
+TB-months: −€2,713.60. The €814.08 discount is given back with it, so the net credit is
+−€1,899.52, and nothing is left with either side.
+
+#### Lowering later, with a credit
+
+This is the default: the offering credits a lowered limit. On 1 March 2027 the limit is lowered
+from 200 TB to 100 TB. Counted back from 3 July, that leaves 4 whole months to 3 March, plus 2 days
+out of the 28-day month from 3 February to 3 March: 4.0714 months.
+
+| Line | Calculation | Amount |
+|------|-------------|-------:|
+| Credit | 100 TB × 4.0714 months = 407.1428571429 TB-months × €2.56 | −€1,042.29 |
+| Volume discount given back | 30%, the percent the capacity was charged at | €312.69 |
+| **Total** | | **−€729.60** |
+
+The credit is for 4.07 months, against the 7.07 months the raise was charged for, because only
+4.07 months are left.
+
+#### Lowering later, with the end date moved
+
+This applies when staff have set **Lowering prepaid limits** to *Move the end date*. The same
+change on 1 March 2027, from 200 TB to 100 TB, gives no credit and no charge. Instead, the 124
+days left (1 March to 3 July) are re-spread at the lower limits:
+
+- Value paid per month: 200 TB × €2.56 = €512.00. Cost per month at the new limit: 100 TB ×
+  €2.56 = €256.00.
+- 124 days × 512 / 256 = 248 days from 1 March, rounded up to a whole day.
+- The end date moves out by 124 days, from 3 July to **4 November 2027**.
+
+Other cases on the same date:
+
+| Change | Days from 1 March | New end date |
+|--------|-------------------|--------------|
+| 200 TB → 150 TB | 124 × 512 / 384 = 165.33, rounded up to 166 | 14 August 2027 |
+| 200 TB → 100 TB, plus an unchanged component worth €200.00 a month | 124 × (512 + 200) / (256 + 200) = 193.61, rounded up to 194 | 11 September 2027 |
+| 200 TB → 10 TB, with the component's maximum renewal duration set to 3 months | 124 × 512 / 25.6 = 2,480; capped at 3 months after 3 July | 3 October 2027 |
+
+The unchanged component lowers the stretch, because the resource has a single end date and that
+component's value is spread too. A change that also raises any limit does not move the end date,
+and the lowered part is not credited either.
+
+#### Renewal with a raise
+
+On 1 December 2026, the resource is renewed for 12 months and raised from 50 TB to 200 TB in the
+same order:
+
+| Line | Calculation | Amount |
+|------|-------------|-------:|
+| Rest of the current term, until 3 July 2027 | 150 TB × 7.0667 months × €2.56 | €2,713.60 |
+| Volume discount | 30%, the tier of the 200 TB allocation | −€814.08 |
+| Extension, 3 July 2027 to 3 July 2028 | 200 TB × 12 months × €2.56 | €6,144.00 |
+| Volume discount | 30% | −€1,843.20 |
+| **Total** | | **€6,200.32** |
+
+With a one-month extension instead, the extension line is 200 TB × 1 month × €2.56 = €512.00, less
+€153.60 of discount, so the renewal comes to €2,257.92.
+
+#### Renewal that only lowers limits
+
+On 1 March 2027, the resource is renewed for 12 months at 100 TB, down from 200 TB:
+
+- With the default setting, the current term is not credited. The extension runs from 3 July 2027
+  to 3 July 2028: 100 TB × 12 months × €2.56 = €3,072.00, less €921.60 of discount, which comes to
+  **€2,150.40**.
+- With **Renewal with lower prepaid limits** set to stretch the paid-up term, the paid-up term
+  moves to 4 November 2027, as in the example above. The extension then runs from 4 November 2027
+  to 4 November 2028, at the same €2,150.40.
+
+#### Volume discounts in more detail
+
+The same component and formula as above (30% off for an allocation of 100 TB or more, worked out
+per resource), with the term ending on 3 July 2027.
+
+**Buying big, or buying small and raising on the same day.** These cost the same. On 1 December
+2026 (7.0667 months to the end date):
+
+| Purchase | Charges on the December invoice | Discount | Total |
+|----------|---------------------------------|---------:|------:|
+| 200 TB | 200 TB × 7.0667 × €2.56 = €3,618.14 | −€1,085.44 | €2,532.70 |
+| 50 TB, raised to 200 TB the same day | €904.54 for the purchase + €2,713.60 for the raise | −€271.36 − €814.08 | €2,532.70 |
+
+The 50 TB purchase gets 30% too, because both charges are on one invoice and the resource's
+allocation that month is 200 TB.
+
+**Raising in a later month.** The resource is bought with 50 TB on 26 November 2026. It costs
+€925.87, with no discount, on the November invoice. On 1 December the limit is raised to 200 TB,
+which costs €2,713.60 less €814.08, so €1,899.52. The November charge keeps its 0%, so the two
+come to €2,825.39.
+
+**Raising later in the same month.** The resource is bought with 50 TB on 1 December 2026, for
+€904.54. On 10 December the limit is raised to 200 TB. That is 6 + 24/31 = 6.7742 months:
+150 TB × 6.7742 = 1,016.1290322581 TB-months, which is €2,601.30 less €780.39, quoted as €1,820.91.
+On the invoice the purchase also gets 30%, −€271.36, so December comes to €2,454.09.
+
+**Lowering below the tier.** The resource is bought with 200 TB on 26 November 2026, for
+€3,703.47 less €1,111.05 (30%), so €2,592.42. On 1 March 2027 the limit is lowered to 50 TB, below the
+100 TB tier. The 150 TB taken off is credited for 4.0714 months, at the 30% it was charged at:
+−€1,563.43 + €469.03 = −€1,094.40. The 50 TB that is kept was paid for at the 30% price, and
+nothing is charged back for it.
+
+**Graduated tiers.** With the formula `30 if usage >= 100 else (10 if usage >= 50 else 0)`:
+
+| Date | Change | Charge | Discount | Total |
+|------|--------|-------:|---------:|------:|
+| 26 Nov 2026 | Buy 60 TB (7.2333 months) | €1,111.04 | 10%: −€111.11 | €999.93 |
+| 1 Dec 2026 | Raise to 200 TB: 140 TB × 7.0667 months | €2,532.70 | 30%: −€759.81 | €1,772.89 |
+| 1 Mar 2027 | Lower to 80 TB: 120 TB × 4.0714 months | −€1,250.75 | 30%: +€375.23 | −€875.52 |
+
+The purchase keeps its 10%, because it is on an earlier month's invoice. The credit is given back
+at the 30% of the latest charge, even though 80 TB is in the 10% tier.
+
+**Discount on the organization's total.** Here the plan component's discount is worked out on
+the organization's total rather than per resource, with the same formula:
+
+| What is charged in December 2026 | Volume on the December invoice | Discount |
+|----------------------------------|-------------------------------:|---------:|
+| Two new resources of 60 TB each, both bought in December | 60 + 60 = 120 TB | 30% on both: each €1,085.44 − €325.64 = €759.80 |
+| One new 60 TB resource; the organization's other 60 TB resource was bought in November | 60 TB | none |
+| As above, and the November resource is raised from 60 TB to 80 TB in December | 60 + 80 = 140 TB | 30% on the raise (€361.82 − €108.55) and on the new resource (−€325.64) |
+
+In the last case the raise is quoted at €361.82, gross, with a note that the discount is applied
+on the invoice.
+
+#### At a month end
+
+A one-month renewal of a 50 TB term ending on 31 January 2027 runs to 28 February and is charged
+for one month: 50 TB × €2.56 = €128.00. A purchase, or a credit, over the same days counts
+28/31 = 0.9032 months, which comes to €115.62.
 
 In addition to that, Waldur offers convenient way for exporting the usage information for visualization [with
 Grafana](grafana.md).
@@ -50514,12 +51023,25 @@ been verified end to end against real Keycloak — see [Running behind an identi
 provider](#running-behind-an-identity-provider-sso), which also carries the deployment
 requirements that come with it.
 
-`managed_password` exists because that is where most deployments start. Waldur has no
-channel to hand a password to one person, and giving every account the same
-`initial_password` let any member sign in as any other who had not changed it. Open
-WebUI does not force a change on first login. So each account now gets
-`HMAC-SHA256(password_secret, address)`, and a person told their own password cannot
-compute anyone else's. Print it for handout with the CLI the plugin installs:
+`managed_password` exists because that is where most deployments start. Giving every
+account the same `initial_password` let any member sign in as any other who had not
+changed it, and Open WebUI does not force a change on first login. So each account now
+gets `HMAC-SHA256(password_secret, address)`, and a person told their own password
+cannot compute anyone else's.
+
+**Members find their password in Waldur.** After creating an account, the agent stores
+its password on the member's offering user, encrypted. The member reveals it from their
+offering accounts in the portal; nobody else can, not even staff, who would have to
+impersonate them. It is the **initial** password: a change the member makes in Open
+WebUI never reaches Waldur, so after one the stored value no longer works, and a member
+who forgets the new one needs an Open WebUI admin to reset it. The agent stores a
+password only for accounts it created itself. An account it bound (IdP-backed, or made
+by an older agent with the shared password) has a password the agent never knew, so
+Waldur shows none. The agent sends a password on each membership pass until Waldur
+holds it, so a failed send is retried. A Waldur too old to store one is sent nothing.
+
+Operators can still print a password with the CLI the plugin installs, for a Waldur that
+cannot store it or to answer a support request:
 
 ```bash
 waldur-litellm-chat-password ada@example.org     # prompts for password_secret
@@ -54494,81 +55016,115 @@ curl -u "token-xxxxx:secret-key" \
 
 # waldur-site-agent-rancher-kc-crd
 
-CRD-driven Rancher + Keycloak membership-sync plugin for Waldur Site
-Agent. Translates Waldur `Resource` + `ResourceProject` + `UserRole`
-state into `ManagedRancherProject` Custom Resources; the
-`rancher-keycloak-operator` running inside the target Kubernetes
-cluster owns the actual Rancher project + Keycloak group lifecycle.
+CRD-driven Rancher plugin for Waldur Site Agent. Translates each Waldur `ResourceProject` into a
+`ManagedRancherProject` Custom Resource: the Rancher project, its quotas, and one role binding per
+mapped Waldur role. The `rancher-keycloak-operator` running inside the target Kubernetes cluster
+reconciles them in Rancher.
+
+Access comes only from Waldur. Nobody's membership is written to the CR or to Keycloak: a Keycloak
+protocol mapper asks Waldur at login which roles the user holds and writes the matching group
+names into the token, and Rancher grants access through the bindings for those groups.
 
 ## At a glance
 
 | Entry point | Group | Role |
 |---|---|---|
 | `rancher-kc-crd` | `waldur_site_agent.backends` | membership sync only |
+| `waldur-rancher-kc-crd-import` | console script | one-off migration of existing Rancher access into Waldur |
 
 **Modes:** `membership_sync`, `event_process`.
 
 | Operation | Behaviour |
 |---|---|
 | Create / terminate resource | Not handled — clusters pre-exist; use another backend for orders |
-| Add / remove members | Writes one `ManagedRancherProject` CR per ResourceProject; the operator binds Keycloak groups |
+| ResourceProjects | One `ManagedRancherProject` CR each, a binding per mapped role; removed ones are deleted |
+| Add / remove members | **No-op** — a grant or revoke reaches Rancher with the user's next token |
 | Pause / downscale / restore | **No-op** — returns `True` without changing anything |
 | Usage reporting | **No-op** — reports nothing |
 
 ## Expected operator
 
-This plugin only writes CRs — it relies on
-[`waldur/rancher-keycloak-operator`][operator-github] to be running
-in the target Kubernetes cluster. That operator owns the
-`ManagedRancherProject` and `RancherProjectInventory` CRD definitions
-and is the only thing that talks to Rancher and Keycloak APIs.
+This plugin only writes CRs — it relies on [`waldur/rancher-keycloak-operator`][operator-github]
+running in the target Kubernetes cluster with `MEMBERSHIP_MODE=token`, in which the operator
+creates no Keycloak groups and only binds the group names in Rancher. The operator owns the
+`ManagedRancherProject` CRD and is the only thing that talks to the Rancher API.
 
-Minimum operator version compatible with the current plugin: **`0.3.0`**.
-**Recommended: `0.3.1`+** — earlier 0.3.x bug-fixes a metadata-sync gap
-where description / organization / projectSlug changes never reached
-Rancher after the initial create. The plugin no longer emits
-`spec.namespace`, which `0.2.x` operators relied on for namespace
-creation; earlier versions also miss audit fields and the
-stale-project-ID cleanup fallback that the plugin assumes.
-
-Attribute lookup (`keycloak_user_lookup: attribute`, see
-[Matching users across Keycloaks by civil code](#matching-users-across-keycloaks-by-civil-code))
-needs operator **`0.5.0`+**: older CRDs reject the `lookupAttribute`
-member field, so the plugin emits it only when attribute lookup is
-configured. Likewise `keycloak_identity_provider` (see
-[Members who have not logged in to Rancher yet](#members-who-have-not-logged-in-to-rancher-yet))
-needs operator **`0.6.0`+** for the `federatedIdentity` member field.
-
-The operator's helm chart lives in its own repo under
-`helm/rancher-keycloak-operator/`; install instructions are in the
-[Setup](#setup) section below.
+The CRs carry `spec.keycloak.roleBindings[]` and `spec.cluster.keycloak.roleBindings[]` as
+`{groupName, rancherRole}`, without the `members`, `parentGroupName` and `enabled` fields of the
+old Keycloak mode, so the plugin needs an operator whose CRD has dropped them.
 
 [operator-github]: https://github.com/waldur/rancher-keycloak-operator
 
 ## Scope
 
-**`membership_sync_backend` only.** This plugin handles user-to-project
-role bindings. It does not provision or terminate Rancher clusters,
-does not process orders, and does not report usage. Order processing
-and reporting are out of scope; if the offering needs them they have
-to be wired through other backends.
+**`membership_sync_backend` only.** It does not provision or terminate Rancher clusters, does not
+process orders, and does not report usage.
 
-**Cluster pre-exists.** Each Waldur Resource's `backend_id` is its
-Rancher cluster ID; this plugin does not stand up Rancher clusters.
+**Cluster pre-exists.** Each Waldur Resource's `backend_id` is its Rancher cluster ID.
 
-**Opt-in per offering.** Set
-`membership_sync_backend: rancher-kc-crd` on the offering's
-site-agent config to route its membership sync through this plugin.
+**Opt-in per offering.** Set `membership_sync_backend: rancher-kc-crd` on the offering's
+site-agent config to route it through this plugin. The site agent's generic team-vs-backend
+membership diff is skipped (`skip_resource_team_diff`): the plugin reports no members.
 
-**Membership is per-ResourceProject, not a flat per-Resource team.**
-Unlike SLURM-style backends, there's no single "team" for the whole
-Resource — each ResourceProject has its own `UserRole` list, and
-that's what drives Keycloak group membership (see
-[User identity matching](#user-identity-matching) for exactly which
-field). The site agent's generic team-vs-backend membership diff
-(used by flat-team backends to detect new/stale users) doesn't apply
-here and is skipped for this backend — see `skip_resource_team_diff`
-in `waldur_site_agent_rancher_kc_crd/backend.py`.
+---
+
+## How access works
+
+On every membership-sync cycle the agent lists the ResourceProjects of each Resource and writes,
+per ResourceProject:
+
+- one `ManagedRancherProject` CR with the Rancher project name, quotas (`limits`), description,
+  organization and project slugs, and `resourceProjectUuid`, which ties the CR to its Rancher
+  project (see below);
+- one binding per `role_map` entry (project scope) and per `cluster_role_map` entry (cluster
+  scope), whoever holds the role in Waldur;
+- group names rendered from `group_name_template` and `cluster_group_name_template`.
+
+It never calls the `list_users` endpoints and reports no per-user state. The ResourceProject's
+state in Waldur follows the CR's phase (`Ready` → OK, `Error` → Erred with the failing
+conditions).
+
+**The Keycloak mapper must render the same group names.** The defaults are:
+
+| Scope | Default template | Example |
+|---|---|---|
+| project | `c_${cluster_id}_${rp_uuid}_${role_name}` | `c_c-m-abc12345_8706dd1a…_project_admin` |
+| cluster | `c_${cluster_id}_${resource_uuid}_cluster_${role_name}` | `c_c-m-abc12345_3f2a…_cluster_cluster_admin` |
+
+`rp_uuid` and `resource_uuid` are 32 hex characters and `role_name` is the Waldur role name. The
+cluster template carries `${resource_uuid}` so two Waldur resources that point at the same
+cluster (same `backend_id`) do not share cluster groups. A custom template on one side needs the
+same template on the other, or the binding names a group nobody's token carries.
+
+A role added to a map shows up as a new binding on the next cycle; a role removed from a map drops
+its binding.
+
+### Rancher roles
+
+Waldur must be the only place that grants access to these projects, so no role in `role_map` may
+let its holder grant access inside Rancher. The built-in `project-owner` breaks that rule:
+validated on Rancher v2.14.3, a `project-owner` can add any Rancher user to the project, create
+RoleBindings in the project's namespaces (it inherits Kubernetes `admin`) and edit the project,
+including the quotas Waldur sets. None of these changes come from Waldur, and none of them are
+removed. `cluster-owner` does the same at cluster scope.
+
+The Rancher setup therefore has to provide this mapping:
+
+| Waldur role | Rancher role template |
+|---|---|
+| `project_admin` (resource project) | [`waldur-project-admin`][wpa-template] |
+| `project_member` (resource project) | `project-member` (built-in) |
+| `cluster_admin` (resource) | [`waldur-cluster-admin`][wca-template] |
+
+`waldur-project-admin` is `project-owner` without those rights: project members are read-only, it
+inherits Kubernetes `edit` instead of `admin`, and it has no `own` on the project. It can still
+create namespaces in the project, run workloads in them and read nodes. `waldur-cluster-admin` is
+the cluster-scope counterpart. Both templates ship in the operator repository; apply them to the
+Rancher management cluster (`kubectl apply -f …`) before pointing the maps at them: the operator
+refuses to bind a role template that doesn't exist (`UnknownRoleTemplate`).
+
+[wpa-template]: https://github.com/waldur/rancher-keycloak-operator/blob/main/examples/waldur-project-admin.roletemplate.yaml
+[wca-template]: https://github.com/waldur/rancher-keycloak-operator/blob/main/examples/waldur-cluster-admin.roletemplate.yaml
 
 ---
 
@@ -54579,15 +55135,13 @@ flowchart LR
     subgraph Waldur ["Waldur Mastermind"]
         WR[Resource]
         WRP[ResourceProject]
-        WUR[UserRole]
-        WR --- WRP --- WUR
+        WR --- WRP
     end
 
     subgraph Agent ["Site Agent / this plugin"]
         PR[pull_resource]
         TR[translator.build_cr_spec]
         CC[CrdClient.apply / list / delete]
-        SR[status_reader]
     end
 
     subgraph K8s ["Kubernetes cluster"]
@@ -54596,37 +55150,23 @@ flowchart LR
         CR -. watched by .-> OP
     end
 
-    subgraph External ["External APIs"]
-        RA[Rancher Mgmt API]
-        KC[Keycloak Admin API]
+    subgraph IdP ["Login"]
+        KC[Keycloak + Waldur mapper]
     end
 
-    Waldur -- "SDK GET<br/>(provider-resource-projects,<br/>list_users)" --> PR
-    PR --> TR --> CC -- "kube apply" --> CR
-    CR --> SR
-    SR -- "status.* + drift" --> Waldur
+    RA[Rancher Mgmt API]
 
-    OP -- "v3 REST" --> RA
-    OP -- "Admin REST" --> KC
+    Waldur -- "SDK GET<br/>provider-resource-projects" --> PR
+    PR --> TR --> CC -- "kube apply" --> CR
+    CR -- "status.phase" --> PR
+    PR -- "set_state_ok / erred" --> Waldur
+
+    OP -- "v3 REST: projects, quotas, PRTB/CRTB" --> RA
+    Waldur -- "roles at login" --> KC
+    KC -- "token with group names" --> RA
 ```
 
-The plugin's responsibilities stop at writing CRs and reading their
-status. The operator owns:
-
-- creating / adopting Rancher projects, namespaces, and resource quotas
-- creating Keycloak parent + child groups and binding them to the
-  Rancher project via `ProjectRoleTemplateBinding` (PRTB) with
-  `groupPrincipalId: keycloakoidc_group://<group-name>`
-- adding/removing users to/from Keycloak groups based on
-  `spec.keycloak.roleBindings[].members[]`
-- cascading cleanup on CR delete (`@kopf.on.delete`)
-
----
-
-## Sequence: end-to-end membership sync
-
-This is what happens on a single `pull_resource` call (i.e. one
-membership-sync cycle per Resource the offering owns).
+## Sequence: one membership-sync cycle
 
 ```mermaid
 sequenceDiagram
@@ -54637,65 +55177,41 @@ sequenceDiagram
     participant K as Kubernetes API
     participant OP as Operator
     participant R as Rancher
-    participant KC as Keycloak
 
     SA->>PG: pull_resource(WaldurResource)
     PG->>W: GET /api/marketplace-provider-resource-projects/?resource_uuid=…
     W-->>PG: [RP1, RP2, …]
     loop per ResourceProject
-        PG->>W: GET /api/marketplace-provider-resource-projects/<uuid>/list_users/
-        W-->>PG: [UserRole, …]
-        PG->>PG: build_cr_spec(resource, RP, users)
+        PG->>PG: build_cr_spec(resource, RP, role maps)
         PG->>K: kube apply ManagedRancherProject (server-side)
         K-->>OP: watch event (create/update)
-        OP->>R: ensure project (create or adopt by name)
-        OP->>R: ensure namespace + ResourceQuota
-        OP->>KC: ensure parent group, child groups
-        OP->>R: ensure PRTB(s) bound to KC groups
-        OP->>KC: GET /users/{id} or /users?username=X<br/>(per member)
-        OP->>KC: add/remove user from KC group
-        OP->>K: patch status.conditions + status.keycloakRoleBindings.syncedMembers
+        OP->>R: ensure project (create, or adopt by annotation), quota
+        OP->>R: ensure PRTB / CRTB per binding (group principal)
+        OP->>K: patch status
         PG->>K: kube get ManagedRancherProject
-        K-->>PG: status.* (synced members per binding)
+        PG->>W: set_state_ok / set_state_erred from status.phase
     end
     PG->>K: list ManagedRancherProject by label waldur.io/resource-uuid
-    K-->>PG: [all CRs for this resource]
     PG->>K: kube delete (CRs whose RP no longer in Waldur)
-    K-->>OP: watch event (delete)
-    OP->>R: delete PRTBs + project (with stale-ID find-by-name fallback)
-    OP->>KC: delete child groups, parent group if empty
-    PG-->>SA: BackendResourceInfo(users=union of synced members)
+    PG-->>SA: BackendResourceInfo(users=[])
 ```
 
 **Key invariants:**
 
-- **Idempotent at every step.** Re-applying the same CR yields the
-  same Rancher project and Keycloak groups. Re-syncing with the same
-  user set is a no-op on the Rancher/Keycloak side.
-- **One CR per ResourceProject**, named
-  `<resource.slug>-<rp.uuid[:8]>`. Stable across renames.
-- **Orphan pruning by label.** CRs are stamped with
-  `metadata.labels.waldur.io/resource-uuid`; on each sync the plugin
-  computes the set of expected CR names from the *current* Waldur RP
-  list, then deletes any label-matching CR outside that set.
-- **Lookup-only for users.** The operator never creates Keycloak
-  users; it only binds existing ones. Users absent from Keycloak get
-  a `WARNING User <id> not found in Keycloak` and are skipped (the
-  PRTB and the group are still created — they're just empty for that
-  user).
+- **Idempotent.** Re-applying the same CR yields the same Rancher project and bindings.
+- **One CR per ResourceProject**, named `<resource.slug>-<rp.uuid[:8]>`. Stable across renames.
+- **Orphan pruning by label.** CRs carry `metadata.labels.waldur.io/resource-uuid`; on each sync
+  the plugin deletes any label-matching CR whose ResourceProject is gone from Waldur.
+
+**Adoption and deletion go by annotation, not by name.** The operator marks each Rancher project
+it creates with the annotation `waldur/resource_project_uuid`. It adopts an existing project only
+when that annotation equals the CR's `spec.resourceProjectUuid`; a project with the same name but
+no annotation, or another UUID, is left alone and a new project is created next to it. When a CR
+is deleted, the operator deletes only the project it tracks (`status.rancherProjectId`), and only
+while that project still carries the CR's annotation; otherwise it leaves Rancher untouched. To
+bring an existing project under a ResourceProject, annotate it first — the import below does that.
 
 ---
-
-**A role's last holder.** A role nobody holds in Waldur has no members to put in the CR. When
-Waldur removes the last holder of a role, the agent keeps that role's binding in the CR with an
-empty member list, so the operator empties the group. Before, the binding was dropped, the
-operator stopped managing the group, and the person kept the access its Rancher binding grants.
-The same applies to a group left behind by a renamed template or a role dropped from `role_map` /
-`cluster_role_map`. A kept binding is let go once the operator reports its group empty.
-
-This does not reach groups whose binding had already disappeared before this version: check the
-groups of roles nobody holds in Waldur and remove leftover members by hand, or turn on
-`import_external_members` (below), which gives every mapped role a binding again.
 
 ## Sequence: orphan-CR pruning
 
@@ -54707,7 +55223,6 @@ sequenceDiagram
     participant K as Kubernetes
     participant OP as Operator
     participant R as Rancher
-    participant KC as Keycloak
 
     Note over SA: pull_resource loop completes — 2 CRs applied for RP1, RP2
     SA->>W: GET resource-projects?resource_uuid=…
@@ -54718,15 +55233,11 @@ sequenceDiagram
     SA->>K: kube delete CR_RP2
     K-->>OP: watch event (delete + finalizer hold)
     OP->>R: delete PRTBs for RP2's project
-    OP->>KC: remove members from KC groups
-    OP->>KC: delete KC child groups
-    OP->>KC: delete KC parent group (if empty)
-    OP->>R: delete Rancher project
-    alt stored project ID is stale (e.g. project recreated externally with new ID)
-        OP->>R: DELETE /v3/projects/<stored_id> -> 404
-        OP->>R: GET /v3/projects?clusterId=…&name=<projectName>
-        R-->>OP: {id: <current_id>}
-        OP->>R: DELETE /v3/projects/<current_id> -> 200
+    OP->>R: GET /v3/projects/<tracked id>
+    alt still annotated waldur/resource_project_uuid=<RP2 uuid>
+        OP->>R: DELETE /v3/projects/<tracked id>
+    else missing, or annotation removed or changed
+        Note over OP: leave Rancher untouched
     end
     OP->>K: remove finalizer (CR fully gone)
 ```
@@ -54739,226 +55250,21 @@ different source) are never touched.
 
 ---
 
-## Sequence: cleanup on stale `rancherProjectId`
+## Migrating existing access into Waldur
 
-When a Rancher project is externally deleted and recreated between
-two operator reconciles, the CR's `status.rancherProjectId` points
-at a non-existent ID. The cleanup falls back to finding the live
-project by `clusterId+projectName`:
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant U as User / Test
-    participant K as Kubernetes
-    participant OP as Operator
-    participant R as Rancher
-
-    Note over U: status.rancherProjectId = p-OLD<br>(actual Rancher project: p-NEW, same name)
-    U->>K: kubectl delete mrp <name>
-    K-->>OP: on_delete handler fires
-    OP->>R: DELETE /v3/projects/p-OLD
-    R-->>OP: 404 Not Found
-    Note over OP: delete_project returned False<br>-> stored ID is stale
-    OP->>R: GET /v3/projects?clusterId=…&name=<projectName>
-    R-->>OP: [{id: p-NEW, …}]
-    OP->>OP: log WARNING — stored projectId p-OLD was stale, deleting current p-NEW found by name
-    OP->>R: DELETE /v3/projects/p-NEW
-    R-->>OP: 200 OK
-    OP->>K: cleanup complete — release finalizer
-```
-
-This was the failure mode that left orphan Rancher projects after
-external recreation; fix landed in operator `0.2.2`.
-
----
-
-## Setup
-
-### 1. Operator: install in target cluster
-
-The [`waldur/rancher-keycloak-operator`][operator-github] must be
-running in the cluster you point this plugin at. One operator
-instance handles **all** `ManagedRancherProject` CRs in its
-namespace; one operator can manage Rancher projects across multiple
-downstream Rancher clusters (each CR specifies its own `clusterId`).
-
-#### 1a. CRDs
-
-```bash
-# Clone the operator repo (separate from waldur-site-agent):
-git clone https://github.com/waldur/rancher-keycloak-operator.git
-cd rancher-keycloak-operator
-
-kubectl apply -f helm/rancher-keycloak-operator/templates/crds/
-kubectl get crds | grep waldur.io
-# expect:
-#   managedrancherprojects.waldur.io
-#   rancherprojectinventories.waldur.io
-```
-
-#### 1b. Helm install (published image)
-
-The published image is `opennode/rancher-keycloak-operator:<version>`
-on Docker Hub. Pin a specific version (don't use `:latest`):
-
-```bash
-kubectl create namespace waldur-system
-
-helm upgrade --install rko \
-  ./helm/rancher-keycloak-operator \
-  --namespace waldur-system \
-  --set image.repository=opennode/rancher-keycloak-operator \
-  --set image.tag=0.3.1 \
-  --set image.pullPolicy=IfNotPresent \
-  --set "config.rancher.url=https://rancher.example.com" \
-  --set "config.rancher.bearerToken=<rancher-bearer-token>" \
-  --set "config.rancher.verifySsl=true" \
-  --set "config.keycloak.url=https://keycloak.example.com" \
-  --set "config.keycloak.realm=<realm>" \
-  --set "config.keycloak.userRealm=master" \
-  --set "config.keycloak.username=<kc-admin-user>" \
-  --set "config.keycloak.password=<kc-admin-password>" \
-  --set "config.keycloak.verifySsl=true"
-
-kubectl rollout status deploy/rko-rancher-keycloak-operator -n waldur-system
-```
-
-#### 1c. Smoke-test the operator (optional but recommended)
-
-The [operator repo][operator-github] ships a Tier-1 runbook at
-`docs/tier-1-runbook.md` that walks through applying a hand-crafted
-CR end-to-end against the configured Rancher and Keycloak before
-wiring in the site-agent. Run it once per cluster to catch
-credential / connectivity issues early.
-
-#### 1d. Required Rancher + Keycloak permissions
-
-| System | Role / scope |
-|---|---|
-| Rancher token | unscoped admin OR cluster-owner across all clusters this operator instance will manage |
-| Keycloak admin user | realm-admin on the target realm (group create/delete, group member add/remove, user lookup) |
-
----
-
-### 2. Plugin: install on the site-agent host
-
-The plugin is a workspace member of the
-`waldur-site-agent` repo and is installed automatically when you run
-`uv sync --all-packages` at the repo root. To verify it's discovered:
-
-```bash
-uv run python -c "from waldur_site_agent_rancher_kc_crd import backend; print(backend.RancherKcCrdBackend)"
-```
-
-#### 2a. Site-agent host needs
-
-- Network access to: Waldur Mastermind API, the Kubernetes API of the
-  cluster running the operator.
-- A kubeconfig file (or in-cluster service-account credentials if
-  you run the agent inside the operator's cluster).
-- The Kubernetes API user must be allowed to
-  `get/list/create/update/delete/patch` `managedrancherprojects.waldur.io`
-  in the chosen namespace.
-
-#### 2b. Configure the offering
-
-Add a stanza to `waldur-site-agent-config.yaml`. Full reference at
-[examples/rancher-kc-crd-config.yaml](examples/rancher-kc-crd-config.yaml).
-
-```yaml
-offerings:
-  - name: "my-rancher-offering"
-
-    waldur_api_url: "https://waldur.example.com/api/"
-    waldur_api_token: "${WALDUR_API_TOKEN}"
-    waldur_offering_uuid: "<offering-uuid>"
-
-    backend_type: "rancher-kc-crd"
-    membership_sync_backend: "rancher-kc-crd"
-
-    backend_settings:
-      # Repeats the top-level waldur_api_url/waldur_api_token on purpose.
-      # This plugin fetches ResourceProjects and UserRoles directly from
-      # Waldur inside pull_resource, but backends aren't handed the
-      # framework's own Waldur client -- that's deliberately scoped to
-      # the processor, not backends in general. So the plugin builds its
-      # own AuthenticatedClient from these settings instead. Most other
-      # backends don't need this because they don't talk to the Waldur
-      # API themselves.
-      waldur_api_url: "https://waldur.example.com/api/"
-      waldur_api_token: "${WALDUR_API_TOKEN}"
-      waldur_verify_ssl: true
-
-      # Where the operator listens.
-      kubeconfig_path: "~/.kube/config"   # or omit for in-cluster
-      context: "my-cluster"
-      namespace: "waldur-system"
-
-      # Cluster ID comes from each Resource's `backend_id` (1:1 with
-      # a Rancher downstream cluster). There is no offering-level
-      # cluster_id setting -- if a resource's backend_id is empty,
-      # CR build raises a clear error rather than emitting an
-      # invalid CR.
-
-      # Keycloak group naming -- see note A below for the full variable
-      # list, including ${customer_slug}, ${project_slug}, ${resource_slug},
-      # and ${rp_uuid_short}. The default keeps the names compact and
-      # immutable; override `group_name_template` for human-readable
-      # group names.
-      parent_group_name: "c_${cluster_id}"
-      group_name_template: "c_${cluster_id}_${rp_uuid}_${role_name}"  # default
-
-      # Map Waldur offering role names -> Rancher role template IDs.
-      # Roles absent from this map are skipped (operator can't bind them).
-      role_map:
-        project_member: "project-member"
-        project_admin: "project-owner"
-        create_ns: "create-ns"
-
-      # User-identity link to Keycloak. See "User identity matching" below.
-      keycloak_user_identity_source: username  # default
-      keycloak_user_lookup: username           # default
-```
-
-#### 2c. Run
-
-`rancher-kc-crd` is a `membership_sync_backend` only. Order
-processing and reporting still need other backends (or none).
-
-```bash
-uv run waldur_site_agent --mode membership_sync \
-    --config-file waldur-site-agent-config.yaml
-```
-
-Observability:
-
-```bash
-# Watch CRs being created/updated/deleted
-kubectl get mrp -n waldur-system -L waldur.io/resource-uuid -w
-
-# Inspect any CR's reconciliation state
-kubectl describe mrp <name> -n waldur-system
-
-# Operator logs (cleanup, member sync, drift)
-kubectl logs deploy/rko-rancher-keycloak-operator -n waldur-system --tail=100 -f
-```
-
----
-
-## Importing access from existing clusters
-
-The sync is one-way: Waldur is the source of truth, and the agent never reads the bindings a
-cluster already has. Pointed at a cluster that is already in use, it adopts each Rancher project
-whose name matches a ResourceProject and grants only what Waldur knows. Existing project and
-cluster role bindings keep working, because the operator only touches bindings for its own
-groups, but Waldur doesn't show them. Import them **before the agent's first sync** with
-`waldur-rancher-kc-crd-import`.
+`waldur-rancher-kc-crd-import` is a **one-off migration tool**, not part of the agent. Waldur is
+the only source of access: the agent never reads the bindings a cluster already has, and the
+Keycloak token carries only the roles Waldur knows. Pointed at a cluster that is already in use,
+the operator adopts only the Rancher projects annotated with their ResourceProject's UUID (and
+creates a second project next to any other), and access granted only in Rancher or Keycloak is
+not in anyone's token. Import it into Waldur **before the agent's
+first sync**. Moving from the operator's old Keycloak mode is covered by the operator's
+[migration runbook][runbook].
 
 This assumes the offering's Resources already exist in Waldur with `backend_id` set to the
-Rancher cluster ID. The command reads the agent config for the offering, `role_map`,
-`cluster_role_map` and the identity settings, and takes the Rancher and Keycloak credentials from
-the environment variables the operator uses:
+Rancher cluster ID. The command reads the agent config for the offering, `role_map` and
+`cluster_role_map`, and takes the Rancher and Keycloak credentials from the environment variables
+the operator uses:
 
 ```bash
 export RANCHER_URL=https://rancher.example.com RANCHER_BEARER_TOKEN=token-...
@@ -54996,11 +55302,18 @@ uv run waldur-rancher-kc-crd-import apply -c waldur-site-agent-config.yaml \
     -i inventory-c-m-abc12345.json --project analytics
 ```
 
-`apply` creates a ResourceProject for each Rancher project, named exactly like the project so
-that the operator adopts it, and records the Rancher project ID as its `backend_id`. It then
-grants each user the Waldur role that maps back to their Rancher role template: `role_map` for
-project bindings, `cluster_role_map` for cluster bindings. It can be re-run safely: existing
-ResourceProjects and roles are left as they are, and a missing `backend_id` is filled in.
+`apply` creates a ResourceProject for each Rancher project, named like the project, and records
+the Rancher project ID as its `backend_id`. It then annotates the Rancher project with
+`waldur/resource_project_uuid=<ResourceProject UUID>`, so that the operator adopts it instead of
+creating a second one, and grants each user the Waldur role that maps back to their Rancher role
+template: `role_map` for project bindings, `cluster_role_map` for cluster bindings. The dry run
+lists the annotation as `mark`. It can be re-run safely: existing ResourceProjects, roles and a
+matching annotation are left as they are, and a missing `backend_id` or annotation is filled in.
+
+The annotation is the only thing the import writes to Rancher, read back from the live project
+and merged with its other annotations. The Rancher token must be allowed to update the projects:
+an admin token, or one of a user who is `cluster-owner` of each cluster, as the operator's token
+is.
 
 The Waldur token must be a **staff token**. The import lists the offering's resources as their
 provider, records backend IDs through the provider API, and looks users up across organizations;
@@ -55019,15 +55332,16 @@ The plan lists everything it skips, with the reason:
 
 - the `Default` and `System` projects (`--include-system` imports them);
 - a Rancher project already linked, by `backend_id`, to a ResourceProject with a different
-  name: the operator adopts by name, so a second ResourceProject would put two CRs on one
-  project;
-- several projects on one cluster sharing a name, because the operator would adopt an arbitrary
-  one of them;
+  name: a second ResourceProject would put two CRs on one project;
+- a Rancher project whose `waldur/resource_project_uuid` annotation already names another
+  ResourceProject, grants included: it belongs to that one;
+- several projects on one cluster sharing a name, because a ResourceProject of that name could
+  stand for any of them;
 - role templates that no Waldur role maps to, and Waldur roles the offering doesn't define;
 - principals that aren't Keycloak OIDC users or groups (local Rancher users, other auth
   providers);
-- Keycloak users with no matching active Waldur user under the configured identity settings,
-  for example a user who has never logged in to Waldur.
+- Keycloak users with no matching active Waldur user under the identity settings (below), for
+  example a user who has never logged in to Waldur.
 
 Rancher makes whoever creates a project its `project-owner`. Projects created by one admin
 therefore all carry that admin's binding, and the import grants the matching Waldur role on every
@@ -55039,331 +55353,31 @@ is written with mode `0600`, because it names users and, in civil-code mode, con
 codes.
 
 After the agent's first sync, confirm the CRs are `Ready` and that users have access through the
-new groups. Then delete the old bindings in Rancher; the operator never removes them. Keep in
+groups in their token. Then delete the old bindings in Rancher; the operator never removes them. Keep in
 mind that an adopted project is treated like any other: **removing its ResourceProject from
 Waldur deletes the Rancher project**.
 
-### Continuous import of members added in Keycloak
+**Identity settings.** To find the Waldur user behind a Keycloak user, the import matches the
+Keycloak username by default against the Waldur username. Other deployments set it on the command
+line (both `inventory` and `apply`, with the same values); the `keycloak_*` settings of an older
+agent config are read too, and the flags override them:
 
-The one-off import covers the access a cluster has on day one. To keep accepting people a
-Keycloak admin adds to the operator's groups later, turn on `import_external_members`:
-
-```yaml
-backend_settings:
-  import_external_members: true            # or dry_run: log what it would do, change nothing
-  identity_bridge_source: "isd:rancher"   # ISD the accounts it creates belong to
-  # external_member_username_prefix: "rancher-"   # start of new accounts' usernames
-```
-
-With the operator's `externalMemberPattern` set (for example `^[a-z]{2}[0-9]+$`), the operator
-keeps a group member the CR never had, if their username matches, and reports them in the
-binding's `status.*.externalMembers`. On every membership sync the agent then:
-
-1. maps the group back to the Waldur role it was built from (`role_map` for project groups,
-   `cluster_role_map` for the cluster groups);
-2. finds or creates the person's Waldur account through the Identity Bridge
-   (`POST /api/identity-bridge/`). In civil-number mode it sends the civil number from the
-   person's link to `keycloak_identity_provider`, so a person who already has a Waldur account
-   under another username is matched to it rather than getting a second one. **A member is
-   imported only when that link names the same civil number as its username** (ignoring case): a
-   Keycloak account named like a civil code proves nothing about whose code it is, and one linked
-   to someone else's identity would get that person the role. A new account gets a neutral username (`external_member_username_prefix`,
-  `rancher-` by default, plus 20 random hex characters; never the civil code),
-   the Keycloak first and last name when set, and never an email;
-3. refuses staff, support and identity manager accounts, and any account it cannot read;
-4. grants the role on the resource project (project groups) or on the resource (cluster groups).
-   A cluster member is reported by every CR on the cluster and granted once.
-
-On the next cycle the person is an ordinary member of the CR. Removing them in Waldur still works:
-the operator remembers who the CR named and takes them out. Someone the import cannot place (no
-link, a grant Waldur refuses such as a second role in one team, or a grant the agent cannot see
-because the person has not accepted the offering's terms) stays in the group only for the
-operator's grace period (15 minutes by default) and is then removed; the agent logs why.
-
-#### Dry run
-
-`import_external_members: dry_run` makes every decision above and changes nothing in Waldur: no
-Identity Bridge push, no account, no role. Instead the agent logs, once per membership sync:
-
-```text
-rancher-kc-crd: dry run: would grant project_member (role <uuid>) on resource_project <uuid>
-  to external member ee38…00, existing account <uuid> (matched by civil number)
-rancher-kc-crd: dry run: would grant cluster_member ... creating a new account rancher-<random>
-rancher-kc-crd: dry run: cannot import external member ...: the Identity Bridge would refuse it: ...
-```
-
-along with the warnings of a real run (no link to `keycloak_identity_provider`, a privileged
-account, a role missing on the offering, a bridge that does not store `civil_number`). The account
-is looked up through the user list, the way the bridge would match it: by civil number ignoring
-case, or by username. A grant the person already has is still listed as "would grant".
-
-The lookup needs the same **staff** token as the import: with another token Waldur hides whether
-accounts are active, and accounts outside the token's organizations, so the agent reports the
-preview as wrong instead of showing it. Unlike the import, which sends the civil number in a request
-body, the lookup searches for it in a query parameter (`GET /api/users/?query=…`), once per person
-and cycle, so it can appear in Waldur's access logs.
-
-The CRs are written as with `true`: every mapped role gets a binding, so the preview covers every
-group and the rollout order below stays the same. With the operator's pattern set, the members it
-lists are kept only for its grace period and then removed, as nothing imports them; set
-`externalMemberGraceSeconds` long enough for the preview (at most 30 days), then switch to `true`.
-
-Requirements:
-
-- username lookup (`keycloak_user_lookup: username`) with `keycloak_user_identity_source`
-  `civil_number` or `username`, and no identity template: the Keycloak username has to map back to
-  the Waldur value as is;
-- Identity Bridge on in Waldur (`FEDERATED_IDENTITY_SYNC_ENABLED`), and in civil-number mode
-  `civil_number` in both `FEDERATED_IDENTITY_SYNC_ALLOWED_ATTRIBUTES` and
-  `ENABLED_USER_PROFILE_ATTRIBUTES`. Without it the agent imports nobody and logs why: an account
-  created without the civil number would not be the one the person signs in to;
-- a **staff** token for the agent: the import reads each account before granting it a role, to
-  refuse privileged ones, and only staff can read accounts across organizations;
-- in civil-number mode, `keycloak_identity_provider` (the link that identifies the person);
-- each role the groups map to must exist on the offering (resource-project roles for `role_map`,
-  resource roles for `cluster_role_map`).
-
-With this setting every role in `role_map` and `cluster_role_map` keeps a binding, empty when
-nobody holds it, so each role has a group to add people to: expect a Keycloak group and a Rancher
-binding per mapped role in every project. A Rancher role in the map that Rancher rejects then
-puts every CR into an error state, not only those with members in that role.
-
-In username mode the bridge finds existing accounts by username and records `isd:rancher` in
-their identity sources; names pushed from Keycloak update theirs. **Turn it on before the operator's
-pattern**, and let one cycle pass: members left in a group whose binding had disappeared are then
-removed rather than imported.
-
-What the import trusts, and who can therefore grant Waldur roles through it:
-
-- **Keycloak group admins**: whoever can add people to these groups.
-- **Keycloak user admins**: an admin with `manage-users` can create an account named like a
-  civil code and link it to that identity. The role is then recorded in Waldur against the real
-  person, while the account the admin made holds the Rancher access.
-- **Whoever can write `managedrancherprojects/status`** in the agent's namespace: the agent
-  imports what `externalMembers` lists, for any civil number. This is a hard requirement: only the
-  operator's service account may have `patch`/`update` on `managedrancherprojects/status`. The
-  agent itself needs none:
-
-  ```yaml
-  # Role for the site agent: the CRs, not their status subresource
-  - apiGroups: ["waldur.io"]
-    resources: ["managedrancherprojects"]
-    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
-  ```
-
-Staff, support and identity manager accounts are never given roles this way, whichever way the
-bridge matched them.
-
----
-
-## User identity matching
-
-Each CR member is `{userIdentifier, lookupByID[, lookupAttribute]}`.
-Two settings decide what goes in it:
-
-- `keycloak_user_identity_source` — the Waldur field that supplies
-  `userIdentifier`: `username` (default), `uuid`, or `civil_number`.
-- `keycloak_user_lookup` — how the operator finds that value in the
-  Rancher Keycloak: `username` (default), `id` (Keycloak user ID), or
-  `attribute` (a user attribute named by `keycloak_lookup_attribute`).
-
-`keycloak_use_user_id: true` is the deprecated spelling of
-`source: uuid` + `lookup: id`; it still works (with a warning in the
-agent log) and produces the same CRs as before. Combining it with
-conflicting new settings is rejected.
-
-**Username (default) — `source: username`, `lookup: username`**
-: Plugin sends `UserRole.user_username`. Operator does
-  `GET /admin/realms/<realm>/users?username=X&exact=true` and uses
-  the resulting `user.id` for group membership operations. Works in
-  both OIDC and self-hosted Waldur as long as Waldur usernames
-  align with Keycloak usernames — the typical OIDC mapping does this
-  via the `preferred_username` claim.
-
-**UUID — `source: uuid`, `lookup: id`**
-: Plugin sends `UserRole.user_uuid`. Operator does
-  `GET /admin/realms/<realm>/users/{uuid}` (matches the Keycloak
-  internal `user.id`). Use this only when Waldur was OIDC-provisioned
-  AND its user UUIDs were seeded from the Keycloak `sub` claim, so
-  that `Waldur.user.uuid == Keycloak.user.id`. The username path is
-  preferred because it tolerates UUID divergence and works in more
-  topologies.
-
-**This is not `OfferingUser.username`.** SLURM-style backends key
-membership off `OfferingUser.username` — a per-offering, often
-auto-generated identifier (e.g. a POSIX account name like
-`test-rancher-00`) meant for the *target system*, not Keycloak. This
-plugin never looks at that field. Its membership unit is each
-ResourceProject's `UserRole`, and the identity it hands to the
-operator is `UserRole.user_username` (or `user_uuid`) — the person's
-actual Waldur account identity. If a user was added to Keycloak under
-a name that doesn't match their real Waldur username, the operator
-logs `WARNING User <id> not found in Keycloak` and silently skips
-them (see Troubleshooting) even though everything else — CR, group,
-PRTB — looks fully synced.
-
-**The operator never creates users.** A user that doesn't exist in
-Keycloak under the chosen identifier gets logged as
-`WARNING User <id> not found in Keycloak` and is skipped — the
-PRTB and the group are still created and bound, the user just isn't
-a member yet. They become a member on the next reconcile after the
-user appears in Keycloak (e.g. their first OIDC login).
-
-**Civil code — `source: civil_number`**
-: For a Rancher Keycloak that is not the one Waldur logs in with; see
-  the next section.
-
-The CR identifier and the identity reported back to Waldur are kept
-apart: the membership sync report is keyed by `username` in username
-mode and by `user_uuid` in the uuid and civil-number modes.
-
----
-
-## Matching users across Keycloaks by civil code
-
-When Waldur and Rancher authenticate against **different** Keycloaks,
-Waldur usernames and UUIDs mean nothing on the Rancher side. What both
-sides share is the person's civil code (personal identification code),
-which Waldur stores as `civil_number`. Set
-`keycloak_user_identity_source: civil_number` and pick the lookup that
-matches how the Rancher Keycloak stores the code.
-
-| Key | Values (default first) | Meaning |
+| Flag | Old setting | Values |
 |---|---|---|
-| `keycloak_user_identity_source` | `username`, `uuid`, `civil_number` | Waldur field that becomes `userIdentifier` |
-| `keycloak_user_lookup` | `username`, `id`, `attribute` | How the operator looks it up; `id` needs source `uuid` |
-| `keycloak_lookup_attribute` | string | Attribute to match; required with (only with) lookup `attribute` |
-| `keycloak_user_identity_template` | `${value}`, e.g. `EE${value}` | Rendered around the source value |
-| `keycloak_user_identity_lowercase` | `true` for lookup `username`, else `false` | Lowercase the result |
+| `--identity-source` | `keycloak_user_identity_source` | `username` (default), `uuid`, `civil_number` |
+| `--user-lookup` | `keycloak_user_lookup` | `username` (default), `id` (with `uuid`), `attribute` |
+| `--lookup-attribute` | `keycloak_lookup_attribute` | Keycloak user attribute, with `--user-lookup attribute` |
+| `--identity-template` | `keycloak_user_identity_template` | e.g. `EE${value}` (default `${value}`) |
+| `--[no-]identity-lowercase` | `keycloak_user_identity_lowercase` | default: lowercase for `username` lookup only |
 
-**Layout 1 — the username is the civil code.** E.g. a Keycloak brokering
-TARA with the `sub` claim (`EE38001010000`) mapped to the username.
-Use `keycloak_user_lookup: username` (the default) and a template for
-any country prefix:
+The agent refuses to start with those settings in its config, so remove them once the import is
+done.
 
-```yaml
-keycloak_user_identity_source: civil_number
-keycloak_user_identity_template: "EE${value}"
-# keycloak_user_lookup: username   (default)
-```
-
-Keycloak stores usernames lowercased and the operator compares the spec
-string with the stored username, so the identifier is lowercased by
-default (`ee38001010000`). A mixed-case value would be added and
-removed again on every reconcile.
-
-**Layout 2 — the civil code is a user attribute.** Use attribute lookup
-and name the attribute. Requires operator **`0.5.0`+**. The attribute
-must be declared in the realm's user profile with **edit permission
-`admin` only**, or filled by an identity-provider or LDAP mapper.
-Attribute lookup gives the grant to whoever holds the value, so a
-user-editable attribute would let anyone copy someone else's civil code
-into their own profile. The operator refuses attribute lookups in that
-case and logs an error:
-
-```yaml
-keycloak_user_identity_source: civil_number
-keycloak_user_lookup: attribute
-keycloak_lookup_attribute: personalCode
-# keycloak_user_identity_template: "EE${value}"   if the stored value is prefixed
-```
-
-The value is matched verbatim (no lowercasing unless
-`keycloak_user_identity_lowercase: true`), and `syncedMembers` in the CR
-status echoes it.
-
-### Members who have not logged in to Rancher yet
-
-When Waldur and the Rancher Keycloak sign users in through the **same
-upstream identity provider**, the Rancher Keycloak creates a user only at
-the person's first Rancher login. Until then the operator finds nobody,
-the grant stays `missing_in_idp`, and the first login carries no groups.
-
-Set `keycloak_identity_provider` to the provider's alias in the Rancher
-Keycloak and each member also carries the person's id at that provider:
-
-```yaml
-keycloak_user_identity_source: civil_number      # or username
-keycloak_identity_provider: tara
-# keycloak_user_lookup: username                 (required with this setting)
-```
-
-```yaml
-members:
-  - userIdentifier: ee38001010000          # username, lowercased as before
-    lookupByID: false
-    federatedIdentity:
-      provider: tara
-      userId: EE38001010000                # templated value, case preserved
-    firstName: Mari                        # Waldur first/last name, when known
-    lastName: Maasikas
-```
-
-From operator **`0.6.0`** on, a member carrying `federatedIdentity` is
-added, and kept, only while its Keycloak user holds exactly that link,
-whether or not the operator's `createMissingUsers` is on. Before enabling
-the setting, compare a few existing users' *Identity provider links → User
-ID* with the `userId` the plugin would send: members whose link differs
-lose their groups. With `createMissingUsers` on, a member whose user does
-not exist yet also gets one created and linked to the provider, so their
-first login lands on it with their groups already in place.
-
-- `userId` is the identity source rendered through
-  `keycloak_user_identity_template` but **not lowercased**: Keycloak keeps
-  the provider's id as the provider sent it. It must equal what the
-  Rancher Keycloak shows under a brokered user's *Identity provider links →
-  User ID*, e.g. `EE38001010000` when Waldur's civil code is stored that
-  way.
-- Only username lookup is allowed, with lowercasing on, since the operator
-  creates the user under `userIdentifier` as username. Source `uuid` is
-  rejected: a Waldur UUID is never an id at the upstream provider.
-- So `userIdentifier` is always the lowercased `userId`, and the template
-  shapes both. That matches a Rancher Keycloak whose usernames come from the
-  provider's id (a `${CLAIM.sub}` username template). A realm that names
-  users some other way can't use this setting.
-- The operator only adds a user that holds this exact link, and removes one
-  that doesn't. A user created from a wrong `userId` therefore never shows
-  as synced. Delete it in Keycloak, and the next reconcile recreates it
-  correctly.
-- With source `username`, the Waldur username has to be the id the
-  provider sends.
-- `firstName` and `lastName` are the person's names in Waldur. The operator
-  sets them only on a user it creates, so Keycloak and Rancher admins see
-  who a pre-created user is before the first login. After that login the
-  provider's mappers own the profile. Waldur returns the two fields from
-  `list_users` since the release that added them; with an older Waldur,
-  or a user without a name, they are left out and the user is created
-  without one. Emails are never sent: Keycloak requires them to be unique,
-  and a clash would make the create fail.
-
-The operator side, including the identity provider's mapper and user
-profile settings, is described in the operator's
-`docs/keycloak-setup.md`, section 5.
-
-**The offering must expose the civil code.** Waldur includes
-`user_civil_number` in the `list_users` responses the plugin reads only
-when the offering's user attribute config has `expose_civil_number`
-enabled. Without it no member can be matched: the plugin logs a warning
-each cycle naming the setting, and every grant is reported as
-`missing_in_idp` with "Civil code not available for this user". A user
-whose civil code is empty is skipped the same way, individually.
-
-**Privacy.** Civil codes never leave the agent towards Waldur — sync
-reports are keyed by `user_uuid` and the plugin maps confirmed members
-back to UUIDs — and agent logs show them masked (`3800…00`). They are,
-however, stored **in plaintext** in each CR's `spec` and `status`
-(`userIdentifier`, `syncedMembers`), next to the members' names when
-`keycloak_identity_provider` is set. Keep `get`/`list`/`watch` on
-`managedrancherprojects` in the CR namespace restricted to the agent,
-the operator and cluster administrators.
+[runbook]: https://code.opennodecloud.com/waldur/rancher-keycloak-operator/-/blob/main/docs/migrate-from-keycloak-mode.md
 
 ---
 
 ## Configuration reference
-
-`waldur_api_url`/`waldur_api_token` below intentionally repeat the
-offering's top-level fields of the same name — see the setup example
-above for why.
 
 | Key | Type | Required | Description |
 |---|---|---|---|
@@ -55373,92 +55387,54 @@ above for why.
 | `kubeconfig_path` | string | no | Path to a kubeconfig file. Omit to use in-cluster credentials. |
 | `context` | string | no | kubeconfig context to use when `kubeconfig_path` is set. |
 | `namespace` | string | no (default `waldur-system`) | Namespace for `ManagedRancherProject` CRs. |
-| `parent_group_name` | string | no | Top-level KC group; var `${cluster_id}`. Default `c_${cluster_id}`. |
-| `group_name_template` | string | no | Per-role child KC group, vars in **note A**. |
-| `role_map` | dict | no (default `{}`) | Waldur role → Rancher project role template ID; see **note C**. |
-| `cluster_role_map` | dict | no | Resource-level role → Rancher cluster role template ID; see **note C**. |
-| `cluster_group_name_template` | string | no | KC group per cluster role. |
-| `keycloak_user_identity_source` | string | no (default `username`) | `username`, `uuid` or `civil_number`. |
-| `keycloak_user_lookup` | string | no (default `username`) | `username`, `id` or `attribute`. |
-| `keycloak_lookup_attribute` | string | with lookup `attribute` | User attribute to match (operator `0.5.0`+). |
-| `keycloak_user_identity_template` | string | no (default `${value}`) | E.g. `EE${value}`. |
-| `keycloak_user_identity_lowercase` | bool | no | Default `true` for lookup `username`, `false` otherwise. |
-| `keycloak_identity_provider` | string | no | Shared IdP alias: pre-create users (operator `0.6.0`+). |
-| `keycloak_use_user_id` | bool | no | **Deprecated**: `true` = source `uuid` + lookup `id`. |
+| `role_map` | dict | no (default `{}`) | Resource-project role → Rancher project role template ID. |
+| `cluster_role_map` | dict | no | Resource role → Rancher cluster role template ID; none when unset. |
+| `group_name_template` | string | no | Project group name, vars in **note A**. |
+| `cluster_group_name_template` | string | no | Cluster group name, vars in **note A**. |
+| `membership_source` | string | no | **Deprecated**: only `token` is accepted, and it changes nothing. |
 
 Defaults: `group_name_template` is `c_${cluster_id}_${rp_uuid}_${role_name}`,
-`cluster_group_name_template` is `c_${cluster_id}_cluster_${role_name}`.
+`cluster_group_name_template` is `c_${cluster_id}_${resource_uuid}_cluster_${role_name}`.
 
-**Note B — Waldur API credentials.** `waldur_api_url` / `waldur_api_token` are optional to
-the loader, but without them `pull_resource` does nothing and membership is never synced.
-The plugin strips a trailing `/api` for the SDK; use a long-lived token, not a session token.
-
-**Note C — role maps.** Roles outside `role_map` are skipped, so an empty map binds nobody.
-When `cluster_role_map` is set, the Resource-level user roles are written to every CR's
-`spec.cluster` block for cluster-wide bindings; when it is unset there are no cluster bindings.
+**Note B — Waldur API credentials.** Optional to the loader, but without them `pull_resource`
+does nothing. The plugin strips a trailing `/api` for the SDK.
 
 The settings are validated by
-`waldur_site_agent_rancher_kc_crd.schemas.RancherKcCrdBackendSettingsSchema`; a misspelt
-key is logged as a warning when the agent loads its configuration. An invalid member-identity
-combination (e.g. source `civil_number` with lookup `id`) is logged the same way and also stops
-the backend from starting, since it would grant access to nobody or to the wrong users.
+`waldur_site_agent_rancher_kc_crd.schemas.RancherKcCrdBackendSettingsSchema`; a misspelt key is
+logged as a warning when the agent loads its configuration. The settings of the removed sync
+mode (`membership_source: sync`, `keycloak_user_*`, `keycloak_use_user_id`,
+`keycloak_identity_provider`, `parent_group_name`, `import_external_members`,
+`identity_bridge_source`, `external_member_username_prefix`) stop the backend from starting, with
+a pointer to the operator's [migration runbook][runbook]: ignoring them would silently drop every
+member's access.
 
-`spec.clusterId` is resolved from each Resource's `backend_id` (1:1
-with a Rancher cluster) — there is no offering-level `cluster_id`
-setting. An empty `backend_id` raises a clear `KeyError` rather than
-silently emitting an invalid CR.
+`spec.clusterId` is resolved from each Resource's `backend_id` (1:1 with a Rancher cluster). An
+empty `backend_id` raises a clear `KeyError` rather than emitting an invalid CR.
 
-**Note A — `group_name_template` variables.** Available substitutions:
+**Note A — template variables.**
 
 | Variable | Source | Notes |
 |---|---|---|
 | `${cluster_id}` | `Resource.backend_id` | Rancher cluster ID, opaque |
-| `${role_name}` | UserRole.role_name | Pre-mapping (before `role_map`) |
-| `${rp_uuid}` | `ResourceProject.uuid` | Full 32-char hex |
-| `${rp_uuid_short}` | first 8 chars of `${rp_uuid}` | ~4B combos, collision-free; same as `cr_name` |
+| `${role_name}` | role map key | Waldur role name (before mapping) |
+| `${resource_uuid}` | `Resource.uuid` | Full 32-char hex |
+| `${rp_uuid}` | `ResourceProject.uuid` | Full 32-char hex; project scope only |
+| `${rp_uuid_short}` | first 8 chars of `${rp_uuid}` | Same as `cr_name`; project scope only |
 | `${customer_slug}` | `Resource.customer_slug` | Waldur Customer (organization) slug |
 | `${project_slug}` | `Resource.project_slug` | Waldur Project slug (parent Project; RPs have no slug) |
-| `${resource_slug}` | `Resource.slug` | Waldur Resource slug (1:1 with cluster) |
-| `${project_name}` | `ResourceProject.name` | Human-readable; may contain spaces |
-
-Default is `c_${cluster_id}_${rp_uuid}_${role_name}` — one Keycloak group
-per (cluster × project × role), matching Rancher's per-project-PRTB
-access model. The default uses `${rp_uuid}` (immutable) for stability;
-override only if you have a strong reason.
-
-**Recommended human-readable opt-in template:**
-
-```text
-c_${cluster_id}_${customer_slug}_${project_slug}_${rp_uuid_short}_${role_name}
-```
-
-Renders e.g. `c_c-m-glwxdksp_hpc-demo-org_genomics-2026_8706dd1a_project_member`.
-Stays unique per RP via `${rp_uuid_short}` while the slugs make the
-group name self-explaining in the Keycloak admin UI.
+| `${resource_slug}` | `Resource.slug` | Waldur Resource slug |
+| `${project_name}` | `ResourceProject.name` | Human-readable; may contain spaces; project scope only |
 
 **Custom-template constraints.**
 
-1. MUST include a per-project discriminator (`${rp_uuid}`,
-   `${rp_uuid_short}`, or `${project_name}`); without it, multiple
-   projects share one group and a user added to project A also gains
-   access to B, C, … via the shared group's PRTBs.
-2. Slugs (`customer_slug`, `project_slug`, `resource_slug`,
-   `project_name`) are **mutable** -- renaming the entity in Waldur
-   creates a new Keycloak group on the next reconcile. The old one keeps
-   its binding with no members until the operator has emptied it (see
-   "A role's last holder"), then is no longer managed; the group itself
-   and its Rancher binding stay.
-3. **Switching the template after deployment** has the same effect as a
-   bulk rename: every existing CR re-renders, the operator creates fresh
-   groups and empties the old ones. Plan a one-time migration of the
-   members if you change the template against an existing deployment.
-4. Keycloak's `GROUP.NAME` column is `varchar(255)`. The plugin guards
-   this at render time and raises a `ValueError` (with a hint about
-   `${rp_uuid_short}`) if the rendered name would exceed 255 chars, so
-   the operator never tries to apply a CR that Keycloak would reject
-   with HTTP 500. Stay well under by preferring `${rp_uuid_short}`
-   over `${rp_uuid}` in long templates and keeping Waldur slugs
-   reasonably short (say ≤ 50 chars each).
+1. The Keycloak mapper must render the same template.
+2. A project template MUST include a per-project discriminator (`${rp_uuid}`, `${rp_uuid_short}`
+   or `${project_name}`); without it, projects share one group and a role on project A also grants
+   B, C, … through the shared group's bindings.
+3. Slugs and `project_name` are **mutable**: renaming the entity in Waldur renames the group, and
+   the binding follows on the next cycle.
+4. Keycloak's `GROUP.NAME` column is `varchar(255)`. The plugin raises a `ValueError` at render time
+   if a name would exceed it; prefer `${rp_uuid_short}` in long templates.
 
 ---
 
@@ -55481,27 +55457,33 @@ group name self-explaining in the Keycloak admin UI.
 : You're on a build older than the URL fix bundled with the orphan-pruning commit. Pull latest plugin code,
   or as a workaround drop the trailing `/api/` from `waldur_api_url`.
 
-**Operator logs `WARNING User X not found in Keycloak` for every user**
-: Identity mismatch — the chosen identifier (username by default; UUID or civil code per
-  `keycloak_user_identity_source`) isn't resolvable in Keycloak. With the default username path: ensure Waldur
-  usernames map to existing Keycloak usernames. With the UUID path: align Waldur user UUIDs with the Keycloak
-  OIDC `sub`. With civil codes: check the template (country prefix) and, for attribute lookup, that the
-  attribute is declared in the realm user profile with edit permission `admin` only (the operator
-  logs `users can edit their own attribute` and refuses lookups otherwise).
+**The agent refuses to start: `membership_source: 'sync' is no longer supported`**
+: The config was written for the removed sync mode, or still carries one of its settings
+  (`keycloak_user_*`, `keycloak_use_user_id`, `keycloak_identity_provider`, `parent_group_name`,
+  `import_external_members`, ...). Follow the operator's [migration runbook][runbook], then remove
+  them.
 
-**`kubectl delete mrp` succeeds in 0s but the Rancher project remains**
-: `status.rancherProjectId` is stale; operator versions before `0.2.2` treated 404 on delete as success.
-  Upgrade the operator to `0.2.2`+ — cleanup now falls back to find-by-name.
+**A user holds a role in Waldur but has no access in Rancher**
+: Check the groups in their token (Keycloak admin → Clients → Client scopes → Evaluate). Rancher
+  reads the token at login, so a grant shows up at the next login. A group name that differs
+  from the binding's `groupName` means the mapper and the agent render different templates.
+
+**The operator creates a second Rancher project next to an existing one**
+: The existing project has no `waldur/resource_project_uuid` annotation, or another UUID. The
+  operator never adopts by name. Run the import's `apply`, or annotate the project with the
+  ResourceProject's UUID, then delete the duplicate.
+
+**A ResourceProject was removed but its Rancher project remains**
+: The tracked project no longer carries the CR's annotation (it was removed or changed), so the
+  operator left it alone. Delete it by hand if that is intended.
 
 Operator `status.conditions` to check for any CR (`kubectl describe mrp <name>`):
 
 | Condition | What `status=False` means |
 |---|---|
 | `RancherProjectReady` | Rancher create/adopt failed. Check operator log for `httpx.HTTPStatusError`. |
-| `ResourceQuotaReady` | `spec.resourceQuotas` apply failed (only emitted by operator 0.3.0+). |
-| `KeycloakGroupsReady` | Couldn't create/find parent or child KC groups. Check KC admin credentials. |
-| `RancherBindingsReady` | PRTB creation failed — usually invalid `rancherRole` in `role_map`. |
-| `MembershipSynced` | Per-user add/remove failed — see `User X not found in Keycloak` warnings. |
+| `ResourceQuotaReady` | `spec.resourceQuotas` apply failed. |
+| `RancherBindingsReady` | PRTB/CRTB creation failed — usually an unknown `rancherRole` in a role map. |
 
 ---
 
@@ -55525,9 +55507,9 @@ KUBE_CONTEXT=docker-desktop \
 uvx prek run --all-files
 ```
 
-`tests/` holds pure unit tests (translator, status reader, sync-report derivation,
-unmapped-role warnings, settings schema) and `test_backend_integration.py`, which only
-runs with `K8S_CRD_TEST=1` against a real cluster with the operator and CRDs installed.
+`tests/` holds pure unit tests (translator, backend, status reader, settings schema, import tool)
+and `test_backend_integration.py`, which only runs with `K8S_CRD_TEST=1` against a real cluster
+with the operator and CRDs installed.
 
 ---
 
@@ -55545,8 +55527,8 @@ runs with `K8S_CRD_TEST=1` against a real cluster with the operator and CRDs ins
 
 # Manual Testing Guide
 
-A step-by-step walkthrough for setting up and testing the Rancher +
-Keycloak membership sync (this plugin, paired with the
+A step-by-step walkthrough for setting up and testing Rancher access
+from Waldur (this plugin, paired with the
 [`rancher-keycloak-operator`][operator-github]) entirely through the
 Waldur web UI, without needing a fully working provisioning backend.
 
@@ -55560,8 +55542,11 @@ architecture details.
 ## What you'll need before starting
 
 - The `rancher-keycloak-operator` already installed and running against
-  your target Rancher and Keycloak instances (see the operator's own
-  setup docs).
+  your target Rancher with `MEMBERSHIP_MODE=token` (see the operator's
+  own setup docs).
+- Rancher signing in through a Keycloak that runs the Waldur protocol
+  mapper, which writes the user's group names into the token. The
+  mapper and this plugin must render the same group name templates.
 - A Rancher cluster you can point the test at. It needs to be genuinely
   **Active** in Rancher — an imported cluster (pointing at a real,
   reachable Kubernetes API server) is the easiest way to get that
@@ -55569,8 +55554,6 @@ architecture details.
   cluster will sit in "Updating" forever unless you actually attach a
   node to it, so avoid that path for a quick test.
 - Staff/provider access in Waldur to create an offering.
-- The people you want to test with already having accounts in
-  Keycloak (see the username note in Step 4 — this trips people up).
 
 ## Step 1 — Create the offering
 
@@ -55587,15 +55570,14 @@ architecture details.
      this is required before you can add anyone to a resource project.
      If you skip this, adding a member to a resource project will tell
      you no roles are set up yet.
-   - One role with scope **"Resource"** (e.g. `project_admin`) if you
-     want to test resource-wide access.
+   - One role with scope **"Resource"** (e.g. `cluster_admin`) if you
+     want to test cluster-wide access (mapped in `cluster_role_map`).
 
    **Name these roles exactly like the keys in `role_map` in the
    site-agent config for this offering** (Step 5) — e.g. `project_member`,
    `project_admin`. A role that exists in Waldur but has no matching
-   `role_map` key is skipped entirely: members with that role get no
-   Keycloak group and no Rancher binding at all, with only a log
-   warning to explain why.
+   `role_map` key has no Rancher binding, so holding it grants nothing
+   in Rancher.
 
 ## Step 2 — Get a resource into place
 
@@ -55623,24 +55605,15 @@ architecture details.
    alone isn't enough. Add them to the project first (any role), then
    add them to the resource project.
 
-## Step 4 — Keycloak username: the one thing to get right
+## Step 4 — Rancher role templates
 
-The plugin matches people to Keycloak by their actual Waldur account
-**username** — the same one they log in with — not any
-offering-specific display name or generated identifier. If you're used
-to other agent-backed offerings that generate a separate per-offering
-account name for each user, this is different: that generated name is
-never sent to Keycloak.
+Apply the `waldur-project-admin` and `waldur-cluster-admin` role
+templates from the operator repository's `examples/` to the Rancher
+management cluster, so the role maps below can point at them (see
+"Rancher roles" in `README.md` for why `project-owner` and
+`cluster-owner` are not used).
 
-Before syncing, make sure everyone you added in Step 3 already has an
-account in Keycloak under their real Waldur username. If they don't,
-they'll be silently skipped — the resource project, Rancher project,
-and Keycloak group all get created and look healthy, but that
-particular person just won't show up as a group member. They'll pick
-up membership automatically the next time the sync runs after their
-Keycloak account exists.
-
-## Step 5 — Run the sync
+## Step 5 — Run the agent
 
 Configure a site-agent offering entry pointing at this offering's
 UUID, using this plugin for membership sync only (leave provisioning
@@ -55662,7 +55635,8 @@ offerings:
       kubeconfig_path: "<path to a local kubeconfig for the operator's cluster>"
       namespace: "waldur-system"
       context: "<kubeconfig context to use>"
-      role_map: { project_member: "project-member", project_admin: "project-owner" }
+      role_map: { project_member: "project-member", project_admin: "waldur-project-admin" }
+      cluster_role_map: { cluster_admin: "waldur-cluster-admin" }
 ```
 
 `role_map` values are the Rancher role template IDs the roles bind
@@ -55672,8 +55646,8 @@ with every available setting.
 
 The `waldur_api_url`/`waldur_api_token` duplication under
 `backend_settings` is intentional, not a copy-paste mistake — leave
-both copies in. This plugin reads ResourceProjects and UserRoles
-straight from Waldur itself, which most other backends never need to
+both copies in. This plugin reads ResourceProjects straight from
+Waldur itself, which most other backends never need to
 do, so it keeps its own separate credentials for that.
 
 Run the agent against that config from the `waldur-site-agent` repo
@@ -55686,26 +55660,24 @@ uv run waldur_site_agent --mode membership_sync --config-file <path-to-your-conf
 (Drop `uv run` if you're running from an already-activated
 virtualenv.) It keeps running in the foreground and re-syncs on an
 interval, so leave it running while you test and stop it with
-`Ctrl+C` when you're done. Each pass picks up your resource projects
-and members and pushes them through to the operator.
+`Ctrl+C` when you're done. Each pass writes one object per resource
+project, with a binding per mapped role, for the operator. Members are
+not synced: who holds a role is read from Waldur when they log in.
 
 ## Step 6 — Verify
 
-- In your Kubernetes cluster, list the sync objects the plugin creates
-  in the operator's namespace and check their status — a healthy one
-  reports ready on every condition (project created, groups created,
-  bindings created, members synced).
-- In Rancher, confirm the project exists and has the expected role
-  bindings.
-- In Keycloak, confirm the group exists under the expected parent
-  group, and that your test users are members.
+- In your Kubernetes cluster, list the objects the plugin creates in
+  the operator's namespace (`kubectl get mrp -n waldur-system`) and
+  check their status — a healthy one reports ready on every condition.
+- In Rancher, confirm the project exists and has one role binding per
+  mapped role, each bound to a group named like the plugin's template.
 - **End-to-end check:** log in to Rancher as one of the added members
   (via Keycloak SSO) and confirm they can see the cluster and the
-  resource project you created for them. This is the real proof the
-  whole chain worked — CR, Keycloak group, and Rancher binding all
-  have to be correct for the project to actually show up.
-- If a user is missing, re-check Step 4 first — it's the most common
-  cause by far.
+  resource project you created for them. A role granted in Waldur
+  takes effect at the user's next login.
+- If a user is missing access, evaluate their token in Keycloak
+  (Clients → Client scopes → Evaluate) and compare its group names
+  with the bindings' group names.
 
 ## Quick troubleshooting
 
@@ -55713,7 +55685,8 @@ and members and pushes them through to the operator.
 |---|---|
 | "No roles have been set up for project members yet" | Missing resource-project-scope role — see Step 1. |
 | Order stuck in "Executing" | No live backend — use "Mark as done" (Step 2, needs the Step 1 toggle). |
-| One user missing from the Keycloak group, rest looks synced | Username mismatch — see Step 4. |
+| Role in Waldur, no access in Rancher | No login since the grant, or the mapper renders another group name. |
+| Binding errors with `UnknownRoleTemplate` | Role template from Step 4 not applied. |
 | Rancher cluster stuck in "Updating" | Likely a "Custom" cluster with no node attached — import instead. |
 
 ---
@@ -62255,7 +62228,7 @@ The core publishing function is located in `src/waldur_core/logging/tasks.py:118
 
 ### Offering User Event Messages
 
-Offering user events are published when offering users are created, updated, or deleted. These handlers are located in [waldur_mastermind/marketplace/handlers.py](https://github.com/waldur/waldur-mastermind/blob/develop/src/waldur_mastermind/marketplace/handlers.py):
+Offering user events are published when offering users are created, updated, or deleted. These handlers are located in [waldur_mastermind/marketplace/site_agent/handlers.py](https://github.com/waldur/waldur-mastermind/blob/develop/src/waldur_mastermind/marketplace/site_agent/handlers.py):
 
 - `send_offering_user_created_message` - Triggers when an OfferingUser is created
 - `send_offering_user_updated_message` - Triggers when an OfferingUser is updated
@@ -62691,9 +62664,11 @@ The pull operation for site agent resources works differently from direct backen
 
 ```python
 manager.register(
-    SITE_AGENT_OFFERING,
-    # ... other processors ...
-    pull_resource_executor=executors.AgentResourcePullExecutor,
+    PluginSpec(
+        offering_type=SITE_AGENT_OFFERING,
+        # ... other processors ...
+        pull_resource_executor=executors.AgentResourcePullExecutor,
+    )
 )
 ```
 
@@ -64273,7 +64248,7 @@ The processor supports four primary update operation types:
 
 When limits change on a resource with prepaid (`ONE_TIME` + `is_prepaid=True`) components, the billing system creates supplementary invoice items:
 
-- **Increase**: `(new_limit - old_limit) × remaining_months × price` — positive charge
+- **Increase**: `(new_limit - old_limit) × price × calendar months to the end date` — positive charge; whole months are counted back from the end date and the days left over are the fraction of the month they fall in
 - **Decrease**: same formula with negative unit price — negative invoice adjustment (reduces invoice total)
 - **Unchanged**: no supplementary item
 
@@ -64853,7 +64828,7 @@ When an order fails due to transient errors, authorized users can retry it inste
 - Order must be in `ERRED` state
 - Order must have an associated resource
 
-Currently supported offering types: **Site Agent** (`Marketplace.SiteAgent`; the former name `Marketplace.Slurm` is still accepted as an alias) and **Basic** (`Marketplace.Basic`). Other offering types can opt in by setting `supports_order_retry=True` in their `manager.register()` call.
+Currently supported offering types: **Site Agent** (`Marketplace.SiteAgent`; the former name `Marketplace.Slurm` is still accepted as an alias) and **Basic** (`Marketplace.Basic`). Other offering types can opt in by setting `supports_order_retry=True` on the `PluginSpec` they pass to `manager.register()`.
 
 **Permission**: `APPROVE_ORDER` on the offering's customer or the offering itself (staff, offering owners, offering managers).
 
@@ -64912,7 +64887,7 @@ The marketplace supports five distinct billing patterns, each handled by differe
 The billing type is configurable **per offering component**, not globally per offering type. This allows the same OpenStack Tenant offering type to have different billing configurations:
 
 - **Monthly billing**: Components use `LIMIT` billing type (default for OpenStack). Customers are billed monthly.
-- **Prepaid billing**: Components use `ONE_TIME` with `is_prepaid=True`. Customers pay upfront for `limit × months`. An `end_date` is required. Mid-period limit changes create supplementary charges for `(new_limit - old_limit) × remaining_months`.
+- **Prepaid billing**: Components use `ONE_TIME` with `is_prepaid=True`. Customers pay upfront for `limit × months`, counted in calendar months (a partial month as the fraction of its own days). An `end_date` is required. Mid-period limit changes create supplementary charges for `(new_limit - old_limit) ×` the calendar months left to the end date.
 - **One-time total**: Components use `LIMIT` with `limit_period=TOTAL`. A single charge for the full amount, regardless of duration. Useful for consultancy hours, support packages.
 
 Service providers configure the billing model by editing the component's accounting type in the offering's Accounting tab.
@@ -65332,7 +65307,7 @@ Special cases:
   (recurring monthly cost is treated as `0`).
 - **UPDATE / RESTORE** use the same recurring monthly check; `switch_price` is
   not counted.
-- The applicator (`marketplace.order_approval.try_apply_project_auto_approval`)
+- The applicator (`marketplace.orders.order_approval.try_apply_project_auto_approval`)
   takes a `select_for_update(of=("self",))` lock on both the order and the
   rule rows inside `transaction.atomic`, then reuses the same state-routing
   helper as `approve_by_consumer` so the order transitions through
@@ -66476,6 +66451,7 @@ synchronized.
 | `create_orders_on_resource_option_change` | boolean | `false` | Create UPDATE orders when resource_options change |
 | `enable_purchase_order_upload` | boolean | `false` | Allow users to attach purchase orders |
 | `require_purchase_order_upload` | boolean | `false` | Require purchase order attachment |
+| `include_purchase_orders_in_operator_report` | boolean | `false` | List this offering's orders that carry a purchase order in the weekly [operator report](../../admin-guide/mastermind-configuration/operator-report.md) and attach the documents. Only staff can change it |
 | `enable_provider_consumer_messaging` | boolean | `false` | Allow providers and consumers to exchange messages with attachments on pending orders |
 | `notify_about_provider_consumer_messages` | boolean | `false` | Send email notifications when providers or consumers exchange messages on pending orders. Requires `enable_provider_consumer_messaging` |
 
@@ -74536,7 +74512,7 @@ sequenceDiagram
 | `EventSubscriptionQueue` model | `waldur_core/logging/models.py` | Tracks queue registrations |
 | `create_queue` API action | `waldur_core/logging/views.py` | Creates queues via API |
 | `RabbitMQManagementBackend.create_queue()` | `waldur_core/logging/backend.py` | RabbitMQ Management API calls |
-| `prepare_messages()` queue check | `marketplace/utils.py` | Skips unregistered queues |
+| `prepare_messages()` queue check | `marketplace/site_agent/utils.py` | Skips unregistered queues |
 | `pre_delete` signal handler | `waldur_core/logging/handlers.py` | Cleans up RabbitMQ on deletion |
 | `cleanup_orphan_subscription_queues` task | `waldur_core/logging/tasks.py` | Removes orphaned queues |
 
@@ -76103,7 +76079,7 @@ The marketplace options system consists of several components:
 
 Add your new type to the `FIELD_TYPES` constant:
 
-**File**: `src/waldur_mastermind/marketplace/serializers.py`
+**File**: `src/waldur_mastermind/marketplace/catalog/serializers.py`
 
 ```python
 FIELD_TYPES = (
@@ -76119,7 +76095,7 @@ FIELD_TYPES = (
 
 Define serializers for validating your option configuration:
 
-**File**: `src/waldur_mastermind/marketplace/serializers.py`
+**File**: `src/waldur_mastermind/marketplace/catalog/serializers.py`
 
 ```python
 class YourCustomConfigSerializer(serializers.Serializer):
@@ -78866,7 +78842,7 @@ automatically in pre-commit (`tach-check`) and GitLab CI
   carry a reason (such as a ticket ID) and cannot outlive the import it
   suppresses.
 - **Enforced layer architecture (`layers` + `layers_explicit_depends_on = true`)**:
-  global layer ordering prevents upward cross-layer imports across all 67
+  global layer ordering prevents upward cross-layer imports across all 83
   modules while preserving explicit per-module `depends_on` review.
 - **Public interfaces (`[[interfaces]]`)**: ready to be enabled per module as
   stable facades are introduced.
@@ -78906,7 +78882,7 @@ flowchart TD
     composition["composition (waldur_core.server, waldur_mastermind.demo_presets)"]
     integrations["integrations (auth, cloud/compute providers, marketplace_* bridges)"]
     supporting["supporting (invoices, billing, proposal, policy, support, chat, ...)"]
-    marketplace["marketplace (marketplace, marketplace_metrics)"]
+    marketplace["marketplace (marketplace + 15 domain submodules, marketplace_metrics)"]
     tenancy["tenancy (structure, quotas, users, onboarding, checklist, changelog)"]
     kernel["kernel (core, permissions, logging, configuration, media, common)"]
 
@@ -79028,7 +79004,7 @@ violations** across all 6 layers.
 
 1. **Global layer enforcement (completed)**: `layers = ["composition", "integrations", "supporting", "marketplace", "tenancy", "kernel"]`
    and `layers_explicit_depends_on = true` are enabled in `tach.toml`, and every
-   one of the 67 `[[modules]]` entries declares its `layer`. Upward cross-layer
+   `[[modules]]` entry declares its `layer`. Upward cross-layer
    dependencies are structurally impossible and fail `tach check` in CI and
    pre-commit even if listed in `depends_on`.
 2. **External dependencies (completed)**: `[external]` in `tach.toml` maps
@@ -79036,6 +79012,101 @@ violations** across all 6 layers.
    packages (`exclude`), and `tach check-external` runs in both CI
    (`Check module boundaries`) and pre-commit (`tach-check-external`) to keep
    `pyproject.toml` aligned with actual `src/` imports.
+
+### Phase 5: Marketplace Vertical Domain Modularization (completed)
+
+`waldur_mastermind.marketplace` has been split vertically into 15 cohesive
+domain submodules inside the single existing `marketplace` Django app (zero
+Django migrations, preserving `app_label = "marketplace"`, Celery task names,
+signal `dispatch_uid`s, and OpenAPI schema):
+
+- **Shared primitives**: `waldur_mastermind.marketplace.shared`
+- **Ring 1 (leaf domains)**:
+  - `waldur_mastermind.marketplace.software_catalog`
+  - `waldur_mastermind.marketplace.offering_merge`
+  - `waldur_mastermind.marketplace.api_keys`
+  - `waldur_mastermind.marketplace.maintenance`
+  - `waldur_mastermind.marketplace.offering_templates`
+  - `waldur_mastermind.marketplace.s3_browser`
+  - `waldur_mastermind.marketplace.slurm_qos`
+  - `waldur_mastermind.marketplace.resource_projects`
+- **Ring 2 (mid-tier domains)**:
+  - `waldur_mastermind.marketplace.accounts`
+  - `waldur_mastermind.marketplace.posix`
+  - `waldur_mastermind.marketplace.usage`
+  - `waldur_mastermind.marketplace.site_agent`
+- **Ring 3 (core domains)**:
+  - `waldur_mastermind.marketplace.catalog`
+  - `waldur_mastermind.marketplace.resources`
+  - `waldur_mastermind.marketplace.orders`
+
+Root `waldur_mastermind.marketplace` serves as a thin Django app shell
+(`apps.py`, `urls.py`, `hooks.py`, shared metadata/enums). Four root modules
+still re-export names from the domains:
+
+- `models.py` imports every domain `models` module, which is how Django
+  registers their models, and it stays the public way to reach a model.
+- `processors.py` is the API that provider plugins subclass.
+- `tasks.py` imports every domain `tasks` module. Celery autodiscovery imports
+  only this module, so a domain task that nothing imports here is never
+  registered.
+- `handlers.py` re-exports the domain handlers that `apps.py` connects through
+  it, until `utils.py`, `tasks.py` and `handlers.py` themselves are split.
+
+There are no root `views.py`, `serializers.py`, `filters.py` or `callbacks.py`.
+Import a view, serializer, filter or callback from the domain module that
+defines it (`from waldur_mastermind.marketplace.catalog import serializers as
+catalog_serializers`), so `tach.toml` records which domain each app depends on.
+Code that registers something when its module loads (`pre_serializer_fields`
+hooks, `structure_filters` backends) lives at the bottom of the defining module,
+and `MarketplaceConfig.ready()` imports that module so every process has it.
+
+Every domain submodule is registered in `tach.toml` under `layer = "marketplace"`
+with explicit `depends_on` boundaries enforced by `tach check` and
+`tach check-external` (**83 total modules, 0 upward layer violations**).
+
+#### Wave 9: domain logic out of root `utils.py`, `tasks.py`, `handlers.py`
+
+The three remaining horizontal root files (~16k LOC) now live next to the
+models they act on:
+
+| Domain | Helpers | Celery tasks | Signal handlers |
+|--------|---------|--------------|-----------------|
+| `accounts` | `utils.py` (offering users, usernames, consent, robot-account visibility), `service_accounts.py` (service/course account API client) | `tasks.py` | `handlers.py` |
+| `catalog` | `utils.py` (offerings, plans, components, unique options, backend-id rules, terms of service, access subnets) | `tasks.py` | `handlers.py` |
+| `orders` | `utils.py` (processing, next state, provider review, approvers) | `tasks.py` | `handlers.py` |
+| `resources` | `utils.py` (termination, moves, plan periods, grace pauses, end dates, reallocation, team visibility) | `tasks.py` | `handlers.py` |
+| `usage` | `utils.py` (current and period usage, usage-limit evaluation, usage reports) | `tasks.py` | `handlers.py` |
+| `posix` | `glauth.py` (GLAuth records and tree, POSIX groups and allocations) | | |
+| `site_agent` | `utils.py` (site-agent messages and publishing) | | `handlers.py` |
+
+Root `utils.py` keeps only what three or more domains share: limit validation,
+`UsernameGenerationPolicy`, `parse_date`/`validate_end_date`,
+`validate_endpoint_domain`, and serializer lookup. Root `tasks.py` keeps
+`send_metrics` and the generic list-pull tasks. Root `handlers.py` holds only
+the Wave 1–8 re-exports.
+
+Wave 9 added no name re-exports: every caller, `apps.py` signal connection and
+`mock.patch` target points at the defining module. Rules for moving code
+between these modules:
+
+- **Celery registration**: autodiscovery imports only
+  `waldur_mastermind.marketplace.tasks`, so that module imports every domain
+  `tasks` module (as module imports at its bottom). A task moved out of it
+  keeps its registered name through
+  `@shared_task(name="waldur_mastermind.marketplace.tasks.<func>")`; beat
+  schedules in `extension.py` refer to tasks by these names.
+- **Signals**: `apps.py` connects each handler from its domain module;
+  `dispatch_uid`s are unchanged.
+- **Cross-domain helpers** are imported as modules
+  (`from waldur_mastermind.marketplace.resources import utils as resources_utils`),
+  not as names. That keeps imports cycle-safe (`accounts.utils` and
+  `posix.glauth` use each other). It also keeps
+  `mock.patch("…resources.utils.is_held_by_project_grace")` effective for
+  every caller.
+- **Patch targets** name the module that looks the name up: a moved logger
+  is `waldur_mastermind.marketplace.<domain>.<module>`, and `assertLogs`
+  follows it.
 
 ## Adding a New Django App or Package
 
@@ -82335,7 +82406,7 @@ to other organizations. An example is a service provider's consumers under
 otherwise the model's rule applies as usual. Define it only on a view whose
 `get_queryset` already limits the queryset to the parent's children. The
 service provider views share it through `ServiceProviderConsumersMixin` in
-`marketplace/views.py`.
+`marketplace/catalog/views.py`.
 
 **Codepath limit**: the install only wraps `GenericAPIView.filter_queryset`.
 Views that bypass that codepath — `APIView` subclasses, custom actions
@@ -117648,8 +117719,9 @@ Custom Keycloak OIDC protocol mappers that integrate with [Waldur](https://waldu
 | `Waldur preferred username mapper` | Adds the per-offering preferred username from Waldur as a custom claim.                              |
 | `Waldur offering access mapper`    | Checks per-user offering access in Waldur and **mutates** Keycloak group/role membership accordingly. |
 | `Waldur MinIO mapper`              | Adds a comma-separated list of customer or project UUIDs as a claim, intended for MinIO policy mapping. |
+| `Waldur resource roles mapper`     | Adds group names for the user's Waldur resource and resource-project roles to a list claim, intended for Rancher. |
 
-All three mappers register under the standard `Token mapper` category in the Keycloak admin UI (Clients → *your client* → Client scopes → Mappers).
+All four mappers register under the standard `Token mapper` category in the Keycloak admin UI (Clients → *your client* → Client scopes → Mappers).
 
 ## Mappers
 
@@ -117712,6 +117784,82 @@ Aggregates the user's Waldur permissions at customer or project scope and emits 
 }
 ```
 
+### Waldur resource roles mapper
+
+At token time, asks Waldur which resource (cluster) and resource-project roles the user holds in one or more offerings, renders each into a group name, and merges the names into a list claim on the ID token, access token, and userinfo response. Nothing in Keycloak is mutated: the groups exist only in the issued tokens.
+
+The user is identified by civil number, taken only from the `userId` of their federated identity link for the configured, trusted identity provider (`TARA` by default). A user without that link gets no Waldur groups and no request is sent (logged at DEBUG). The username is never used: it can be set outside the trusted provider, so treating it as a civil number would let anyone with a matching username inherit someone else's roles.
+
+For each offering it calls
+
+```
+GET {Waldur API URL}marketplace-provider-offerings/{offering_uuid}/user_resource_roles/?civil_number={civil number}
+Authorization: Token <token>
+```
+
+and concatenates the results. `resource` entries are rendered with the cluster group template, `resource_project` entries with the project group template.
+
+**Configuration**
+
+| Parameter                  | Config key                       | Default                                    | Description |
+| -------------------------- | -------------------------------- | ------------------------------------------ | ----------- |
+| Waldur API URL             | `url.waldur.api.value`           |                                            | Base URL with trailing slash. |
+| Waldur Offering UUIDs      | `uuids.waldur.offerings.value`   |                                            | Comma-separated; each offering is queried and the groups concatenated. |
+| Token environment variable | `token.waldur.env.value`         | `WALDUR_MAPPER_TOKEN`                      | Name of the environment variable of the Keycloak process holding the Waldur API token. Must start with `WALDUR_`. |
+| TLS validation enabled     | `tls.waldur.validate`            | on                                         | When off, disables both hostname and certificate-chain verification. Refused unless insecure connections are allowed. |
+| Identity provider alias    | `idp.alias.value`                | `TARA`                                     | Identity provider whose federated identity link holds the civil number. |
+| Project group template     | `template.waldur.project.group`  | `c_${cluster_id}_${rp_uuid}_${role_name}`  | Group name for a resource-project role. |
+| Cluster group template     | `template.waldur.cluster.group`  | `c_${cluster_id}_${resource_uuid}_cluster_${role_name}` | Group name for a resource (cluster) role. |
+| Fail on non-login error    | `waldur.fail.on.refresh.error`   | on                                         | See *Failure semantics* below. The key keeps its old name for compatibility. |
+| Cache max age (seconds)    | `waldur.cache.max.age.seconds`   | `0` (disabled)                             | Keep the last successful answer per user this long and serve it while Waldur is unreachable. See *Last-known answer cache*. |
+| When Waldur refuses the mapper | `waldur.on.refused`          | `fail_closed`                              | `fail_closed` or `freeze`. See *When Waldur refuses the mapper* below. |
+| Allow insecure Waldur connection (development only) | `waldur.allow.insecure.connection` | off       | Allows an `http://` API URL or TLS validation turned off. Without it either is a configuration error. |
+| Token Claim Name           | `claim.name`                     | `roles`                                    | Claim to merge the group names into. |
+| Add to ID token / access token / userinfo / … | standard | | Standard Keycloak include-in-token switches. |
+
+**The token is never stored in the mapper configuration.** It is read from the environment variable named above at token time, so set it on the Keycloak process (e.g. `WALDUR_MAPPER_TOKEN` in the container environment). Only names starting with `WALDUR_` are accepted, so a mapper configuration cannot point at another secret of the Keycloak process; any other name is a configuration error and no request is sent. An unset variable is a configuration error too.
+
+**Transport.** The API URL must use `https://` with TLS validation on. An `http://` URL or validation turned off is a configuration error, and no request is sent, unless *Allow insecure Waldur connection (development only)* is on. A configuration error fails closed: see *Failure semantics*.
+
+**Templates** use Python `string.Template` syntax and render byte-identically to the `rancher-kc-crd` site agent's `group_name_template` and `cluster_group_name_template`; keep the two in sync. Variables:
+
+| Variable           | Value |
+| ------------------ | ----- |
+| `${cluster_id}`    | `resource_backend_id` (the Rancher cluster ID). |
+| `${resource_uuid}` | `resource_uuid` (the Waldur resource, i.e. the cluster), 32 lower-case hex characters. |
+| `${rp_uuid}`       | `resource_project_uuid`, 32 hex characters. |
+| `${rp_uuid_short}` | First 8 hex characters of `rp_uuid`. |
+| `${role_name}`     | Waldur role name, case preserved (no lowercasing, as in the agent). |
+
+An entry is skipped when a variable its template uses is empty (e.g. a cluster with no backend ID yet), when the template uses a variable the agent knows but this endpoint does not return (`${customer_slug}`, `${project_slug}`, `${resource_slug}`, `${project_name}`), or when the name would exceed Keycloak's 255-character group-name limit.
+
+**Rancher.** Rancher's Keycloak OIDC provider turns every entry of a top-level `roles` claim (in the ID token, access token, or userinfo, with userinfo winning) into a `keycloakoidc_group://<name>` principal. Keep the claim name `roles` and enable the mapper for the ID token, access token, and userinfo. Existing values of the claim are kept; Waldur groups are appended and duplicates removed. When the lookup succeeds with no roles, the claim is still written (possibly as an empty list), so a user who lost every role loses the groups too.
+
+**Failure semantics.** A 5xx or other unexpected answer, a timeout (2 s connect, 5 s request), a connection error, or a non-list body is an outage; an unknown civil number (`[]`) is not an error. A 401, 403 or 404 is a refusal and follows *When Waldur refuses the mapper* below (with `freeze`, it is handled as an outage too).
+
+A configuration error (token variable unset or without the `WALDUR_` prefix, API URL or offering UUIDs missing or invalid, insecure transport without the development switch) always fails closed, whatever *When Waldur refuses the mapper* says: no request is sent, an ERROR is logged, and every request gets the claim without Waldur groups, with no 503 and no cached groups. It will not heal by itself, so it must not hide behind cached access while revokes stop working.
+
+Outages are handled as follows: Error messages and logs never contain the request URL, since it carries the civil number; it is masked (`EE38…01`) where it appears.
+
+- If the last-known answer cache is on and holds an entry for the user, its groups are served instead for every kind of request, and nothing fails (see below).
+- Otherwise, with *Fail on non-login error* on, every request except the interactive login fails with HTTP 503 `temporarily_unavailable`: `refresh_token` grants, userinfo calls (`…/protocol/openid-connect/userinfo`, GET or POST), and any other grant or unrecognised request. Only an `authorization_code` grant, or a token issued directly from the browser flow (authorization endpoint or `login-actions`), counts as login. Rancher refetches groups either through a refresh grant or, while its stored access token is still valid, by calling userinfo with it alone; userinfo claims override the token's, so answering userinfo without the Waldur groups would drop the user's access. When the request fails instead, Rancher keeps the last-known groups.
+- In every other case (the interactive login, or the switch off) the mapper logs a warning and adds no Waldur groups; the rest of the token is issued normally.
+
+**When Waldur refuses the mapper.** A 401, 403 or 404 means Waldur rejects the mapper itself rather than being down: the mapper token expired or its user was deactivated, the offering does not expose `civil_number`, or the offering UUID is wrong. Waldur will not recover from this on its own, so the choice is between keeping access and keeping revokes working:
+
+| Value | Behaviour | Trade-off |
+| ----- | --------- | --------- |
+| `fail_closed` (default) | Log an ERROR and add no Waldur groups on every request, ignoring the cache. The claim is written without them. | Rancher removes Waldur-granted access at the next refresh, so everyone loses it until the mapper is fixed, but a revoke can never be held open by a broken token. |
+| `freeze` | Handle it like an outage: non-login requests fail with 503 and cached groups are served. | Users keep their last-known access, but no change made in Waldur, revokes included, takes effect until the mapper is fixed. Logged only as a failed lookup, so watch the logs. |
+
+**Last-known answer cache.** With `Cache max age (seconds)` above 0, every successful Waldur answer is kept per realm, user and mapper (key `waldur-resource-roles:<realmId>:<userId>:<mapperId>`, value: the group list and the time of the answer) with a lifespan of the max age. An empty answer is stored too, so a revoke followed by an outage does not bring access back. To avoid a write per token, an entry is rewritten only when the groups changed or it is older than a quarter of the max age. When Waldur cannot be asked and an entry exists, its groups are served and an INFO line records the masked civil number and the entry's age.
+
+The entry lives in Keycloak's single-use object store (`session.singleUseObjects()`), not in a user attribute. A user attribute may be editable through the account console, where editing it would grant access, and an identity provider with FORCE sync can wipe it. The store is not user-editable, expires entries natively, and is shared across Keycloak nodes. The cost is that it is lost when every Keycloak node restarts at once.
+
+Trade-off during an outage: a role revoked within the last *max age* before the outage keeps working until the entry expires, and access granted during the outage is not visible until Waldur answers again. Choose the max age as the longest window of stale access you accept.
+
+The lookup runs once per Keycloak request and is cached on the session, so the ID token, access token, and userinfo of one request share one Waldur call per offering. Each call logs one INFO line with the offering, the masked civil number (`EE38…01`), the HTTP status, and the group count.
+
 ## Building from source
 
 ### Prerequisites
@@ -117733,7 +117881,7 @@ The shaded JAR lands at `target/waldur-keycloak-mapper-<version>.jar`. Locally, 
 ### Tests
 
 - **Unit tests** under `src/test/java/...` — verify URL construction and special-character encoding.
-- **Integration test** (`KeycloakProviderIT`) — boots a Keycloak container with the freshly-built JAR mounted as a provider and asserts that all three mappers register. Auto-skips when Docker isn't available. The image registry can be overridden with `-Ddocker.registry.prefix=` (default mirrors via `registry.hpc.ut.ee/mirror/`).
+- **Integration test** (`KeycloakProviderIT`) — boots a Keycloak container with the freshly-built JAR mounted as a provider and asserts that all four mappers register. Auto-skips when Docker isn't available. The image registry can be overridden with `-Ddocker.registry.prefix=` (default mirrors via `registry.hpc.ut.ee/mirror/`).
 
 ## Installation in Keycloak
 
@@ -117756,7 +117904,7 @@ The shaded JAR lands at `target/waldur-keycloak-mapper-<version>.jar`. Locally, 
 
 3. Restart Keycloak so the SPI loader picks up the new provider.
 
-4. In the admin console, configure the mappers under **Clients → _your client_ → Client scopes → _scope_ → Mappers → Add mapper → By configuration**. Pick one of the three display names listed at the top of this README.
+4. In the admin console, configure the mappers under **Clients → _your client_ → Client scopes → _scope_ → Mappers → Add mapper → By configuration**. Pick one of the display names listed at the top of this README.
 
 ## Compatibility
 
@@ -128797,6 +128945,8 @@ time it is renewed. Every one of those charges is one main line carrying
 | First charge | the limit |
 | Renewal, extension | the new limit |
 | Renewal, rest of the current term (a raised limit) | 0, so it takes the percent of the extension billed with it |
+| Limit change outside a renewal, raise | the new limit |
+| Limit change outside a renewal, credit | none: it is discounted at `discount_percent_charged` |
 
 These lines are also marked `details["discount_usage_is_allocation"]`. When a
 group's volume is summed (`billing_discount.group_volume`), a resource's
@@ -128817,6 +128967,55 @@ each line `discount_percent`, `discount_total` and `discount_deferred`, and
   so nothing is priced. The line is flagged `discount_deferred`, the cost stays
   gross, and the dialog says the discount is applied on the invoice.
 - **Broken formula**: no discount is quoted or billed.
+
+**A limit change outside a renewal** is priced the same way by
+`Resource.get_limit_change_quote` and served by `estimate_limit_change`, in
+calendar months: the difference x the monthly price x the months left of the
+term. Whole months are counted back from the end date, and the days left over
+at the start are the fraction of the month they fall in
+(`core_utils.calendar_months`: 26 Nov to 3 Jul is 7 + 7/30 months). The
+quantity is stored to the invoice item's precision and the total rounded up to
+the cent. Every prepaid period is counted this way: the purchase, a raise or a
+credit, and the rest of the current term in a renewal, which billing prices
+again on the day the renewal completes; a renewal's extension is a whole number
+of months. Counted from the end date, buying small and raising the same day
+costs what buying big does, and a renewal's extension, charged as whole months,
+adds that many calendar months to the term, or up to about 0.1 month fewer when
+its end date is clamped to a month end (a term ending on the 29th-31st): against
+the consumer, never in their favour, so renewing then lowering gives back no
+more than was paid. Each line carries its `days` and `months_exact`. A month
+end the start day does not exist in is counted as it falls: a purchase from 31
+May to 30 Jun is 30/31 = 0.9677 months, and from 31 Jan to 28 Feb 28/31 = 0.903,
+up to about 10% under the whole number when a term starts on the 29th-31st into
+a shorter month; counting it as whole would let renewing and then lowering give
+back more than was paid. A raise takes the discount of the new allocation. A
+lowered limit is a negative (credit) line that records, in
+`details["discount_percent_charged"]`, the percent the latest prepaid charge of
+the component actually got (its discount line on a closed invoice, or what the
+open invoice gives it now; 0 when it got none). The invoice discounts the credit
+at that percent with a positive line, whatever the formula or the month's tier
+is now, and the credit adds no volume, so released capacity never lifts another
+resource into a tier. Raising into a tier and lowering again nets to nothing,
+and a tier added after a purchase does not shrink the credit for it.
+
+If staff set the offering's `limit_decrease_policy` to `stretch_paid_term`, a
+lowered limit is not credited: the paid-up term is stretched by the day instead
+(ceil(days left x old monthly value / new monthly cost)), at most by the
+components' shortest `max_renewal_duration`, or 50 years.
+
+**A lowered total-period limit** is refunded at the discount the capacity was
+charged at, newest capacity first, each part under the plan it was charged
+under. Capacity bought in the same month is a reversal
+(`discount_usage_is_reversal`): it keeps its negative `discount_usage`, so the
+month's tier is evaluated on the net bought, and it is discounted at the
+month's percent (buying 300 and lowering to 150 bills 150 at the 150 tier).
+Capacity bought in an earlier month is a credit line carrying
+`discount_percent_charged`, the percent the charge it gives back got, and adds
+no volume, so it never sinks the tier of the month's other charges. Each part
+is refunded at the unit price its charge was billed at. A charge on an earlier
+invoice that is still open gives its current estimated percent. A charge and the
+reversal of part of it get discount lines rounded separately, so the net can
+differ from a single line on the net quantity by a cent.
 
 **Orders quoted before renewals were discounted** are billed as quoted. A
 `cost_lines` entry without `discount_total`, or an order with no `cost_lines`,
@@ -129036,7 +129235,7 @@ utils.import_current_usages(resource)
 
 The `import_current_usages()` function automatically creates/updates ComponentUsage records:
 
-**File**: `src/waldur_mastermind/marketplace/utils.py:941`
+**File**: `src/waldur_mastermind/marketplace/usage/utils.py`
 
 ```python
 def import_current_usages(resource):
@@ -129087,7 +129286,7 @@ usage = models.ComponentUsage.objects.create(
 ### ViewSet
 
 **Class**: `ComponentUsageViewSet`
-**File**: `src/waldur_mastermind/marketplace/views.py:2840`
+**File**: `src/waldur_mastermind/marketplace/usage/views.py`
 
 - **Endpoint**: `/api/marketplace-component-usages/`
 - **Permissions**: Generic role filter + structure permissions
@@ -129097,7 +129296,7 @@ usage = models.ComponentUsage.objects.create(
 ### Serializer
 
 **Class**: `ComponentUsageSerializer`
-**File**: `src/waldur_mastermind/marketplace/serializers.py:2200`
+**File**: `src/waldur_mastermind/marketplace/usage/serializers.py`
 
 Includes read-only fields for related objects:
 
@@ -129205,10 +129404,10 @@ component_user_usage, created = models.ComponentUserUsage.objects.update_or_crea
 
 ### 2. Via Utility Function
 
-**File**: `src/waldur_mastermind/marketplace/utils.py:2300`
+**File**: `src/waldur_mastermind/marketplace/usage/utils.py`
 
 ```python
-from waldur_mastermind.marketplace.utils import sync_component_user_usage
+from waldur_mastermind.marketplace.usage.utils import sync_component_user_usage
 
 # Synchronize user usage from allocation
 sync_component_user_usage(allocation_user_usage, plugin_name)
@@ -129257,7 +129456,7 @@ def sync_component_user_usage(allocation_user_usage, plugin_name):
 #### ComponentUserUsage ViewSet
 
 **Class**: `ComponentUserUsageViewSet`
-**File**: `src/waldur_mastermind/marketplace/views.py:2850`
+**File**: `src/waldur_mastermind/marketplace/usage/views.py`
 
 - **Endpoint**: `/api/marketplace-component-user-usages/`
 - **Permissions**: Generic role filter + structure permissions
@@ -129267,7 +129466,7 @@ def sync_component_user_usage(allocation_user_usage, plugin_name):
 #### ComponentUserUsage Serializer
 
 **Class**: `ComponentUserUsageSerializer`
-**File**: `src/waldur_mastermind/marketplace/serializers.py:2120`
+**File**: `src/waldur_mastermind/marketplace/usage/serializers.py`
 
 Key fields exposed:
 
@@ -135850,21 +136049,26 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`PeriodMixin`](#periodmixin) | `waldur_mastermind.invoices.models` | Make subclasses preserve the alters_data attribute on overridden methods |
 | [`PaidCreditAffiliateMixin`](#paidcreditaffiliatemixin) | `waldur_mastermind.invoices.tests.test_credit_lots` | The referred customer's invoice is 300; the affiliate earns 10% |
 | [`SettlementTestMixin`](#settlementtestmixin) | `waldur_mastermind.invoices.tests.test_earlier_invoices_settlement` | No description available |
+| [`PrepaidScenarioMixin`](#prepaidscenariomixin) | `waldur_mastermind.invoices.tests.test_prepaid_limit_change_scenarios` | No description available |
 | [`PrepaidRenewalMixin`](#prepaidrenewalmixin) | `waldur_mastermind.invoices.tests.test_renewal_billing` | A prepaid storage allocation of 50 at 4 |
+| [`UserProfileAttributeFieldsMixin`](#userprofileattributefieldsmixin) | `waldur_mastermind.marketplace.accounts.serializers` | Read-only ``user_<attr>`` fields for the personal-data attributes an offering... |
 | [`ConnectedResourceMixin`](#connectedresourcemixin) | `waldur_mastermind.marketplace.admin` | Protects object from modification if there are connected resources |
 | [`ParentInlineMixin`](#parentinlinemixin) | `waldur_mastermind.marketplace.admin` | Mixin to get parent object from request in Django admin inline views |
-| [`OfferingFilterMixin`](#offeringfiltermixin) | `waldur_mastermind.marketplace.filters` | Mixin to provide common offering-related filters |
-| [`CostEstimateMixin`](#costestimatemixin) | `waldur_mastermind.marketplace.models` | Mixin for cost estimation functionality |
-| [`ResourceDetailsMixin`](#resourcedetailsmixin) | `waldur_mastermind.marketplace.models` | Mixin combining resource details with cost estimation |
-| [`SafeAttributesMixin`](#safeattributesmixin) | `waldur_mastermind.marketplace.models` | Mixin for safe attribute handling |
-| [`MemberSyncFieldsMixin`](#membersyncfieldsmixin) | `waldur_mastermind.marketplace.serializers` | Adds agent-reported sync fields to a UserRole-shaped serializer |
-| [`ResourceEndDateUpdateMixin`](#resourceenddateupdatemixin) | `waldur_mastermind.marketplace.serializers` | Write the end date and who set it, and nothing else |
-| [`UserProfileAttributeFieldsMixin`](#userprofileattributefieldsmixin) | `waldur_mastermind.marketplace.serializers` | Read-only ``user_<attr>`` fields for the personal-data attributes an offering... |
+| [`ConnectedOfferingDetailsMixin`](#connectedofferingdetailsmixin) | `waldur_mastermind.marketplace.catalog.views` | Mixin to provide offering details action for connected resources |
+| [`ServiceProviderConsumersMixin`](#serviceproviderconsumersmixin) | `waldur_mastermind.marketplace.catalog.views` | A list of a service provider's consumers, nested under the provider |
+| [`OfferingFilterMixin`](#offeringfiltermixin) | `waldur_mastermind.marketplace.filter_mixins` | Mixin to provide common offering-related filters |
+| [`MemberSyncFieldsMixin`](#membersyncfieldsmixin) | `waldur_mastermind.marketplace.resource_projects.serializers` | Adds agent-reported sync fields to a UserRole-shaped serializer |
+| [`CostEstimateMixin`](#costestimatemixin) | `waldur_mastermind.marketplace.resources.models` | Mixin for cost estimation functionality |
+| [`ResourceDetailsMixin`](#resourcedetailsmixin) | `waldur_mastermind.marketplace.resources.models` | Mixin combining resource details with cost estimation |
+| [`SafeAttributesMixin`](#safeattributesmixin) | `waldur_mastermind.marketplace.resources.models` | Mixin for safe attribute handling |
+| [`ResourceEndDateUpdateMixin`](#resourceenddateupdatemixin) | `waldur_mastermind.marketplace.resources.serializers` | Write the end date and who set it, and nothing else |
+| [`ConnectedResourceDetailsMixin`](#connectedresourcedetailsmixin) | `waldur_mastermind.marketplace.resources.views` | Mixin to provide resource details action for connected resources |
 | [`PublicViewsetMixin`](#publicviewsetmixin) | `waldur_mastermind.marketplace.shared.public_access` | Mixin to allow anonymous access to offerings when configured |
 | [`AgentConfigurationTestMixin`](#agentconfigurationtestmixin) | `waldur_mastermind.marketplace.tests.test_agent_configuration` | No description available |
 | [`AgentConfigurationTrustTestMixin`](#agentconfigurationtrusttestmixin) | `waldur_mastermind.marketplace.tests.test_agent_configuration_trust` | An offering with a SLURM agent configuration, its owner, service provider man... |
 | [`DerivedLimitsOrderMixin`](#derivedlimitsordermixin) | `waldur_mastermind.marketplace.tests.test_derived_limits` | No description available |
 | [`SitesMixin`](#sitesmixin) | `waldur_mastermind.marketplace.tests.test_k8s_sites` | Three OpenStack tenant offerings with overlapping flavors |
+| [`LimitChangeOrderQuoteMixin`](#limitchangeorderquotemixin) | `waldur_mastermind.marketplace.tests.test_limit_change_order_quote` | No description available |
 | [`SecretAbsenceMixin`](#secretabsencemixin) | `waldur_mastermind.marketplace.tests.test_network_options` | No description available |
 | [`LimitActionPermissionMixin`](#limitactionpermissionmixin) | `waldur_mastermind.marketplace.tests.test_order_creation_permission` | No description available |
 | [`OrderResourceVisibilityMixin`](#orderresourcevisibilitymixin) | `waldur_mastermind.marketplace.tests.test_order_resource_visibility` | No description available |
@@ -135872,10 +136076,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`GrantMixin`](#grantmixin) | `waldur_mastermind.marketplace.tests.test_slug_permissions` | No description available |
 | [`SpendingLimitsSetupMixin`](#spendinglimitssetupmixin) | `waldur_mastermind.marketplace.tests.test_spending_limits` | No description available |
 | [`OrderValidationTokenScopeMixin`](#ordervalidationtokenscopemixin) | `waldur_mastermind.marketplace.tests.test_token_scope_order_validation` | A subclass builds the offering and says how the limit refuses an order (``ref... |
-| [`ConnectedOfferingDetailsMixin`](#connectedofferingdetailsmixin) | `waldur_mastermind.marketplace.views` | Mixin to provide offering details action for connected resources |
-| [`ConnectedResourceDetailsMixin`](#connectedresourcedetailsmixin) | `waldur_mastermind.marketplace.views` | Mixin to provide resource details action for connected resources |
-| [`OfferingUsageMixin`](#offeringusagemixin) | `waldur_mastermind.marketplace.views` | Shared logic for customer/project per-offering usage ViewSets |
-| [`ServiceProviderConsumersMixin`](#serviceproviderconsumersmixin) | `waldur_mastermind.marketplace.views` | A list of a service provider's consumers, nested under the provider |
+| [`OfferingUsageMixin`](#offeringusagemixin) | `waldur_mastermind.marketplace.usage.views` | Shared logic for customer/project per-offering usage ViewSets |
 | [`TenantMixin`](#tenantmixin) | `waldur_mastermind.marketplace_openstack.processors` | No description available |
 | [`ConcealmentMixin`](#concealmentmixin) | `waldur_mastermind.marketplace_openstack.tests.test_plugin_resource_concealment` | No description available |
 | [`SelectiveDNSMockMixin`](#selectivednsmockmixin) | `waldur_mastermind.marketplace_remote.tests.dns_utils` | Mixin class that provides selective DNS mocking for test classes |
@@ -137381,6 +137582,12 @@ The referred customer's invoice is 300; the affiliate earns 10%.
 
 **Description:** No description available.
 
+### PrepaidScenarioMixin
+
+**Module:** `waldur_mastermind.invoices.tests.test_prepaid_limit_change_scenarios`
+
+**Description:** No description available.
+
 ### PrepaidRenewalMixin
 
 **Module:** `waldur_mastermind.invoices.tests.test_renewal_billing`
@@ -137389,6 +137596,21 @@ The referred customer's invoice is 300; the affiliate earns 10%.
 
 A prepaid storage allocation of 50 at 4.5 a month, paid until 2024-04-15,
 and the helpers to renew it.
+
+### UserProfileAttributeFieldsMixin
+
+**Module:** `waldur_mastermind.marketplace.accounts.serializers`
+
+**Description:**
+
+Read-only ``user_<attr>`` fields for the personal-data attributes an
+offering may expose to its service provider (OfferingUserAttributeConfig).
+
+Sources are relative to an object with a ``user`` attribute, so the mixin
+serves both offering users and user role grants. Username, full name and
+email are declared by the serializers themselves.
+
+**Base classes:** `Serializer`
 
 ### ConnectedResourceMixin
 
@@ -137406,9 +137628,31 @@ Protects object from modification if there are connected resources.
 
 Mixin to get parent object from request in Django admin inline views.
 
+### ConnectedOfferingDetailsMixin
+
+**Module:** `waldur_mastermind.marketplace.catalog.views`
+
+**Description:**
+
+Mixin to provide offering details action for connected resources.
+
+### ServiceProviderConsumersMixin
+
+**Module:** `waldur_mastermind.marketplace.catalog.views`
+
+**Description:**
+
+A list of a service provider's consumers, nested under the provider.
+
+The provider is looked up and its permission checked once per request.
+A scoped PAT's binding is matched against the provider as well
+(``get_pat_binding_parent``), not against each listed object: the
+consumers belong to other organizations, which no binding of the
+provider's reaches.
+
 ### OfferingFilterMixin
 
-**Module:** `waldur_mastermind.marketplace.filters`
+**Module:** `waldur_mastermind.marketplace.filter_mixins`
 
 **Description:**
 
@@ -137416,51 +137660,9 @@ Mixin to provide common offering-related filters.
 
 **Base classes:** `FilterSet`
 
-### CostEstimateMixin
-
-**Module:** `waldur_mastermind.marketplace.models`
-
-**Description:**
-
-Mixin for cost estimation functionality.
-
-Provides cost estimation with plan-based calculations and policy
-validation. Used for calculating costs based on limits and plans
-with policy compliance checking.
-
-**Base classes:** `Model`
-
-### ResourceDetailsMixin
-
-**Module:** `waldur_mastermind.marketplace.models`
-
-**Description:**
-
-Mixin combining resource details with cost estimation.
-
-Provides comprehensive resource details including cost estimation,
-safe attributes, and end date management. Used for resource
-lifecycle management and billing calculations.
-
-**Base classes:** `SafeAttributesMixin`, `CostEstimateMixin`, `NameMixin`, `SlugMixin`, `DescribableMixin`
-
-### SafeAttributesMixin
-
-**Module:** `waldur_mastermind.marketplace.models`
-
-**Description:**
-
-Mixin for safe attribute handling.
-
-Provides safe attribute functionality excluding secret attributes.
-Used for secure attribute access that filters out sensitive
-information like passwords and credentials.
-
-**Base classes:** `Model`
-
 ### MemberSyncFieldsMixin
 
-**Module:** `waldur_mastermind.marketplace.serializers`
+**Module:** `waldur_mastermind.marketplace.resource_projects.serializers`
 
 **Description:**
 
@@ -137476,9 +137678,51 @@ which is distinct from any real state.
 
 **Base classes:** `Serializer`
 
+### CostEstimateMixin
+
+**Module:** `waldur_mastermind.marketplace.resources.models`
+
+**Description:**
+
+Mixin for cost estimation functionality.
+
+Provides cost estimation with plan-based calculations and policy
+validation. Used for calculating costs based on limits and plans
+with policy compliance checking.
+
+**Base classes:** `Model`
+
+### ResourceDetailsMixin
+
+**Module:** `waldur_mastermind.marketplace.resources.models`
+
+**Description:**
+
+Mixin combining resource details with cost estimation.
+
+Provides comprehensive resource details including cost estimation,
+safe attributes, and end date management. Used for resource
+lifecycle management and billing calculations.
+
+**Base classes:** `SafeAttributesMixin`, `CostEstimateMixin`, `NameMixin`, `SlugMixin`, `DescribableMixin`
+
+### SafeAttributesMixin
+
+**Module:** `waldur_mastermind.marketplace.resources.models`
+
+**Description:**
+
+Mixin for safe attribute handling.
+
+Provides safe attribute functionality excluding secret attributes.
+Used for secure attribute access that filters out sensitive
+information like passwords and credentials.
+
+**Base classes:** `Model`
+
 ### ResourceEndDateUpdateMixin
 
-**Module:** `waldur_mastermind.marketplace.serializers`
+**Module:** `waldur_mastermind.marketplace.resources.serializers`
 
 **Description:**
 
@@ -137488,20 +137732,13 @@ A full save would write back every field of the resource as the view loaded
 it, undoing whatever a concurrent request, such as the agent reporting the
 resource OK, changed in between.
 
-### UserProfileAttributeFieldsMixin
+### ConnectedResourceDetailsMixin
 
-**Module:** `waldur_mastermind.marketplace.serializers`
+**Module:** `waldur_mastermind.marketplace.resources.views`
 
 **Description:**
 
-Read-only ``user_<attr>`` fields for the personal-data attributes an
-offering may expose to its service provider (OfferingUserAttributeConfig).
-
-Sources are relative to an object with a ``user`` attribute, so the mixin
-serves both offering users and user role grants. Username, full name and
-email are declared by the serializers themselves.
-
-**Base classes:** `Serializer`
+Mixin to provide resource details action for connected resources.
 
 ### PublicViewsetMixin
 
@@ -137543,6 +137780,12 @@ Three OpenStack tenant offerings with overlapping flavors.
 m1.small and m1.large exist on every site with the same size; m1.odd
 exists everywhere but is bigger on the third site; only-first exists on
 the first site alone.
+
+### LimitChangeOrderQuoteMixin
+
+**Module:** `waldur_mastermind.marketplace.tests.test_limit_change_order_quote`
+
+**Description:** No description available.
 
 ### SecretAbsenceMixin
 
@@ -137591,25 +137834,9 @@ Each helper must list exactly the scopes has_permission allows.
 A subclass builds the offering and says how the limit refuses an order
 (``refused_status``) and whether support is exempt from it, as staff are.
 
-### ConnectedOfferingDetailsMixin
-
-**Module:** `waldur_mastermind.marketplace.views`
-
-**Description:**
-
-Mixin to provide offering details action for connected resources.
-
-### ConnectedResourceDetailsMixin
-
-**Module:** `waldur_mastermind.marketplace.views`
-
-**Description:**
-
-Mixin to provide resource details action for connected resources.
-
 ### OfferingUsageMixin
 
-**Module:** `waldur_mastermind.marketplace.views`
+**Module:** `waldur_mastermind.marketplace.usage.views`
 
 **Description:**
 
@@ -137622,20 +137849,6 @@ Subclasses provide:
 
   scope (non-terminated unless `include_terminated` is set), optionally
   filtered to one offering
-
-### ServiceProviderConsumersMixin
-
-**Module:** `waldur_mastermind.marketplace.views`
-
-**Description:**
-
-A list of a service provider's consumers, nested under the provider.
-
-The provider is looked up and its permission checked once per request.
-A scoped PAT's binding is matched against the provider as well
-(``get_pat_binding_parent``), not against each listed object: the
-consumers belong to other organizations, which no binding of the
-provider's reaches.
 
 ### TenantMixin
 
@@ -140994,7 +141207,7 @@ Use `require_membership` for portals where only registered organization members 
 
 - `src/waldur_core/server/constance_settings.py` - Setting definition
 - `src/waldur_mastermind/marketplace/managers.py` - `filter_by_ordering_availability_for_user()` method
-- `src/waldur_mastermind/marketplace/serializers.py` - `is_accessible` field in `PublicOfferingDetailsSerializer`
+- `src/waldur_mastermind/marketplace/catalog/serializers.py` - `is_accessible` field in `PublicOfferingDetailsSerializer`
 
 ### Frontend Files
 
@@ -149272,7 +149485,7 @@ Sent on every state transition of an order.
 
 Sent by:
 
-- `marketplace/handlers.py:send_order_state_change_to_message_queue`
+- `marketplace/site_agent/handlers.py:send_order_state_change_to_message_queue`
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -149317,8 +149530,8 @@ Sent when the provider or the consumer sets order information for the other side
 
 Sent by:
 
-- `marketplace/tasks.py:notify_consumer_about_provider_info`
-- `marketplace/tasks.py:notify_provider_about_consumer_info`
+- `marketplace/orders/tasks.py:notify_consumer_about_provider_info`
+- `marketplace/orders/tasks.py:notify_provider_about_consumer_info`
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -149366,7 +149579,7 @@ Sent when a resource is created and on every state transition.
 
 Sent by:
 
-- `marketplace/handlers.py:send_resource_state_change_to_message_queue`
+- `marketplace/site_agent/handlers.py:send_resource_state_change_to_message_queue`
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -149403,7 +149616,7 @@ Sent when an offering user is created.
 
 Sent by:
 
-- `marketplace/handlers.py:send_offering_user_created_message`
+- `marketplace/site_agent/handlers.py:send_offering_user_created_message`
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -149421,7 +149634,7 @@ Sent when tracked fields of an offering user change.
 
 Sent by:
 
-- `marketplace/handlers.py:send_offering_user_updated_message`
+- `marketplace/site_agent/handlers.py:send_offering_user_updated_message`
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -149439,7 +149652,7 @@ Sent when an offering user is deleted.
 
 Sent by:
 
-- `marketplace/handlers.py:send_offering_user_deleted_message`
+- `marketplace/site_agent/handlers.py:send_offering_user_deleted_message`
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -149454,7 +149667,7 @@ Sent for each offering of a user when profile attributes exposed to that offerin
 
 Sent by:
 
-- `marketplace/handlers.py:send_user_attribute_update_message`
+- `marketplace/site_agent/handlers.py:send_user_attribute_update_message`
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -149471,7 +149684,7 @@ Sent for each offering of a user when the user's Waldur account is activated or 
 
 Sent by:
 
-- `marketplace/handlers.py:send_user_account_status_message`
+- `marketplace/site_agent/handlers.py:send_user_account_status_message`
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -149564,7 +149777,7 @@ Asks the agent to list the backend resources that can be imported into the offer
 
 Sent by:
 
-- `marketplace/utils.py:publish_backend_resource_request`
+- `marketplace/site_agent/utils.py:publish_backend_resource_request`
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -149578,7 +149791,7 @@ Asks the agent to reconcile every resource of the offering.
 
 Sent by:
 
-- `marketplace/utils.py:publish_offering_resources_sync_request`
+- `marketplace/site_agent/utils.py:publish_offering_resources_sync_request`
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -149592,7 +149805,7 @@ A command on one of a resource's API keys: create, rotate, pause, resume, update
 
 Sent by:
 
-- `marketplace/utils.py:publish_api_key_event`
+- `marketplace/site_agent/utils.py:publish_api_key_event`
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -149613,10 +149826,10 @@ A provider project group was created, updated or deleted, or project groups were
 
 Sent by:
 
-- `marketplace/handlers.py:send_project_group_saved_message`
-- `marketplace/handlers.py:send_project_group_deleted_message`
-- `marketplace/handlers.py:send_project_groups_switch_message`
-- `marketplace/project_groups.py:allocate_gid`
+- `marketplace/posix/handlers.py:send_project_group_saved_message`
+- `marketplace/posix/handlers.py:send_project_group_deleted_message`
+- `marketplace/posix/handlers.py:send_project_groups_switch_message`
+- `marketplace/posix/project_groups.py:allocate_gid`
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -149851,9 +150064,9 @@ just after midnight counts. See [Resource API keys](resource-api-keys.md#limits)
 |---|---|
 | Periods, validation, usage per period, status | `marketplace/spending_limits.py` |
 | Daily rows and the month rows derived from them | `marketplace/daily_usage.py` |
-| Restriction and resume time | `marketplace/utils.py` (`evaluate_usage_limit_restriction`) |
-| Reset task | `marketplace/tasks.py` (`lift_reset_spending_limit_restrictions`) |
-| Report handlers | `marketplace/handlers.py` (`evaluate_usage_limit_on_*_report`) |
+| Restriction and resume time | `marketplace/usage/utils.py` (`evaluate_usage_limit_restriction`) |
+| Reset task | `marketplace/usage/tasks.py` (`lift_reset_spending_limit_restrictions`) |
+| Report handlers | `marketplace/usage/handlers.py` (`evaluate_usage_limit_on_*_report`) |
 
 ---
 
