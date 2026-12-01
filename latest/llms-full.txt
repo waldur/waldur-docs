@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-01T18:59:04.326425Z
+Generated: 2026-12-01T21:44:18.151212Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -7095,24 +7095,49 @@ docker compose down
 
 ## Logs
 
-Logs emitted by the containers are collected and saved in the `waldur_logs` folder. You can change the location by
-editing environment variable (`.env`) and updating `LOG_FOLDER` value.
+Containers log to Docker's `json-file` driver. Read the logs with:
 
-The log files are owned by `root`. New log files are created with mode `0600` and new subfolders with
-mode `0750`, so reading them on the host requires `root`. Files and folders created before the upgrade
-to `docker-logger` v1.4.1 keep their old modes (`0644` and `0755`).
+```bash
+docker compose logs -f waldur-mastermind-api
+docker compose logs --since 1h waldur-mastermind-worker
+```
 
-The `logger` container resets the ownership of everything under `LOG_FOLDER` to `root` every time it
-starts. That includes automatic restarts under `restart: always`, so ownership changed on the host,
-for example for a log shipper, does not last. Give such a reader access through `root` group
-membership or ACLs instead.
+Each container's log is rotated at `DOCKER_LOG_MAX_SIZE` (default `50m`), keeping
+`DOCKER_LOG_MAX_FILE` files (default `5`), so each container uses at most about
+250 MB of disk for it by default. The settings are in `.env`; containers pick up
+a change when they are recreated (`docker compose up -d`).
 
-Each time `logger` starts, it re-reads the last 10 lines of every container it follows, so a restart
-repeats up to 10 lines per log file.
+To keep logs longer or collect them centrally, use another
+[Docker logging driver](https://docs.docker.com/engine/logging/configure/)
+(`journald`, `syslog`, `fluentd`, `gelf`, ...), or point a log shipper at the
+json-file logs (`docker inspect --format '{{.LogPath}}' <container>`). Setting
+a driver in `/etc/docker/daemon.json` has no effect here: `docker-compose.yml`
+sets `json-file` on every service.
 
-Docker also keeps its own log of each container, the one `docker logs` shows. It is rotated at
-`DOCKER_LOG_MAX_SIZE` (default `50m`), keeping `DOCKER_LOG_MAX_FILE` files (default `5`) per
-container, so each container uses at most about 250 MB of disk for it by default.
+Change the driver in `docker-compose.override.yml` instead, which Compose reads
+next to `docker-compose.yml` and which git does not track, so upgrades do not
+conflict with it. List every service there; `docker compose --profile '*'
+config --services` prints them. When the driver changes, Compose drops the
+`json-file` options. For example, to send the logs to the host's journal:
+
+```yaml
+x-journald:
+  &journald
+  driver: journald
+  options:
+    tag: "{{.Name}}"
+
+services:
+  waldur-db:
+    logging: *journald
+  waldur-queue:
+    logging: *journald
+  # ... and so on for every service
+```
+
+Then read them with `journalctl CONTAINER_NAME=waldur-mastermind-api`.
+Retention follows the journal's own settings. `docker compose logs` keeps
+working with `journald`.
 
 ## Known issues
 
@@ -7183,9 +7208,7 @@ it; this lists the services that still mount it:
 docker compose config --format json | python3 -c 'import json, sys; print([n for n, s in json.load(sys.stdin)["services"].items() if "/var/run/docker.sock" in [v.get("source") for v in s.get("volumes", [])]])'
 ```
 
-It should print `['logger']` only. The `logger` service keeps the socket on
-purpose: it reads the other containers' logs through it. It runs no Waldur
-code and takes no requests.
+It should print `[]`.
 
 If the override file also mounts the terms of service and privacy policy (see
 below), list the `tmpfs` entry next to those mounts under
@@ -7212,9 +7235,13 @@ git fetch --tags
 git checkout <new release tag>
 # set the image tags in .env, then:
 docker compose pull
-docker compose down
+docker compose down --remove-orphans
 docker compose up -d
 ```
+
+`--remove-orphans` also removes containers of services that the new release no
+longer defines. Pass the same `-f` files and `--profile` flags you run the stack
+with, or Compose treats their containers as orphans too.
 
 If you have changed files the repository tracks, such as
 `config/waldur-mastermind/override.conf.py` or `whitelabeling.yaml`, `git
@@ -7249,6 +7276,31 @@ Recently added or renamed:
 - `languages.yaml` — added. Must exist; ships fully commented out, which is a
   valid empty file. It seeds the language list on first start only, so language
   toggles changed in the UI are no longer reverted on restart.
+
+### Logger service removed
+
+The `logger` service and the `LOG_FOLDER` setting are gone; container logs stay
+in Docker's own rotated logs (see [Logs](#logs)). When upgrading from a release
+that had it:
+
+- Remove the old `logger` container. A plain `docker compose down` leaves it
+  running now that `docker-compose.yml` no longer defines it, so either use
+  `--remove-orphans` as shown above, or remove just this container, then its
+  image:
+
+  ```bash
+  docker rm -f logger
+  docker image rm umputun/docker-logger:v1.4.1
+  ```
+
+  With `DOCKER_REGISTRY_PREFIX` set, add the prefix to the image name;
+  `docker images | grep docker-logger` shows it.
+
+- Nothing writes to the `waldur_logs` folder any more. Archive or delete it; its
+  files are owned by `root`, so this needs `sudo`.
+- A log shipper reading `waldur_logs` must move to a Docker logging driver or to
+  the json-file logs, as described in [Logs](#logs).
+- Remove `LOG_FOLDER` from your `.env`; nothing reads it.
 
 ## Upgrade Instructions for PostgreSQL Images
 
@@ -52237,12 +52289,58 @@ Nextcloud Group Folder. Login is via Keycloak OIDC.
 
 ## Prerequisites
 
+The [setup guide](docs/setup/index.md) walks through the whole integration — Keycloak client,
+Nextcloud, the Waldur offering and the agent — with screenshots.
+
 Install and enable in Nextcloud admin:
+
 - **User OIDC** app (`user_oidc`) — configure to point at your Keycloak realm
-- **Group Folders** app (`groupfolders`)
+- **Team folders** app (`groupfolders`, called Group Folders before Nextcloud 31)
 
 In the OIDC provider settings, set the user ID attribute to `preferred_username`
-(matches the Keycloak username that the site-agent uses when calling the OCS API).
+(matches the Keycloak username that the site-agent uses when calling the OCS API),
+and turn off "unique user id". With it on, `user_oidc` stores each user under a
+hash of the provider id and subject, and the usernames the agent sends match no one.
+
+The usernames the agent sends are the offering usernames, so the offering's username
+generation policy must produce the Keycloak `preferred_username` (usually "Waldur username"),
+and "Enable automatic creation of offering users" must be on.
+
+When `preprovision_users` is enabled, the agent creates accounts through
+`user_oidc`'s provisioning API (`POST /ocs/v2.php/apps/user_oidc/api/v1/user`,
+**user_oidc 6.1.0 or newer**), not core `POST /cloud/users`. The account belongs
+to the OIDC provider: no password (login cannot bypass the identity provider and
+its MFA), no welcome email, no password reset. The user's first OIDC login lands
+in the same account, because `user_oidc` looks users up by provider and uid claim
+value in both cases. Set `oidc_provider_id` to the provider's numeric id:
+
+```bash
+occ user_oidc:provider    # the "id" column of your Keycloak provider
+```
+
+`user_oidc` does not check that id: for an unknown provider, or with "unique user id"
+on, it creates the account under a sha256 hash, which the agent could add to the group
+but never remove again. The agent therefore reads the provider from user_oidc's admin
+listing before pre-provisioning and pre-provisions nobody while the provider is missing
+or has "unique user id" on (re-checked on every sync, so no restart is needed after the
+fix). If an account still comes back under another uid, it is not added to the group and
+the error names the stray account to delete. `waldur_site_diagnostics` runs the same check.
+
+With "unique user id" off, a Keycloak user whose username equals a local Nextcloud account
+logs in as that account. Turn off soft auto-provisioning, and with `preprovision_users`
+consider letting only the agent create accounts:
+
+```bash
+occ config:system:set user_oidc soft_auto_provision --value=false --type=boolean
+occ config:system:set user_oidc disable_account_creation --value=true --type=boolean
+```
+
+Until a user's first login, the display name and email of a pre-provisioned account are
+the ones Waldur holds; the login replaces them with the Keycloak claims mapped in the
+provider settings.
+
+The admin account in `admin_username` must be a Nextcloud admin (the provisioning
+endpoint and the provider listing are admin-only).
 
 ## Configuration example
 
@@ -52269,6 +52367,8 @@ offerings:
       group_prefix: "waldur-"          # prefix for auto-created groups
       default_storage_quota_gb: 25     # fallback if plan has no storage limit (GiB)
       allow_resharing: false           # allow users to reshare folder contents
+      preprovision_users: false        # create Nextcloud accounts before first login
+      oidc_provider_id: 1              # user_oidc provider id; required with preprovision_users
     backend_components:
       storage:
         # Quota values are in GiB (1 GiB = 1024³ bytes), consistent with how
@@ -52289,6 +52389,8 @@ offerings:
 | `group_prefix` | `"waldur-"` | Prefix prepended to every auto-created group name |
 | `default_storage_quota_gb` | `25` | Fallback quota (GiB) when the Waldur plan has no storage limit |
 | `allow_resharing` | `false` | If `false`, group members cannot reshare folder contents |
+| `preprovision_users` | `false` | Create accounts via user_oidc before the group add (purchase before first login) |
+| `oidc_provider_id` | — | user_oidc provider id (`occ user_oidc:provider`); required with `preprovision_users` |
 
 The agent does not expand `${VAR}` references in its configuration file; write the values
 in, or generate the file from a template at deploy time. The settings are validated by
@@ -52320,6 +52422,379 @@ but stale team (new member not yet committed) breaks on the first attempt.
 
 ```bash
 cd plugins/nextcloud && uv run pytest tests/
+```
+
+---
+
+### Nextcloud Storage Setup Guide
+<!-- Source: docs/admin-guide/providers/site-agent/plugins/nextcloud/docs/setup/index.md -->
+
+# Nextcloud Storage Setup Guide
+
+This guide sets up a Waldur offering that sells shared Nextcloud storage. Each order becomes a Nextcloud
+Team folder (Group Folders app) with the ordered quota, the project team gets access to it, and users log
+in to Nextcloud through the same Keycloak realm as Waldur.
+
+With `preprovision_users` on, the site agent creates each member's Nextcloud account as soon as they get
+access in Waldur, so a user who orders storage before ever opening Nextcloud finds the folder waiting at
+their first login.
+
+The screenshots were taken on a local stack: Nextcloud 31.0.14 with `user_oidc` 8.13.0 and Team folders
+(`groupfolders`), Keycloak 26.0.7, and Waldur `develop` (December 2026).
+
+## How it works
+
+```text
+Waldur order / team change
+        │
+        ▼
+waldur-site-agent (nextcloud backend) ── OCS API as a Nextcloud admin ──▶ Nextcloud
+        │                                                                 ├─ group  waldur-<resource uuid>
+        │                                                                 ├─ Team folder, quota from the order
+        │                                                                 └─ accounts, created through user_oidc
+        ▼
+first login: Nextcloud ──OIDC──▶ Keycloak ──▶ back into the account the agent created
+```
+
+| Waldur | Nextcloud |
+|---|---|
+| Resource | Group `waldur-<resource uuid>` and a Team folder `<project>/<resource>-<uuid prefix>` |
+| Storage limit (GiB) | Team folder quota |
+| Offering user (username) | Account with that uid, created through `user_oidc` |
+| Project member added / removed | Account added to / removed from the group |
+
+The account is created through `user_oidc`'s provisioning API, so it belongs to the identity provider:
+it has no password, no welcome email is sent, and the user's first Keycloak login lands in it because
+`user_oidc` finds the account by provider and uid claim.
+
+## Prerequisites
+
+- Nextcloud 29 or newer, served over HTTPS, with an admin account (or app password) for the agent.
+- The **OpenID Connect user backend** app (`user_oidc`) **6.1.0 or newer**, and **Team folders**
+  (`groupfolders`; called Group Folders before Nextcloud 31).
+- A Keycloak realm that Waldur users sign in with, so a Waldur username and the Keycloak
+  `preferred_username` are the same string.
+- A Waldur organization registered as a service provider, and the site agent installed with the
+  `waldur-site-agent-nextcloud` plugin.
+
+## Step 1: Create the Keycloak client
+
+In the realm your users sign in with, create an **OpenID Connect** client for Nextcloud:
+
+| Field | Value |
+|---|---|
+| Client ID | `nextcloud` |
+| Client authentication | On (confidential client) |
+| Authentication flow | Standard flow only |
+| Valid redirect URIs | `https://<nextcloud>/apps/user_oidc/code` (plus `/index.php/…` without pretty URLs) |
+| Web origins | `https://<nextcloud>` |
+
+Copy the client secret from the **Credentials** tab.
+
+[Image: Keycloak client for Nextcloud]
+
+## Step 2: Configure Nextcloud
+
+### 2.1 Install the apps
+
+```bash
+occ app:install user_oidc
+occ app:install groupfolders
+```
+
+### 2.2 Register Keycloak as an OpenID Connect provider
+
+```bash
+occ user_oidc:provider keycloak \
+  --clientid=nextcloud \
+  --clientsecret='<client secret>' \
+  --discoveryuri=https://<keycloak>/realms/<realm>/.well-known/openid-configuration \
+  --mapping-uid=preferred_username \
+  --mapping-email=email \
+  --mapping-display-name=name \
+  --unique-uid=0
+```
+
+Two settings matter for the agent:
+
+- **User ID mapping** must be `preferred_username`: the account's uid is then the Keycloak username, which
+  is the name Waldur sends.
+- **Use unique user ID** must be **off**. With it on, `user_oidc` stores every account under a hash of
+  provider and user id, and the agent refuses to pre-provision (see [Troubleshooting](#troubleshooting)).
+
+The same settings in **Administration settings → OpenID Connect**:
+
+[Image: Registered OpenID Connect provider]
+
+[Image: User ID mapping and unique user ID]
+
+Note the provider's numeric id, which goes into the agent configuration as `oidc_provider_id`:
+
+```console
+$ occ user_oidc:provider
++----+------------+---------------------------------------------------------------+-----------+
+| ID | Identifier | Discovery endpoint                                            | Client ID |
++----+------------+---------------------------------------------------------------+-----------+
+| 1  | keycloak   | https://<keycloak>/realms/<realm>/.well-known/openid-configuration | nextcloud |
++----+------------+---------------------------------------------------------------+-----------+
+```
+
+### 2.3 Harden account matching
+
+With "unique user ID" off, a Keycloak user whose username equals an existing local Nextcloud account
+**logs in as that account** — on a default install, a Keycloak user called `admin` becomes the Nextcloud
+admin. Turn off soft auto-provisioning, which is what links the two, and let only the agent create
+accounts:
+
+```bash
+occ config:system:set user_oidc soft_auto_provision --value=false --type=boolean
+occ config:system:set user_oidc disable_account_creation --value=true --type=boolean
+```
+
+| Setting | Effect |
+|---|---|
+| `soft_auto_provision=false` | A login whose uid matches a local account is refused ("user conflict"), not merged |
+| `disable_account_creation=true` | A Keycloak user Waldur has not provisioned cannot create an account by logging in |
+
+Both were checked on the stack above: the provisioning API and the accounts it created keep working.
+Leave `disable_account_creation` off if people outside Waldur also use this Nextcloud.
+
+## Step 3: Create the offering in Waldur
+
+### 3.1 New offering
+
+In the service provider's organization open **Service provider → Service catalog → Offerings** and click
+**Add**:
+
+| Field | Value |
+|---|---|
+| Name | `Nextcloud Storage` |
+| Category | `Storage` |
+| Type | `Waldur site agent` |
+
+[Image: New offering dialog]
+
+The offering UUID in the editor's URL is the agent's `waldur_offering_uuid`.
+
+### 3.2 Offering users
+
+Under **Edit → Integration → User management**:
+
+- **Offering users → Enable automatic creation of offering users**: on. Without it a project member gets
+  no offering user and is never synced.
+- **Accounts → Username generation policy**: a policy that yields the Keycloak `preferred_username`. When
+  Waldur users sign in through the same realm, that is **Waldur username**.
+
+[Image: Automatic creation of offering users]
+
+[Image: Username generation policy]
+
+The agent provisions Nextcloud accounts under the offering username, never the Waldur username, and only
+for offering users in state OK.
+
+### 3.3 Storage component and plan
+
+Under **Accounting → Components**, add one component:
+
+| Field | Value |
+|---|---|
+| Name / type | `Storage` / `storage` |
+| Billing type | Limit-based |
+| Unit | `GiB` |
+
+[Image: Storage component]
+
+Add a plan under **Accounting → Plans** with a price per GiB, then **Activate** the offering.
+
+[Image: Plan with a price per GiB]
+
+## Step 4: Configure the site agent
+
+```yaml
+offerings:
+  - name: "Nextcloud Storage"
+    waldur_api_url: "https://waldur.example.com/api/"
+    waldur_api_token: "<site agent token>"
+    waldur_offering_uuid: "<offering uuid>"
+    backend_type: "nextcloud"
+    order_processing_backend: "nextcloud"
+    membership_sync_backend: "nextcloud"
+    reporting_backend: "nextcloud"
+    stomp_enabled: true
+    backend_settings:
+      nextcloud_url: "https://nextcloud.example.com"
+      admin_username: "waldur-agent"
+      admin_password: "<app password>"
+      group_prefix: "waldur-"
+      default_storage_quota_gb: 25
+      allow_resharing: false
+      preprovision_users: true
+      oidc_provider_id: 1
+    backend_components:
+      storage:
+        measured_unit: "GiB"
+        accounting_type: "limit"
+        label: "Storage"
+        unit_factor: 1
+```
+
+`admin_username` must be a Nextcloud admin: the provisioning API and the provider listing are admin-only.
+Prefer an app password (**Personal settings → Security → Devices & sessions**) to the account password.
+
+Check the configuration before starting the agent:
+
+```console
+$ waldur_site_diagnostics -c waldur-site-agent-config.yaml
+...
+=== Nextcloud Backend Diagnostics ===
+Pre-provision users: True
+user_oidc provider keycloak (id 1) maps uid to 'preferred_username'; pre-provisioning enabled
+user_oidc provider 1 usable: True
+```
+
+Diagnostics fail if `oidc_provider_id` names no provider or the provider has "unique user ID" on.
+
+## Step 5: Order storage
+
+A project member orders the offering from the service catalog and sets the storage limit:
+
+[Image: Order form]
+
+Depending on the organization's settings the order waits for consumer and provider approval. Once approved,
+the agent creates the group and the Team folder, pre-provisions the project team and adds them to the
+group. The resource turns **OK**; its backend id is the Team folder id.
+
+[Image: Resource in Waldur]
+
+The agent log for the order:
+
+```text
+Created Nextcloud folder 1 ('Demo Project/team-share-8458ef69') for resource 8458ef69-… with 10 GiB quota
+Team members at resource creation: count=2, usernames=['manager', 'member']
+user_oidc provider keycloak (id 1) maps uid to 'preferred_username'; pre-provisioning enabled
+Pre-provisioned Nextcloud user manager (uid manager)
+Added user manager to group waldur-8458ef69-b00b-4ca4-8b91-894e6f9ff483
+Pre-provisioned Nextcloud user member (uid member)
+Added user member to group waldur-8458ef69-b00b-4ca4-8b91-894e6f9ff483
+```
+
+In Nextcloud the accounts exist before anyone has logged in, and the folder carries the ordered quota:
+
+[Image: Pre-provisioned accounts]
+
+[Image: Team folder with quota]
+
+```console
+$ occ user:info manager --output=json_pretty
+{
+    "user_id": "manager",
+    "display_name": "Project Manager",
+    "email": "manager@demo.waldur.com",
+    ...
+    "groups": [
+        "waldur-8458ef69-b00b-4ca4-8b91-894e6f9ff483"
+    ],
+    ...
+    "first_seen": "never",
+    "last_seen": "never",
+    ...
+    "backend": "user_oidc"
+}
+```
+
+`backend: user_oidc` and `first_seen: never` are what pre-provisioning produces: an account of the identity
+provider that has not been used yet.
+
+## Step 6: First login
+
+The user picks **Login with keycloak** (the button shows the provider's identifier) and signs in:
+
+[Image: Nextcloud login page]
+
+[Image: Keycloak sign-in]
+
+They land in the pre-provisioned account — same uid, same group — and find the folder under
+**Team folders**:
+
+[Image: The team folder after the first login]
+
+## Team changes
+
+Membership sync (or STOMP events) keeps the group in line with the project team. Adding `owner` to the
+project and removing `member`:
+
+```text
+Resource stale usernames (1): member
+Pre-provisioned Nextcloud user owner (uid owner)
+Added user owner to group waldur-8458ef69-b00b-4ca4-8b91-894e6f9ff483
+Removed user member from group waldur-8458ef69-b00b-4ca4-8b91-894e6f9ff483
+```
+
+Removal takes the user out of the group, so the folder disappears from their files; the account itself
+stays, since the user may own other files. Terminating the resource deletes the Team folder and the group.
+
+## Troubleshooting
+
+### `oidc_provider_id=… matches no user_oidc provider`
+
+`user_oidc` does not check the provider id it is given: for an unknown id it would create the account
+under a hash. The agent therefore reads the provider list first and pre-provisions nobody until the id
+matches. Fix `oidc_provider_id` (`occ user_oidc:provider`); no restart is needed.
+
+### `… has 'unique user id' on … not pre-provisioning users`
+
+Turn the setting off: `occ user_oidc:provider keycloak --unique-uid=0`. Accounts created while it was on
+are named by hashes and are not linked to the usernames Waldur sends.
+
+### `user_oidc created the account for alice as '5f2b9c…', not as the username`
+
+The account was created under a hash, typically on a `user_oidc` release without the provider listing,
+so the up-front check could not run. The agent does not add it to the group: access granted to a hash
+could never be removed again. Fix the provider, then delete the stray account with the command from the
+log line (`occ user:delete <uid>`).
+
+### "You must access Nextcloud with HTTPS to use OpenID Connect"
+
+`user_oidc` refuses OIDC logins over plain HTTP. Serve Nextcloud over HTTPS, or set `overwriteprotocol`
+to `https` behind a TLS-terminating proxy. For a throwaway local test only:
+`occ config:app:set user_oidc allow_insecure_http --value=1 --type=boolean --lazy`.
+
+### Login refused with "user conflict"
+
+With `soft_auto_provision=false`, a Keycloak user whose username matches a local (non-OIDC) Nextcloud
+account cannot log in. That is the protection from [step 2.3](#23-harden-account-matching). Rename the
+local account or the Keycloak user.
+
+### The folder is missing for a user
+
+- Is the user's offering user in state OK, and is its username their Keycloak `preferred_username`?
+  The agent provisions and adds the offering username only.
+- A WebDAV client that opens a path inside the folder directly, without ever listing the root, can get a
+  404 right after being added to the group; Nextcloud refreshes a user's mounts on a root listing, which
+  the web UI and desktop clients do.
+
+## Reproducing this setup locally
+
+The screenshots come from this stack; HTTPS is replaced by `allow_insecure_http`, which is for local
+testing only. Keycloak is reached as `host.docker.internal:18180` from both the browser and the Nextcloud
+container (map that name to `127.0.0.1` on the host).
+
+```bash
+docker network create nc
+docker run -d --name kc --network nc -p 18180:8080 \
+  -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin \
+  -e KC_HOSTNAME=http://host.docker.internal:18180 quay.io/keycloak/keycloak:26.0.7 start-dev
+docker run -d --name nc --network nc -p 18181:80 --add-host host.docker.internal:host-gateway \
+  -e SQLITE_DATABASE=nc -e NEXTCLOUD_ADMIN_USER=admin -e NEXTCLOUD_ADMIN_PASSWORD=adminpass123 \
+  -e NEXTCLOUD_TRUSTED_DOMAINS=localhost nextcloud:31-apache
+```
+
+Then follow steps 1–6 with `http://localhost:18181` as the Nextcloud URL (`docker exec -u www-data nc php occ …`
+for the `occ` commands), and create Keycloak users with the same usernames as the Waldur users. After
+installing `user_oidc` in step 2.1, allow plain HTTP:
+
+```bash
+docker exec -u www-data nc php occ config:app:set user_oidc allow_insecure_http --value=1 --type=boolean --lazy
 ```
 
 ---
@@ -66418,6 +66893,7 @@ With this configuration:
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `is_resource_termination_date_required` | boolean | `false` | Require end date when ordering |
+| `is_order_start_date_required` | boolean | `false` | Require start date when ordering a new resource; takes effect only when `ENABLE_ORDER_START_DATE` is on |
 | `default_resource_termination_offset_in_days` | integer | none | Default days until termination from order date |
 | `max_resource_termination_offset_in_days` | integer | none | Maximum days until termination allowed |
 | `latest_date_for_resource_termination` | date | none | Hard deadline for all resource terminations |
@@ -78884,7 +79360,7 @@ flowchart TD
     composition["composition (waldur_core.server, waldur_mastermind.demo_presets)"]
     integrations["integrations (auth, cloud/compute providers, marketplace_* bridges)"]
     supporting["supporting (invoices, billing, proposal, policy, support, chat, ...)"]
-    marketplace["marketplace (marketplace + 15 domain submodules, marketplace_metrics)"]
+    marketplace["marketplace (marketplace + 16 domain submodules, marketplace_metrics)"]
     tenancy["tenancy (structure, quotas, users, onboarding, checklist, changelog)"]
     kernel["kernel (core, permissions, logging, configuration, media, common)"]
 
@@ -79017,7 +79493,7 @@ violations** across all 6 layers.
 
 ### Phase 5: Marketplace Vertical Domain Modularization (completed)
 
-`waldur_mastermind.marketplace` has been split vertically into 15 cohesive
+`waldur_mastermind.marketplace` has been split vertically into 16 cohesive
 domain submodules inside the single existing `marketplace` Django app (zero
 Django migrations, preserving `app_label = "marketplace"`, Celery task names,
 signal `dispatch_uid`s, and OpenAPI schema):
@@ -79041,6 +79517,8 @@ signal `dispatch_uid`s, and OpenAPI schema):
   - `waldur_mastermind.marketplace.catalog`
   - `waldur_mastermind.marketplace.resources`
   - `waldur_mastermind.marketplace.orders`
+- **Reporting (read-only aggregates over the domains above; nothing depends on it)**:
+  - `waldur_mastermind.marketplace.stats`
 
 Root `waldur_mastermind.marketplace` serves as a thin Django app shell
 (`apps.py`, `urls.py`, `hooks.py`, shared metadata/enums). Four root modules
@@ -106820,6 +107298,10 @@ If the **Email** section says **Chat email isn't available**, the operator
 of your Waldur has not switched chat email on, and you cannot choose a level.
 Pausing still works.
 
+If **Notification settings** shows only **Rooms**, the operator has switched
+chat notifications off: Waldur then shows no pop-ups or desktop notifications
+and sends no chat email.
+
 ### Pausing
 
 Under **Pause** in [Notification settings](#notification-settings), choose
@@ -122034,8 +122516,10 @@ stay in `creating` and nobody is invited. It also adds `host.docker.internal`,
 the name Tuwunel reaches Waldur by, to `ALLOWED_HOSTS`, and defaults the
 LiveKit Constance keys to the stack's key, secret and URLs. If you run a
 Celery worker instead, add `host.docker.internal` to `ALLOWED_HOSTS` yourself.
-The bot waits until the homeserver and the appservice token are configured,
-so it can start before the appservice is set up. Without it, commands go
+The bot waits until `MATRIX_ENABLED` is on and the homeserver and the
+appservice token are configured, so it can start before the appservice is set
+up. Switching `MATRIX_ENABLED` off stops it within 30 seconds, and it waits
+again until chat is switched back on. Without it, commands go
 unanswered and **Matrix bot running** fails in **Diagnostics**.
 
 Health check:
@@ -122872,11 +123356,34 @@ notifications from their browser while Waldur is in the background. What
 members see and choose is described in the end-user guide's
 [Chat notifications](../user-guide/end-users/chat-notifications.md).
 
+### Switching chat notifications on
+
+`MATRIX_CHAT_NOTIFICATIONS_ENABLED` (**Administration → Configuration → Matrix chat**,
+off by default) is staff's switch for all of them: pop-ups in Waldur, desktop
+notifications, the offer of desktop notifications beside the composer, and
+chat email. While it is off:
+
+- Waldur shows no chat pop-ups or desktop notifications, and **Notification
+  settings** holds only the room levels, which belong to the chat itself.
+- Nothing is recorded for chat email, and the next mail run (every 5
+  minutes) drops what was waiting, unread messages for level **Mentions and a
+  daily summary** included. Switching it on again therefore mails nothing old,
+  once that run has happened.
+- Members can't change their chat email level or pause; the API answers `409`.
+
+Chat itself, room levels and unread counts are not affected, nor is an old
+mail's unsubscribe link. With `MATRIX_ENABLED` off the same holds: nothing is
+recorded or mailed, what was waiting is dropped, and the bot stops until chat is
+on again, so mentions sent meanwhile are never mailed.
+Homeport reads the setting when it loads, so open tabs follow a change after
+a reload.
+
 ### The chat email notification
 
 Chat email is the `matrix_chat.chat_digest` notification: one mail per person
-listing every project room with something waiting for them. It is switched on
-and off like any other notification, by staff under **Support → User
+listing every project room with something waiting for them. It needs
+`MATRIX_CHAT_NOTIFICATIONS_ENABLED` on as well; this second switch turns chat
+email alone off. It is switched on and off like any other notification, by staff under **Support → User
 management → Notifications**, or in `notifications.json` (the
 `waldur.notifications` map in the Helm chart's values); see
 [Enabling notifications](mastermind-configuration/email.md#3-enabling-notifications).
@@ -122884,7 +123391,8 @@ management → Notifications**, or in `notifications.json` (the
 - **It starts disabled**, on fresh installs and upgrades alike, like every
   other notification. To offer chat email, list
   `"matrix_chat.chat_digest": true` in `notifications.json` or switch it on
-  under **Notifications**.
+  under **Notifications**. While it is disabled, nothing is recorded for it,
+  and what was waiting is dropped.
 - **Every member starts at level Off** and opts in under **Email** in the
   chat's **Notification settings**, so enabling the notification mails nobody
   until they do. While it is disabled, that section says **Chat email isn't

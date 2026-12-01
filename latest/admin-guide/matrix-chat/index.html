@@ -8409,6 +8409,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#switching-chat-notifications-on" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Switching chat notifications on
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-chat-email-notification" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -11017,6 +11028,154 @@
   
 
       </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_5_5_3_16_2">
+        
+          
+          <label class="md-nav__link" for="__nav_3_5_5_3_16_2" id="__nav_3_5_5_3_16_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Docs
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="6" aria-labelledby="__nav_3_5_5_3_16_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_5_5_3_16_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Docs
+  
+
+          </label>
+          <ul class="md-nav__list">
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_5_5_3_16_2_1">
+        
+          
+          <label class="md-nav__link" for="__nav_3_5_5_3_16_2_1" id="__nav_3_5_5_3_16_2_1_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Setup
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="7" aria-labelledby="__nav_3_5_5_3_16_2_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_5_5_3_16_2_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Setup
+  
+
+          </label>
+          <ul class="md-nav__list">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../providers/site-agent/plugins/nextcloud/docs/setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Nextcloud Storage Setup Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
     </li>
   
 
@@ -24924,6 +25083,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#switching-chat-notifications-on" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Switching chat notifications on
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-chat-email-notification" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -25206,8 +25376,10 @@ stay in <code>creating</code> and nobody is invited. It also adds <code>host.doc
 the name Tuwunel reaches Waldur by, to <code>ALLOWED_HOSTS</code>, and defaults the
 LiveKit Constance keys to the stack's key, secret and URLs. If you run a
 Celery worker instead, add <code>host.docker.internal</code> to <code>ALLOWED_HOSTS</code> yourself.
-The bot waits until the homeserver and the appservice token are configured,
-so it can start before the appservice is set up. Without it, commands go
+The bot waits until <code>MATRIX_ENABLED</code> is on and the homeserver and the
+appservice token are configured, so it can start before the appservice is set
+up. Switching <code>MATRIX_ENABLED</code> off stops it within 30 seconds, and it waits
+again until chat is switched back on. Without it, commands go
 unanswered and <strong>Matrix bot running</strong> fails in <strong>Diagnostics</strong>.</p>
 <p>Health check:</p>
 <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1</span>
@@ -26068,10 +26240,31 @@ details, including how the bot decides which backup it may write into.</p>
 notifications from their browser while Waldur is in the background. What
 members see and choose is described in the end-user guide's
 <a href="../../user-guide/end-users/chat-notifications/">Chat notifications</a>.</p>
+<h3 id="switching-chat-notifications-on">Switching chat notifications on</h3>
+<p><code>MATRIX_CHAT_NOTIFICATIONS_ENABLED</code> (<strong>Administration → Configuration → Matrix chat</strong>,
+off by default) is staff's switch for all of them: pop-ups in Waldur, desktop
+notifications, the offer of desktop notifications beside the composer, and
+chat email. While it is off:</p>
+<ul>
+<li>Waldur shows no chat pop-ups or desktop notifications, and <strong>Notification
+  settings</strong> holds only the room levels, which belong to the chat itself.</li>
+<li>Nothing is recorded for chat email, and the next mail run (every 5
+  minutes) drops what was waiting, unread messages for level <strong>Mentions and a
+  daily summary</strong> included. Switching it on again therefore mails nothing old,
+  once that run has happened.</li>
+<li>Members can't change their chat email level or pause; the API answers <code>409</code>.</li>
+</ul>
+<p>Chat itself, room levels and unread counts are not affected, nor is an old
+mail's unsubscribe link. With <code>MATRIX_ENABLED</code> off the same holds: nothing is
+recorded or mailed, what was waiting is dropped, and the bot stops until chat is
+on again, so mentions sent meanwhile are never mailed.
+Homeport reads the setting when it loads, so open tabs follow a change after
+a reload.</p>
 <h3 id="the-chat-email-notification">The chat email notification</h3>
 <p>Chat email is the <code>matrix_chat.chat_digest</code> notification: one mail per person
-listing every project room with something waiting for them. It is switched on
-and off like any other notification, by staff under <strong>Support → User
+listing every project room with something waiting for them. It needs
+<code>MATRIX_CHAT_NOTIFICATIONS_ENABLED</code> on as well; this second switch turns chat
+email alone off. It is switched on and off like any other notification, by staff under <strong>Support → User
 management → Notifications</strong>, or in <code>notifications.json</code> (the
 <code>waldur.notifications</code> map in the Helm chart's values); see
 <a href="../mastermind-configuration/email/#3-enabling-notifications">Enabling notifications</a>.</p>
@@ -26079,7 +26272,8 @@ management → Notifications</strong>, or in <code>notifications.json</code> (th
 <li><strong>It starts disabled</strong>, on fresh installs and upgrades alike, like every
   other notification. To offer chat email, list
   <code>"matrix_chat.chat_digest": true</code> in <code>notifications.json</code> or switch it on
-  under <strong>Notifications</strong>.</li>
+  under <strong>Notifications</strong>. While it is disabled, nothing is recorded for it,
+  and what was waiting is dropped.</li>
 <li><strong>Every member starts at level Off</strong> and opts in under <strong>Email</strong> in the
   chat's <strong>Notification settings</strong>, so enabling the notification mails nobody
   until they do. While it is disabled, that section says <strong>Chat email isn't
