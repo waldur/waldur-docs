@@ -100,6 +100,38 @@ Choose **Remove external gateway** from the row's action menu and confirm.
     gateway. Waldur will report an error rather than silently dropping
     in‑use floating IPs.
 
+## Which network a VM's floating IP comes from
+
+A tenant can have more than one router, and one subnet can sit on several of
+them — for example an internal router on the subnet's gateway address with the
+internet uplink, and a second router on another address of the same subnet
+with a point‑to‑point uplink. When a VM is ordered with **Auto‑assign floating
+IP** (or the API request names only the subnet), Waldur picks the floating IP's
+network from the subnet's routers:
+
+1. the uplink of the router on the subnet's **gateway IP** — it carries the
+   VM's default route, so replies to the floating IP leave through it;
+2. otherwise a router on the tenant's external network, the router recorded
+   on the subnet, or the router with the lowest OpenStack ID;
+3. if none of the subnet's routers qualifies, the tenant's external network.
+
+A router qualifies only when it has a gateway on a network the provider has
+designated for the tenant: the tenant's own external network, the default
+external network of its organization on the provider (or the provider's
+default), a network shared with all projects, or one shared to the tenant as
+external. A router pointing at any other network is skipped.
+
+The tenant's details in the API show the provider's default as
+`default_external_network_id` and where it comes from as
+`default_external_network_source` (`organization` or `cloud`).
+
+To take the floating IP from a specific uplink, name its OpenStack network ID in
+the API request (the order form does not offer this yet):
+`floating_ips: [{"subnet": "<subnet URL>", "external_network": "<network ID>"}]`.
+The network must be the uplink of a router connected to that subnet, and one you
+are allowed to use. It applies to a new floating IP only, not together with an
+existing one chosen by URL or address.
+
 ## Who can do what
 
 The basic operation — set or remove the gateway, choose which network to use —

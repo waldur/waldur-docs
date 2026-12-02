@@ -184,6 +184,21 @@ network to connect to in the following order:
 The tenant's default router is then connected to the resolved external network, and the
 tenant's external network reference is recorded for floating IP allocation.
 
+A VM's floating IP does not always come from that network. Waldur takes the uplink of a
+router connected to the VM's subnet — the router on the subnet's gateway IP when there are
+several — as long as the network is designated for the tenant: the tenant's own network, the organization's
+external network on the provider (which replaces the provider's default for that
+organization), the provider's default, a network marked shared in Neutron, or one shared to
+the tenant as external. External networks are usually `router:external` without Neutron's
+`shared` flag, so the defaults above are what make a router's uplink usable. A router whose
+gateway points at any other non-shared network is skipped; another designated router of the
+subnet is used if there is one, and the tenant's network otherwise.
+See [Router external gateway management](../../user-guide/customer-organization/router-external-gateway.md).
+
+A routine tenant pull keeps the stored external network while one of the tenant's routers
+still uses it. The admin action **Attempt to lookup and set external network id of the
+connected router** replaces it with the uplink of the router on a subnet's gateway IP.
+
 ## Networks shared by projects Waldur does not manage
 
 Providers often keep shared networks — a provider LAN, a storage network — in the cloud's
