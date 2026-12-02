@@ -104,9 +104,10 @@ made the change, so invoices cannot be redirected unnoticed.
     Enable `invoices.invoice_emails_changed` whenever `invoices.notification` is enabled; otherwise invoice
     recipients can be changed without the owners being told.
 
-The field is shown where the deployment emails invoices automatically, which operators enable with the
-`send_customer_invoices` feature of the Helm chart. Staff always see it, because they can send an invoice
-by hand from the invoice page. A list that is already set stays visible to everyone who can edit the
+The field is shown where invoices are emailed automatically: staff enable that with the **Send invoices
+on finalization** setting, see [Invoices (staff)](invoice-management.md#sending-invoices-automatically),
+and operators can also enable it with the `send_customer_invoices` feature of the Helm chart. Staff always
+see it, because they can send an invoice by hand. A list that is already set stays visible to everyone who can edit the
 contact information, so it can always be reviewed and cleared.
 
 ### Access control
