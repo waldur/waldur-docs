@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-02T20:36:37.879964Z
+Generated: 2026-12-02T21:53:34.461650Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -109577,9 +109577,37 @@ each discounted component — see
 
 The questions a customer answers when ordering an offering are configured on the offering's **User input** tab. Each input has a type (for example **String**, **Integer**, **Boolean**, **Select**, **Select multiple options**, **Date**, **Network (CIDR)**, **IPsec VPN**, **Secret** or **Kubernetes Cluster Configuration**), a label, an optional help text, and can be marked required. Inputs on the **Resource options** tab work the same way, except that they cannot be marked required, and their values stay editable on the resource after it is created.
 
+### Grouping inputs into steps
+
+An offering with many inputs is easier to order when related questions are asked together. Each input has a **Group**, and the order form shows every group that holds inputs as its own step, in this order:
+
+| Group | Typical inputs |
+|---|---|
+| **Main** | Name, purpose, anything that does not fit elsewhere |
+| **Cluster / Compute** | The Kubernetes cluster, sizes, counts |
+| **Networking** | Networks, VPNs, addresses |
+| **Access configuration** | Who may log in, from where |
+| **Storage & backups** | Volumes, backup schedules |
+| **Add-ons** | Optional components, such as an ingress controller |
+| **Credentials** | Secrets, keys, certificates |
+| **Security & compliance** | Data classification, audit requirements |
+| **Contacts & support** | Technical contacts, support level |
+| **Billing & contract** | Cost centre, contract reference |
+| **Advanced** | Settings most customers leave as they are |
+
+An input without a group is in **Main**, so an offering whose inputs have none keeps a single step. In the API, the group is the option's `group` key: `main`, `compute`, `networking`, `access`, `storage`, `addons`, `credentials`, `security`, `support`, `billing` or `advanced`. A group whose inputs are all hidden by their **Show only when** rules gets no step until one of them applies. Pick the group in the input's **Add option** or edit dialog; the **Group** column of the **User input** tab shows each input's group. Within a group, the inputs keep their order in the list.
+
+[Image: The Group of an input in its edit dialog]
+
+[Image: Order form with a step per group of inputs]
+
+The ticket of a request-based offering lists the inputs by group too: a text ticket with a heading per group once any answered input is outside **Main**, a [YAML ticket](#tickets-for-request-based-offerings) in group order.
+
+Groups apply to the inputs a customer answers when ordering. Inputs on the **Resource options** tab, and the forms of calls for proposals, stay in one list.
+
 ### Showing an input only when it applies
 
-A follow-up question often only makes sense after a certain answer. Open the input in the **Add option** or edit dialog, and under **Show only when** click **Add rule**:
+A follow-up question often only makes sense after a certain answer. Open the input in the **Add option** or edit dialog, and under **Show only when** click **Add rule**. The controlling input may be in another group. Put it in the same or an earlier group, so the customer answers it before reaching the input it controls.
 
 1. Pick an earlier input. Only **Boolean**, **Select** and **Select multiple options** inputs can control visibility, and the controlling input must come before the dependent one in the list. An earlier **Kubernetes Cluster Configuration** input offers two of its own answers: **Longhorn installed** and **Topology**, listed as, for example, *Kubernetes cluster: Longhorn installed*.
 2. Pick the values that show the input: **Checked** or **Unchecked** for a **Boolean** input or **Longhorn installed**, or one or more choices for a select or **Topology**. A **Boolean** input the customer has not ticked counts as unchecked, and so does a cluster without Longhorn. For **Select multiple options**, the input is shown when any of the picked choices is selected.
@@ -109661,9 +109689,11 @@ The **Kubernetes Cluster Configuration** input lets the customer describe a clus
 
 - **Cluster topology**: how the controller nodes are placed.
 - **Site infrastructure**: whether the customer picks the site of each datacenter and the VPC there is created with the order, whether you fix the sites, or whether the customer deploys into VPCs the project already has.
-- **Controller Node Defaults** and **Load Balancer Defaults**: the size of the controller nodes, and whether clusters get load balancer nodes and of what size.
-- **Worker Node Requirements**: **Minimal vCPUs per Worker** and **Minimal RAM per Worker (GB)**. The order form only offers worker flavors that meet them.
+- **Controller Node Defaults**, **Load Balancer Defaults** and **Firewall Defaults**: the size of the controller nodes, and whether clusters get load balancer and firewall nodes and of what size.
+- **Node Configuration**: whether the customer defines node groups, or only a number of workers on every site.
+- **Worker Node Requirements**: the minimal and maximal vCPUs and RAM of a worker or combined worker + storage node; a maximum left empty sets no limit. The order form only offers flavors within them.
 - **Available Kubernetes Versions**: the versions the customer can pick.
+- **Access rules**: whether customers may set public and administrative access rules.
 - **Egress rules**: whether customers may restrict the outbound traffic of their clusters.
 
 Waldur collects and checks the configuration and stores it with the order. Your automation builds the cluster from it, applying the access and egress rules too.
@@ -109703,7 +109733,7 @@ With the sites fixed, the customer in the order form:
 
 - sees each datacenter's site as **Set by the service provider**, without a way to change it. The customer does not need access to the OpenStack offerings themselves.
 - defines the node groups once, under **Node groups (all sites)**. Every site gets the same node groups, with the same number of nodes and disks, and the other datacenters list them read-only.
-- picks each node group's flavor from the flavors every site has: the same flavor name with the same vCPUs and RAM on each site. Each site is then deployed with its own flavor of that name. Worker flavors below your **Worker Node Requirements** are not offered.
+- picks each node group's flavor from the flavors every site has: the same flavor name with the same vCPUs and RAM on each site. Each site is then deployed with its own flavor of that name. Worker flavors outside your **Worker Node Requirements** are not offered.
 
 [Image: Order form with the sites set by the provider and the node groups defined once for all sites]
 
@@ -109716,7 +109746,7 @@ A flavor counts only when Waldur knows it on every site, so a flavor you add in 
 
 #### Checks on orders for fixed sites
 
-Besides checking the order form, Waldur checks a cluster on fixed sites when the order is submitted and whenever its configuration is changed later. It is refused when its datacenters are not on your sites in the order you set, when the node groups differ between sites, when a flavor is not that site's own or differs in size between sites, or when a worker flavor is below the minimums.
+Besides checking the order form, Waldur checks a cluster on fixed sites when the order is submitted and whenever its configuration is changed later. It is refused when its datacenters are not on your sites in the order you set, when the node groups differ between sites, when a flavor is not that site's own or differs in size between sites, or when a worker flavor is outside the **Worker Node Requirements**.
 
 #### Change the sites of an offering with running clusters
 
@@ -109735,7 +109765,7 @@ Waldur checks the choice when the order is submitted, edited or approved:
 
 - the VPC must belong to the order's project and be in state OK, and the network and subnet must be the VPC's;
 - the VPC must have the **Instance** and **Volume** offerings Waldur creates for a VPC, as your team creates the nodes and their volumes through them;
-- each node group's flavor must be one of the VPC's site, and worker and combined groups must meet the **Worker Node Requirements**.
+- each node group's flavor must be one of the VPC's site, and worker and combined groups must be within the **Worker Node Requirements**.
 
 It stores with the order the VPC's name and backend ID, its site, the network and subnet with the subnet's CIDR, and the VPC's **Instance** and **Volume** offerings. These are looked up by Waldur, never taken from the form.
 
@@ -109746,13 +109776,49 @@ It stores with the order the VPC's name and backend ID, its site, the network an
 
 Each node group has a profile:
 
-- **Dedicated worker**: runs application pods and services only. Its flavor must meet the **Worker Node Requirements**.
+- **Dedicated worker**: runs application pods and services only. Its flavor must be within the **Worker Node Requirements**.
 - **Dedicated storage**: serves Longhorn distributed storage only, with a **Virtual SAN Disk** in addition to the data disk.
 - **Combined worker + storage**: runs application pods and serves Longhorn storage on the same nodes. It meets the worker requirements, and has a worker's data disk and the virtual SAN disk.
 
 The order form requires at least one dedicated worker or combined group in every datacenter, and, for a cluster with Longhorn, at least three storage or combined nodes in all. Waldur itself checks each group's profile, its virtual SAN disk and, where it picks the flavors, the worker requirements.
 
 [Image: Node group profiles in the Kubernetes order form]
+
+#### Workers per site
+
+Node groups let the customer build each datacenter from dedicated worker, storage and combined groups. Many clusters need less: a number of workers and their size. For those, set **Node configuration** to **Workers per site**, with optional **Minimal workers per site** (1 when empty) and **Maximal workers per site** (up to 100; no limit when empty).
+
+[Image: Node configuration set to workers per site, with the bounds of the count]
+
+The order form then asks only for:
+
+- **Workers per site**: one number used on every site. On a three-site cluster, 1 means three workers in all.
+- **Worker flavor**: one flavor name, from the flavors every site of the cluster has with the same vCPUs and RAM, within your **Worker Node Requirements**. With sites the customer picks, the list appears once every site is picked.
+
+[Image: Order form asking for a number of workers per site and one flavor]
+
+There are no node groups to define and no Longhorn. Waldur stores the cluster as one worker group per datacenter, with the same count, that site's own flavor of the picked name and your default worker disks, so the ticket and your automation read it as any other cluster. It also stores `node_configuration: workers_per_site`, so your automation can tell the two apart.
+
+Waldur checks such an order on submission and on later changes: one worker group per datacenter, the same count within your bounds on every site, the same flavor name, and no Longhorn. Where the customer picks the sites, each must be an OpenStack tenant offering the organization may order, a different one for each datacenter, and each flavor must be that site's own and the same size on every site. On approval, Waldur checks the sites and flavors again, but not your bounds or **Worker Node Requirements**, which may have changed since the order was placed. An order in the other form than the offering asks for is refused.
+
+If you change **Node configuration** while clusters exist, editing one of them shows a notice, and the customer switches it to the new form with **Switch to workers per site** or **Switch to node groups** before saving.
+
+!!! note
+    With sites the customer picks, a cluster of workers per site can only be an order input: it cannot be added on the **Resource options** tab or requested in a call for proposals, as both lack the organization Waldur checks the sites against.
+
+#### Load balancer and firewall nodes
+
+**Load Balancer Defaults** and **Firewall Defaults** work the same way. Each mode is one of:
+
+- **Always included**: every cluster gets the nodes.
+- **Customer chooses**: the order form shows **Include load balancer nodes** or **Include firewall nodes**.
+- **Not offered**: no cluster gets them, and orders asking for them are refused.
+
+A cluster gets one such node on a single site, or one on each of three sites, sized by the vCPUs, RAM, system disk and data or logs disk you set. The datacenter cards and the cluster totals include them, and the ticket shows `load_balancer` and, when firewall nodes are offered, `firewall`.
+
+When a mode is left empty, load balancer nodes are always included and firewall nodes are not offered, so offerings from before firewall nodes behave as they did.
+
+[Image: Firewall Defaults with the customer choosing]
 
 #### Cluster add-ons
 
@@ -109766,6 +109832,10 @@ Add-ons such as an ingress controller, kured for coordinated node reboots or Kub
 | Longhorn backups | Boolean | Kubernetes cluster: Longhorn installed is **Checked** |
 
 Longhorn itself stays a choice inside the cluster input, as it depends on the cluster's storage nodes.
+
+#### Access rules
+
+A cluster's **Public access rules** and **Administrative access rules** let the customer list where inbound traffic may come from, for applications and for SSH and the Kubernetes API. Under **Access rules** in the input's settings, switch off **Customers may set public access rules** or **Customers may set administrative access rules** when your platform does not take them, for example when your own firewall decides. The order form then hides that kind, and orders with rules of it are refused. When an existing cluster with such rules is edited, the form shows them with a warning, and the customer removes them to save the cluster.
 
 #### Egress rules
 
