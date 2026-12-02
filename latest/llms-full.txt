@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-02T03:04:38.854682Z
+Generated: 2026-12-02T13:16:38.853198Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -79641,6 +79641,71 @@ Code that registers something when its module loads (`pre_serializer_fields`
 hooks, `structure_filters` backends) lives at the bottom of the defining module,
 and `MarketplaceConfig.ready()` imports that module so every process has it.
 
+`/api/marketplace-provider-offerings/` is served by one viewset whose actions
+belong to several domains, so it is composed in the app shell:
+`waldur_mastermind.marketplace.provider_offerings.ProviderOfferingViewSet`
+mixes each domain's `ProviderOffering<Domain>Mixin` (in that domain's
+`views.py`: `accounts`, `maintenance`, `offering_templates`, `orders`, `posix`,
+`resources`, `site_agent`, `slurm_qos`, `software_catalog`) into
+`catalog.views.BaseProviderOfferingViewSet`, which keeps the offering itself:
+lookup, visibility, lifecycle, components, plans, import and export. A mixin
+carries its actions together with their `<action>_permissions`,
+`<action>_serializer_class` and `access_declarations`
+(`core.access` merges those along the MRO). Every domain depends on `catalog`
+and `catalog` on none of the mixins, so an action that acts on another domain
+goes into that domain's mixin, not into `catalog`. Refer to the composed class
+(`provider_offerings.ProviderOfferingViewSet`), which is the one routed;
+the base class lacks the domain actions.
+
+`/api/marketplace-service-providers/` is composed the same way in
+`waldur_mastermind.marketplace.service_providers.ServiceProviderViewSet`:
+`catalog.views.BaseServiceProviderViewSet` keeps the provider's profile, team,
+API secret code and statistics, and `ServiceProvider<Domain>Mixin`s add the
+account options, offering usernames and robot accounts (`accounts`), the shared
+GLAuth directory (`posix`) and the site agent configuration (`site_agent`).
+
+An offering's detail serializers show data that other domains own
+(`software_catalogs`, `partitions`, `qos_profiles`). `catalog` keeps the names
+in `ProviderOfferingDetailsSerializer.Meta.fields`, so they keep their place in
+the API, and the owning domain fills them in through `pre_serializer_fields`
+(`software_catalog.serializers.add_software_catalogs`,
+`slurm_qos.serializers.add_partitions_and_qos_profiles`).
+`MarketplaceConfig.ready()` connects them with one receiver that checks
+`issubclass` on every call: a signal's sender is the exact class, and
+subclasses such as booking's `OfferingSerializer` are declared in other apps,
+some after `ready()` runs.
+
+`catalog` imports nothing of `site_agent`. The offering stores its agent
+configuration (`Offering.agent_configuration`), but what the configuration may
+hold, who may change which part of it and what a change sets off belong to the
+site agent. `catalog.agent_configuration` declares the port catalog calls
+wherever it reads or writes the value (the serializer field, the type and scope
+checks, the trust check, recording a change, export and import), and
+`site_agent.policy.SiteAgentConfigurationPolicy` implements it.
+`MarketplaceConfig.ready()` registers it. What follows a component rename or
+removal goes through `dependents`: `register_component_renamer` and
+`register_component_remover` are called inside the transaction that changes the
+component, and `api_keys` and `site_agent` register there instead of being
+called from `catalog`.
+
+`catalog` imports no other domain: only the app shell's kernel modules
+(`enums`, `managers`, `plugins`, `models`, ...) and `shared`. What it used to
+call is reached the other way round:
+
+- **Ports** catalog declares and another domain implements, registered in
+  `MarketplaceConfig.ready()`: `catalog.agent_configuration` (`site_agent`) and
+  `catalog.provider_accounts` (`accounts`: username conflicts and adoption when
+  an offering or provider switches to shared accounts).
+- **Signals and registries** catalog fires: `signals.offering_moved`
+  (`posix` re-creates the project groups), `dependents` component renamers and
+  removers (`api_keys`, `site_agent`), and the offering `post_save` that
+  `resources` follows to update the scope's availability.
+- **Composition** in the app shell: `provider_offerings`,
+  `service_providers` and `provider_plans` (`usage` adds `usage_stats`), and
+  the filter backends registered in `ready()` in their old order.
+- Endpoints that were another domain's move there whole:
+  `GlobalCategoriesViewSet` to `resources`, `MarketplaceAPIViewSet` to `usage`.
+
 Every domain submodule is registered in `tach.toml` under `layer = "marketplace"`
 with explicit `depends_on` boundaries enforced by `tach check` and
 `tach check-external` (**83 total modules, 0 upward layer violations**).
@@ -115090,6 +115155,101 @@ All actions performed on behalf of a user are logged with additional context in 
 
 ---
 
+### Invoices (staff)
+<!-- Source: docs/user-guide/staff-users/invoice-management.md -->
+
+# Invoices (staff)
+
+Staff and support users can see the invoices of every organization in one place, and staff decide
+how invoices reach the organizations: sent by hand, or emailed automatically once they are
+finalized at month end.
+
+## Listing all invoices
+
+Open **Support → Customer support → Invoices**. The **Invoices** tab lists every organization's
+invoices, newest period first.
+
+[Image: All invoices across organizations]
+
+Each row shows the invoice number, the organization, the billing period, the state, the invoice and
+due dates, and the price, tax and total. The invoice number opens the invoice; the organization
+name opens that organization's billing page.
+
+- **Filter** by organization and state with the filter button, or click a value in the
+  **State** column to filter by it.
+- **Export** the list, with the filters applied, as CSV, Excel or PDF.
+- The row menu offers **Send notification** and **Mark as paid**. Both are available to staff
+  only, so support users see no menu.
+
+The **Invoice items** tab lists the individual charges on the invoices (one per resource and
+component), filtered by organization, period, project and offering. Usage for many resources can
+be imported from there with **Import usage**.
+
+[Image: Invoice items of all organizations]
+
+!!! note
+    Unless the deployment shows invoices with VAT (the `customer.show_invoices_with_vat` feature),
+    monthly invoices are presented as accounting records: the tab and its columns are then called
+    **Accounting records** and **Record number**.
+
+## Sending invoices to organizations
+
+An invoice is emailed to the organization's **invoice recipients**: the addresses in its
+**Invoice emails** field, or the organization owners when that field is empty (see
+[Invoice recipients](organization-management.md#invoice-recipients)). The email links to the
+invoice and attaches it as a PDF.
+
+### Sending an invoice by hand
+
+Choose **Send notification** in the invoice's row menu. Only a finalized invoice (state
+**Created**) can be sent. Sending again sends it again.
+
+[Image: Sending an invoice by hand]
+
+### Sending invoices automatically
+
+To email every invoice once it is finalized, enable **Send invoices on finalization**
+(`SEND_INVOICES_ON_FINALIZATION`) under **Administration → Marketplace → Settings →
+Notifications**.
+
+[Image: The setting that sends invoices automatically]
+
+With the setting on:
+
+- Each invoice is sent once, right after month-end finalization. With a finalization grace
+  period, that is when the grace period ends.
+- A send that fails, for example because the mail server is unreachable, is retried hourly for
+  seven days after finalization. An invoice is recorded as sent only once the mail server has
+  accepted it for at least one recipient.
+- Invoices finalized before the setting was turned on, more than seven days earlier, are not sent.
+  Switching it on does not email old invoices.
+- An invoice that cannot be finalized does not hold back the others.
+
+These invoices are not sent:
+
+- invoices with a zero total;
+- invoices of archived organizations;
+- invoices of organizations with an active fixed-price payment profile;
+- invoices of organizations whose accounting started after the invoice's month, when accounting
+  start dates are enabled;
+- invoices of organizations with no invoice recipients.
+
+When the setting is on, every organization's contact information shows the **Invoice emails**
+field, so owners can see and change where their invoices go.
+
+!!! warning
+    All notifications are disabled by default, and invoice emails are only sent while the
+    `invoices.notification` notification is enabled. Enable it under **Support → User
+    management → Notifications** (see [Notification management](notification-management.md)) or in
+    the `waldur.notifications` list of the Helm chart. Enable `invoices.invoice_emails_changed` with
+    it, so owners are told when the invoice recipients change.
+
+!!! note
+    Deployments can also turn automatic sending on with the `send_customer_invoices` feature of the
+    Helm chart (`WALDUR_INVOICES["SEND_CUSTOMER_INVOICES"]`). Either one enables it.
+
+---
+
 ### Notification management
 <!-- Source: docs/user-guide/staff-users/notification-management.md -->
 
@@ -115964,9 +116124,10 @@ made the change, so invoices cannot be redirected unnoticed.
     Enable `invoices.invoice_emails_changed` whenever `invoices.notification` is enabled; otherwise invoice
     recipients can be changed without the owners being told.
 
-The field is shown where the deployment emails invoices automatically, which operators enable with the
-`send_customer_invoices` feature of the Helm chart. Staff always see it, because they can send an invoice
-by hand from the invoice page. A list that is already set stays visible to everyone who can edit the
+The field is shown where invoices are emailed automatically: staff enable that with the **Send invoices
+on finalization** setting, see [Invoices (staff)](invoice-management.md#sending-invoices-automatically),
+and operators can also enable it with the `send_customer_invoices` feature of the Helm chart. Staff always
+see it, because they can send an invoice by hand. A list that is already set stays visible to everyone who can edit the
 contact information, so it can always be reviewed and cleared.
 
 ### Access control
