@@ -1,5 +1,59 @@
 # Changelog
 
+## 8.1.5-rc.8 - 2026-12-02
+
+### Highlights
+
+This release adds a built-in feedback system. Users can send feedback with an annotated screenshot from any page, and staff can sort and answer reports from a shared inbox. Kubernetes ordering gets more flexible: customers can pick their own VPC and subnet for each datacenter, order workers per site, and use firewall nodes, while providers gain more control over the limits and defaults. Organizations can set one order auto-approval cost limit for all their projects, and staff can have finalized invoices emailed to customers automatically.
+
+### What's New
+
+- **Feedback widget and inbox**: Users can send feedback from any page with a sentiment, a picker to select a page element, and a screenshot they can mask and annotate. They can follow replies under Profile > My feedback. Staff sort reports in a feedback inbox and use audience rules to choose who sees feedback collectors and surveys. They can preview who unsaved rules would reach.
+- **Organization-wide order auto-approval**: An organization can set one cost limit for automatically approving orders, and it applies to all of its projects.
+- **Required start dates**: An offering can require a start date on creation orders. The order form limits which dates can be picked, and the date can be edited on the order later.
+- **Automatic invoice sending**: When staff turn it on, finalized invoices are emailed to customers automatically. The support invoices page now lists invoices from all organizations.
+- **Chat notifications, phase 2**: Members get an email digest of chat asks and can unsubscribe from it. Desktop notifications are new, and chat and email notifications can be set per room.
+- **My infrastructure app**: A new standalone app gives an overview of virtual machines, Kubernetes clusters and usage, and lets users request new VMs.
+
+### Improvements
+
+- **Kubernetes cluster ordering**:
+    - A Kubernetes order can use the project's own VPC, network and subnet for each datacenter.
+    - A cluster can be ordered as a number of workers per site, all with one flavor.
+    - Firewall nodes are available and are configured the same way as load balancer nodes.
+    - Providers can set maximum vCPUs and RAM for worker nodes.
+    - Providers can turn off a cluster's public and administrative access rules.
+    - A node group can combine worker and storage roles, and the node group profiles have clearer names.
+    - An offering option can be shown or hidden based on a single key inside the Kubernetes cluster option.
+- **Support tickets**:
+    - A support offering can choose its ticket description format, including writing the create-order ticket as one YAML document with Kubernetes sites spelled out.
+    - An offering's order inputs can be sorted into fixed groups, and tickets list them by group.
+    - Ticket text is kept exactly as written.
+    - The ticket footer names the order's resource.
+    - Links use the service desk's own link syntax.
+- **OpenStack floating IPs**: An instance's floating IP is taken from the external network of its subnet's router. The cloud's and the organization's default external networks also count as allowed external networks for this.
+- **SLURM policies**: A policy now picks its resources with a single rule, used both when it is evaluated and when settings are synced. Its actions apply only to the resources it covers.
+- **Admin dashboard**: The admin dashboard has the new design, and avatars have a thin border.
+- **Demo presets**: Exporting a demo setup now includes call workflows and the call and proposal roles.
+- **Site agent plugin catalogue**: Updated with the Nextcloud OIDC settings.
+- **Multi-select fields**: These now show as many selected items as fit the field's width.
+
+### Bug Fixes
+
+- Only staff can set `disabled_resource_actions` when creating an offering.
+- Clearing an optional field in a form now actually clears the saved value.
+- The Bot badge now shows for room creators in rooms that use Matrix room version 12.
+- Frontend dependencies `tar` and `ws` are pinned to patched versions to clear security scan findings.
+
+### Core Component Activity
+
+- **Waldur Mastermind**: [47 commits](https://github.com/waldur/waldur-mastermind/compare/8.1.5-rc.7...8.1.5-rc.8) - Feedback audience rules and reports, Kubernetes ordering options, organization-wide order auto-approval, automatic invoice sending, chat email digests, OpenStack floating IP selection, SLURM policy coverage, and a large reorganization of the marketplace code into separate modules.
+- **Waldur Homeport**: [16 commits](https://github.com/waldur/waldur-homeport/compare/8.1.5-rc.7...8.1.5-rc.8) - Feedback widget and inbox, desktop chat notifications, VPC selection for Kubernetes, the My infrastructure app, support invoices page, and admin dashboard redesign.
+- **Waldur Helm**: [1 commit](https://github.com/waldur/waldur-helm/compare/8.1.5-rc.7...8.1.5-rc.8) - Fix to the bundled RabbitMQ test script only.
+- **Waldur Docker Compose**: [1 commit](https://github.com/waldur/waldur-docker-compose/compare/8.1.5-rc.7...8.1.5-rc.8) - Removed the logger service.
+
+---
+
 ## 8.1.5-rc.7 - 2026-12-01
 
 ### Highlights
