@@ -2074,6 +2074,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#which-network-a-vms-floating-ip-comes-from" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which network a VM's floating IP comes from
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#who-can-do-what" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -24512,6 +24523,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#which-network-a-vms-floating-ip-comes-from" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which network a VM's floating IP comes from
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#who-can-do-what" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -24615,6 +24637,34 @@ gateway network. <strong>Release any floating IPs first</strong>, then remove th
 gateway. Waldur will report an error rather than silently dropping
 in‑use floating IPs.</p>
 </div>
+<h2 id="which-network-a-vms-floating-ip-comes-from">Which network a VM's floating IP comes from</h2>
+<p>A tenant can have more than one router, and one subnet can sit on several of
+them — for example an internal router on the subnet's gateway address with the
+internet uplink, and a second router on another address of the same subnet
+with a point‑to‑point uplink. When a VM is ordered with <strong>Auto‑assign floating
+IP</strong> (or the API request names only the subnet), Waldur picks the floating IP's
+network from the subnet's routers:</p>
+<ol>
+<li>the uplink of the router on the subnet's <strong>gateway IP</strong> — it carries the
+   VM's default route, so replies to the floating IP leave through it;</li>
+<li>otherwise a router on the tenant's external network, the router recorded
+   on the subnet, or the router with the lowest OpenStack ID;</li>
+<li>if none of the subnet's routers qualifies, the tenant's external network.</li>
+</ol>
+<p>A router qualifies only when it has a gateway on a network the provider has
+designated for the tenant: the tenant's own external network, the default
+external network of its organization on the provider (or the provider's
+default), a network shared with all projects, or one shared to the tenant as
+external. A router pointing at any other network is skipped.</p>
+<p>The tenant's details in the API show the provider's default as
+<code>default_external_network_id</code> and where it comes from as
+<code>default_external_network_source</code> (<code>organization</code> or <code>cloud</code>).</p>
+<p>To take the floating IP from a specific uplink, name its OpenStack network ID in
+the API request (the order form does not offer this yet):
+<code>floating_ips: [{"subnet": "&lt;subnet URL&gt;", "external_network": "&lt;network ID&gt;"}]</code>.
+The network must be the uplink of a router connected to that subnet, and one you
+are allowed to use. It applies to a new floating IP only, not together with an
+existing one chosen by URL or address.</p>
 <h2 id="who-can-do-what">Who can do what</h2>
 <p>The basic operation — set or remove the gateway, choose which network to use —
 is available to anyone with router management permission on the project
