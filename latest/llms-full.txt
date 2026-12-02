@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-02T13:16:38.853198Z
+Generated: 2026-12-02T19:54:15.777549Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -11335,7 +11335,7 @@ options:
 
 ## matrix_bot
 
-Run the Matrix bot: Waldur's encrypted member of every Waldur room. It answers commands and posts everything Waldur sends as the bot. Run exactly one; a second process refuses to start while the first holds the bot's lease. Until the homeserver and appservice are configured it waits, and when they change it starts over with the new settings.
+Run the Matrix bot: Waldur's encrypted member of every Waldur room. It answers commands and posts everything Waldur sends as the bot. Run exactly one; a second process refuses to start while the first holds the bot's lease. Until Matrix is on and the homeserver and appservice are configured it waits, and when they change it starts over with the new settings. Switching Matrix off stops it until it is on again.
 
 ## mcp_server
 
@@ -15953,6 +15953,12 @@ Charge EU private persons the VAT rate of their own country (One-Stop Shop). Whe
 
 Enable Matrix chat integration.
 
+#### MATRIX_CHAT_NOTIFICATIONS_ENABLED
+
+**Type:** bool
+
+Notify members of chat activity: in-app toasts, desktop notifications and the chat mail. The mail also needs its notification type (matrix_chat.chat_digest) enabled. Nothing is recorded for the mail while this is off.
+
 #### MATRIX_AUTO_CREATE_PROJECT_ROOMS
 
 **Type:** bool
@@ -16038,6 +16044,14 @@ How many messages the !ticket bot command reads as its context: the latest of it
 **Default value:** 15
 
 Minutes a support ticket draft made by the !ticket bot command can be sent before it expires; its content is then erased.
+
+#### MATRIX_CHAT_MAIL_MORNING_HOUR
+
+**Type:** <class 'int'>
+
+**Default value:** 8
+
+Hour of the day, 0 to 23 in UTC, of the daily chat mail check for members at email level All: unread messages alone are mailed then.
 
 #### MATRIX_USER_REGISTRATION_SECRET
 
@@ -20233,18 +20247,17 @@ A template used for generating the issue description field during issue creation
     {{issue.description}}
 
     Additional Info:
-    {% if issue.customer %}- Organization: {{issue.customer.name}}{% endif %}
-    {% if issue.project %}- Project: {{issue.project.name}}{% endif %}
-    {% if issue.resource %}
-        {% if issue.resource.service_settings %}
-            {% if issue.resource.service_settings.type %}- Service type: {{issue.resource.service_settings.type}}{% endif %}
-            - Offering name: {{ issue.resource.service_settings.name }}
-            - Offering provided by: {{ issue.resource.service_settings.customer.name }}
-        {% endif %}
-        - Affected resource: {{issue.resource}}
-        - Backend ID: {{issue.resource.backend_id}}
-    {% endif %}
-    - Site name: {{ settings.WALDUR_CORE.SITE_NAME }}
+    {% if issue.customer %}- Organization: {{issue.customer.name}}
+    {% endif %}{% if issue.project %}- Project: {{issue.project.name}}
+    {% endif %}{% if order %}- Order: {{order.uuid.hex}} ({{order.get_type_display}})
+    {% if order.resource %}- Resource: {{order.resource.name}} (UUID: {{order.resource.uuid.hex}})
+    {% if order.resource.backend_id %}- Backend ID: {{order.resource.backend_id}}
+    {% endif %}{% endif %}{% elif issue.resource %}{% if issue.resource.service_settings %}{% if issue.resource.service_settings.type %}- Service type: {{issue.resource.service_settings.type}}
+    {% endif %}- Offering name: {{ issue.resource.service_settings.name }}
+    - Offering provided by: {{ issue.resource.service_settings.customer.name }}
+    {% endif %}- Affected resource: {{issue.resource}}
+    - Backend ID: {{issue.resource.backend_id}}
+    {% endif %}- Site name: {{ config.SITE_NAME }}
     - Site URL: {{ config.HOMEPORT_URL }}
 
 ```
@@ -24059,6 +24072,61 @@ Sent to every address in VERSION_UPDATE_NOTIFICATION_EMAILS once for every new W
 
 ```
 
+## WALDUR_MASTERMIND.MATRIX_CHAT
+
+### matrix_chat.chat_digest
+
+One mail per person listing the team chats with unread mentions or messages, at most every 4 hours. Sent only to people who turned chat email on themselves.
+
+#### Templates
+
+=== "matrix_chat/chat_digest_subject.txt"
+
+```txt
+
+    {% load i18n %}{% if subject_kind == "mention" %}{% blocktrans %}{{ subject_sender }} mentioned you in {{ subject_project }}{% endblocktrans %}{% elif subject_kind == "room_mention" %}{% blocktrans %}{{ subject_sender }} notified everyone in {{ subject_project }}{% endblocktrans %}{% elif subject_kind == "new_chat" %}{% blocktrans %}You were added to the team chat of {{ subject_project }}{% endblocktrans %}{% elif subject_kind == "unread" %}{% blocktrans %}Unread chat messages in {{ subject_project }}{% endblocktrans %}{% else %}{% blocktrans %}You have chat messages in {{ room_count }} projects{% endblocktrans %}{% endif %}
+
+```
+
+=== "matrix_chat/chat_digest_message.txt"
+
+```txt
+
+    {% load i18n %}{% if user.full_name %}{% blocktrans with name=user.full_name %}Hello {{ name }},{% endblocktrans %}{% else %}{% trans "Hello," %}{% endif %}
+
+    {% blocktrans %}Here is what is waiting for you in your team chats on {{ site_name }}:{% endblocktrans %}
+
+    {% for room in rooms %}- {{ room.project_name }} ({{ room.customer_name }}): {% if room.is_new_chat %}{% trans "you were added to this chat" %}{% if room.unread_count %}; {% endif %}{% endif %}{% if room.unread_count %}{% blocktrans count counter=room.unread_count %}{{ counter }} unread message{% plural %}{{ counter }} unread messages{% endblocktrans %}{% if room.senders %} {% if room.other_senders %}{% blocktrans count counter=room.other_senders with names=room.senders|join:", " %}from {{ names }} and {{ counter }} other{% plural %}from {{ names }} and {{ counter }} others{% endblocktrans %}{% else %}{% blocktrans with names=room.senders|join:", " %}from {{ names }}{% endblocktrans %}{% endif %}{% endif %}{% if room.mention_count %}, {% blocktrans count counter=room.mention_count %}{{ counter }} mention{% plural %}{{ counter }} mentions{% endblocktrans %}{% endif %}{% endif %} - {{ room.link }}
+    {% endfor %}
+    {% blocktrans %}Messages are end-to-end encrypted, so this email can't show them.{% endblocktrans %}
+    {% if settings_link %}{% blocktrans %}Notification settings: {{ settings_link }}{% endblocktrans %}
+    {% endif %}{% if unsubscribe_link %}{% blocktrans %}Unsubscribe from chat email: {{ unsubscribe_link }}{% endblocktrans %}
+    {% endif %}
+
+```
+
+=== "matrix_chat/chat_digest_message.html"
+
+```txt
+
+    {% load i18n %}<!DOCTYPE html>
+    <html>
+    <body style="font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px;">
+      <p>{% if user.full_name %}{% blocktrans with name=user.full_name %}Hello {{ name }},{% endblocktrans %}{% else %}{% trans "Hello," %}{% endif %}</p>
+      <p>{% blocktrans %}Here is what is waiting for you in your team chats on {{ site_name }}:{% endblocktrans %}</p>
+      <ul>
+      {% for room in rooms %}
+        <li><a href="{{ room.link }}">{{ room.project_name }}</a> ({{ room.customer_name }}): {% if room.is_new_chat %}{% trans "you were added to this chat" %}{% if room.unread_count %}; {% endif %}{% endif %}{% if room.unread_count %}{% blocktrans count counter=room.unread_count %}{{ counter }} unread message{% plural %}{{ counter }} unread messages{% endblocktrans %}{% if room.senders %} {% if room.other_senders %}{% blocktrans count counter=room.other_senders with names=room.senders|join:", " %}from {{ names }} and {{ counter }} other{% plural %}from {{ names }} and {{ counter }} others{% endblocktrans %}{% else %}{% blocktrans with names=room.senders|join:", " %}from {{ names }}{% endblocktrans %}{% endif %}{% endif %}{% if room.mention_count %}, {% blocktrans count counter=room.mention_count %}{{ counter }} mention{% plural %}{{ counter }} mentions{% endblocktrans %}{% endif %}{% endif %}</li>
+      {% endfor %}
+      </ul>
+      <p style="color: #666;">{% blocktrans %}Messages are end-to-end encrypted, so this email can't show them.{% endblocktrans %}</p>
+      {% if settings_link %}<p style="color: #666;"><a href="{{ settings_link }}">{% trans "Notification settings" %}</a></p>{% endif %}
+      {% if unsubscribe_link %}<p style="color: #666;"><a href="{{ unsubscribe_link }}">{% trans "Unsubscribe from chat email" %}</a></p>{% endif %}
+    </body>
+    </html>
+
+```
+
 ## WALDUR_MASTERMIND.FEEDBACK
 
 ### feedback.report_closed
@@ -24392,11 +24460,13 @@ td:nth-child(4) {
 | `waldur-mastermind-send-notifications-about-upcoming-bookings` | `waldur_mastermind.booking.send_notifications_about_upcoming_bookings` | Cron: `0 9 * * * (m/h/dM/MY/d)` | Send email notifications to users about their upcoming bookings. |
 | `waldur-matrix-chat-cleanup-appservice-transactions` | `waldur_mastermind.matrix_chat.cleanup_old_appservice_transactions` | Cron: `15 3 * * * (m/h/dM/MY/d)` | Prune MatrixAppserviceTransaction rows older than the retention window. |
 | `waldur-matrix-chat-cleanup-expired-ticket-drafts` | `waldur_mastermind.matrix_chat.cleanup_expired_ticket_drafts` | Cron: `*/5 * * * * (m/h/dM/MY/d)` | Close support ticket drafts nobody sent or cancelled in time. |
+| `waldur-matrix-chat-cleanup-old-chat-asks` | `waldur_mastermind.matrix_chat.cleanup_old_chat_asks` | Cron: `40 3 * * * (m/h/dM/MY/d)` | Delete chat asks past their retention, mailed or not, and drop new-chat<br>marks as old; a paused member's items wait for the pause to end. |
 | `waldur-matrix-chat-cleanup-old-history-exports` | `waldur_mastermind.matrix_chat.cleanup_old_history_exports` | Cron: `30 3 * * * (m/h/dM/MY/d)` | Delete history exports, files included, past the retention period.<br><br>Exports are full copies of the history, made daily, and keep messages<br>that were redacted in the room afterwards. |
 | `waldur-matrix-chat-cleanup-outbox-messages` | `waldur_mastermind.matrix_chat.cleanup_old_outbox_messages` | Cron: `20 3 * * * (m/h/dM/MY/d)` | Prune sent and failed outbox messages older than the retention window. |
 | `waldur-matrix-chat-periodic-history-export` | `waldur_mastermind.matrix_chat.periodic_history_export` | Cron: `0 2 * * * (m/h/dM/MY/d)` | Periodically export history for all active rooms; and first, whatever<br>the export setting, export and archive the rooms whose scope ended while<br>Matrix chat could not close them (close_rooms_of_ended_scopes), and<br>sync the members of the other registered scopes' rooms that stay open<br>(resync_scope_rooms_nightly). |
 | `waldur-matrix-chat-prune-web-devices` | `waldur_mastermind.matrix_chat.prune_all_web_devices` | Cron: `45 3 * * * (m/h/dM/MY/d)` | Prune the idle web devices of every user who may still have one, daily.<br><br>Pruning on session start never reaches users who do not come back, and a<br>homeserver without access_token_ttl leaves their tokens valid for a week.<br>Users with no web device left are not asked about. |
 | `waldur-matrix-chat-scrub-expired-temporary-passwords` | `waldur_mastermind.matrix_chat.scrub_expired_temporary_passwords` | Cron: `*/10 * * * * (m/h/dM/MY/d)` | Replace any reset password whose scrub task was lost or kept failing. |
+| `waldur-matrix-chat-send-chat-mail` | `waldur_mastermind.matrix_chat.send_chat_mail` | Cron: `*/5 * * * * (m/h/dM/MY/d)` | Mail the members whose chat asks are due one digest each. |
 | `waldur-mcp-clear-expired-cimd-applications` | `waldur_mastermind.mcp.clear_expired_cimd_applications` | 1 day | No description available |
 | `waldur-mcp-clear-expired-oauth-tokens` | `waldur_mastermind.mcp.clear_expired_oauth_tokens` | 1 day | No description available |
 | `waldur-openportal-mark-stale-remote-projects` | `waldur_openportal.mark_stale_remote_projects` | 1 hour | Mark RemoteProjects as STALE when we have not received any contact<br>from the remote portal for more than STALE_THRESHOLD_HOURS hours.<br><br>This covers two cases:<br> - last_contact_time is set but is older than the threshold<br> - last_contact_time is null and the project was created more than<br> the threshold ago (i.e. we never heard back after creation)<br><br>A STALE project transitions back to ACTIVE automatically when<br>touch_last_contact() is called (e.g. on a successful usage or<br>storage report fetch). |
@@ -29098,7 +29168,7 @@ Service offerings:
 
 ```txt
 
-[Switch plan for resource {{order.resource.scope.name}}|{{request_url}}].
+{% load marketplace_support_tags %}{% desk_link request_url "Switch plan for resource " order.resource.name %}
 Switch from {{order.resource.plan.name}} plan to {{order.plan.name}}.
 Marketplace resource UUID: {{order.resource.uuid.hex}}
 
@@ -29108,7 +29178,7 @@ Marketplace resource UUID: {{order.resource.uuid.hex}}
 
 ```txt
 
-{% load waldur_marketplace %}[Terminate resource {{order.resource.scope.name}}|{{request_url}}].
+{% load waldur_marketplace marketplace_support_tags %}{% desk_link request_url "Terminate resource " order.resource.name %}
 {% plan_details order.resource.plan %}
 Marketplace resource UUID: {{order.resource.uuid.hex}}
 
@@ -29118,7 +29188,7 @@ Marketplace resource UUID: {{order.resource.uuid.hex}}
 
 ```txt
 
-{% load waldur_marketplace %}[Order|{{order_url}}].
+{% load waldur_marketplace marketplace_support_tags %}{% desk_link order_url "Order" %}
 Provider: {{order.offering.customer.name}}
 Resource UUID: {{resource.uuid}}
 Resource name: {{resource.name}}
@@ -29161,7 +29231,7 @@ No active support resources found for this user.
 
 ```txt
 
-[Update limits for resource {{order.resource.scope.name}}|{{request_url}}].
+{% load marketplace_support_tags %}{% desk_link request_url "Update limits for resource " order.resource.name %}
 Marketplace resource UUID: {{order.resource.uuid.hex}}
 Old limits: {{ old_limits }}.
 New limits: {{ new_limits }}.
@@ -29193,7 +29263,7 @@ Service offering: {{offering}}
 
 ```txt
 
-[Renewal request for resource {{order.resource.name}}|{{request_url}}].
+{% load marketplace_support_tags %}{% desk_link request_url "Renewal request for resource " order.resource.name %}
 Marketplace resource UUID: {{order.resource.uuid.hex}}
 Extension: {{ extension_months }} months
 Old end date: {{ old_end_date }}
@@ -29206,6 +29276,55 @@ New limits: {{ new_limits }}.
 {% if resource_slug %}Resource slug: {{ resource_slug }}
 {% endif %}{% if project_slug %}Project slug: {{ project_slug }}
 {% endif %}{% if customer_slug %}Customer slug: {{ customer_slug }}
+{% endif %}
+
+```
+
+## waldur_mastermind.matrix_chat
+
+### chat_digest_subject.txt (waldur_mastermind.matrix_chat)
+
+```txt
+
+{% load i18n %}{% if subject_kind == "mention" %}{% blocktrans %}{{ subject_sender }} mentioned you in {{ subject_project }}{% endblocktrans %}{% elif subject_kind == "room_mention" %}{% blocktrans %}{{ subject_sender }} notified everyone in {{ subject_project }}{% endblocktrans %}{% elif subject_kind == "new_chat" %}{% blocktrans %}You were added to the team chat of {{ subject_project }}{% endblocktrans %}{% elif subject_kind == "unread" %}{% blocktrans %}Unread chat messages in {{ subject_project }}{% endblocktrans %}{% else %}{% blocktrans %}You have chat messages in {{ room_count }} projects{% endblocktrans %}{% endif %}
+
+```
+
+### chat_digest_message.html (waldur_mastermind.matrix_chat)
+
+```html
+
+{% load i18n %}<!DOCTYPE html>
+<html>
+<body style="font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px;">
+  <p>{% if user.full_name %}{% blocktrans with name=user.full_name %}Hello {{ name }},{% endblocktrans %}{% else %}{% trans "Hello," %}{% endif %}</p>
+  <p>{% blocktrans %}Here is what is waiting for you in your team chats on {{ site_name }}:{% endblocktrans %}</p>
+  <ul>
+  {% for room in rooms %}
+    <li><a href="{{ room.link }}">{{ room.project_name }}</a> ({{ room.customer_name }}): {% if room.is_new_chat %}{% trans "you were added to this chat" %}{% if room.unread_count %}; {% endif %}{% endif %}{% if room.unread_count %}{% blocktrans count counter=room.unread_count %}{{ counter }} unread message{% plural %}{{ counter }} unread messages{% endblocktrans %}{% if room.senders %} {% if room.other_senders %}{% blocktrans count counter=room.other_senders with names=room.senders|join:", " %}from {{ names }} and {{ counter }} other{% plural %}from {{ names }} and {{ counter }} others{% endblocktrans %}{% else %}{% blocktrans with names=room.senders|join:", " %}from {{ names }}{% endblocktrans %}{% endif %}{% endif %}{% if room.mention_count %}, {% blocktrans count counter=room.mention_count %}{{ counter }} mention{% plural %}{{ counter }} mentions{% endblocktrans %}{% endif %}{% endif %}</li>
+  {% endfor %}
+  </ul>
+  <p style="color: #666;">{% blocktrans %}Messages are end-to-end encrypted, so this email can't show them.{% endblocktrans %}</p>
+  {% if settings_link %}<p style="color: #666;"><a href="{{ settings_link }}">{% trans "Notification settings" %}</a></p>{% endif %}
+  {% if unsubscribe_link %}<p style="color: #666;"><a href="{{ unsubscribe_link }}">{% trans "Unsubscribe from chat email" %}</a></p>{% endif %}
+</body>
+</html>
+
+```
+
+### chat_digest_message.txt (waldur_mastermind.matrix_chat)
+
+```txt
+
+{% load i18n %}{% if user.full_name %}{% blocktrans with name=user.full_name %}Hello {{ name }},{% endblocktrans %}{% else %}{% trans "Hello," %}{% endif %}
+
+{% blocktrans %}Here is what is waiting for you in your team chats on {{ site_name }}:{% endblocktrans %}
+
+{% for room in rooms %}- {{ room.project_name }} ({{ room.customer_name }}): {% if room.is_new_chat %}{% trans "you were added to this chat" %}{% if room.unread_count %}; {% endif %}{% endif %}{% if room.unread_count %}{% blocktrans count counter=room.unread_count %}{{ counter }} unread message{% plural %}{{ counter }} unread messages{% endblocktrans %}{% if room.senders %} {% if room.other_senders %}{% blocktrans count counter=room.other_senders with names=room.senders|join:", " %}from {{ names }} and {{ counter }} other{% plural %}from {{ names }} and {{ counter }} others{% endblocktrans %}{% else %}{% blocktrans with names=room.senders|join:", " %}from {{ names }}{% endblocktrans %}{% endif %}{% endif %}{% if room.mention_count %}, {% blocktrans count counter=room.mention_count %}{{ counter }} mention{% plural %}{{ counter }} mentions{% endblocktrans %}{% endif %}{% endif %} - {{ room.link }}
+{% endfor %}
+{% blocktrans %}Messages are end-to-end encrypted, so this email can't show them.{% endblocktrans %}
+{% if settings_link %}{% blocktrans %}Notification settings: {{ settings_link }}{% endblocktrans %}
+{% endif %}{% if unsubscribe_link %}{% blocktrans %}Unsubscribe from chat email: {{ unsubscribe_link }}{% endblocktrans %}
 {% endif %}
 
 ```
@@ -31874,18 +31993,17 @@ Comment by {{ comment.author.name }}:
 {{issue.description}}
 
 Additional Info:
-{% if issue.customer %}- Organization: {{issue.customer.name}}{% endif %}
-{% if issue.project %}- Project: {{issue.project.name}}{% endif %}
-{% if issue.resource %}
-    {% if issue.resource.service_settings %}
-        {% if issue.resource.service_settings.type %}- Service type: {{issue.resource.service_settings.type}}{% endif %}
-        - Offering name: {{ issue.resource.service_settings.name }}
-        - Offering provided by: {{ issue.resource.service_settings.customer.name }}
-    {% endif %}
-    - Affected resource: {{issue.resource}}
-    - Backend ID: {{issue.resource.backend_id}}
-{% endif %}
-- Site name: {{ settings.WALDUR_CORE.SITE_NAME }}
+{% if issue.customer %}- Organization: {{issue.customer.name}}
+{% endif %}{% if issue.project %}- Project: {{issue.project.name}}
+{% endif %}{% if order %}- Order: {{order.uuid.hex}} ({{order.get_type_display}})
+{% if order.resource %}- Resource: {{order.resource.name}} (UUID: {{order.resource.uuid.hex}})
+{% if order.resource.backend_id %}- Backend ID: {{order.resource.backend_id}}
+{% endif %}{% endif %}{% elif issue.resource %}{% if issue.resource.service_settings %}{% if issue.resource.service_settings.type %}- Service type: {{issue.resource.service_settings.type}}
+{% endif %}- Offering name: {{ issue.resource.service_settings.name }}
+- Offering provided by: {{ issue.resource.service_settings.customer.name }}
+{% endif %}- Affected resource: {{issue.resource}}
+- Backend ID: {{issue.resource.backend_id}}
+{% endif %}- Site name: {{ config.SITE_NAME }}
 - Site URL: {{ config.HOMEPORT_URL }}
 
 ```
@@ -134536,6 +134654,7 @@ td:nth-child(4) {
 | `add_marketplace_offering` | `Custom Signal (pre_serializer_fields)` | `VmwareDiskSerializer` | Add marketplace offering related fields to the serializer. |
 | `add_marketplace_resource_count` | `Custom Signal (pre_serializer_fields)` | `ProjectSerializer` | Add a marketplace resource count field to the serializer. |
 | `add_marketplace_resource_uuid` | `Custom Signal (pre_serializer_fields)` | `OpenStackNestedVolumeSerializer` | Add a marketplace resource UUID field to the serializer. |
+| `add_offering_domain_fields` | `Custom Signal (pre_serializer_fields)` | `—` | No description |
 | `add_openstack_config_drive_default` | `Custom Signal (pre_serializer_fields)` | `PublicOfferingDetailsSerializer` | Expose the OpenStack-wide config_drive default on public offering details. |
 | `add_payment_profile` | `Custom Signal (pre_serializer_fields)` | `CustomerSerializer` | Add a payment profile field to the serializer. |
 | `add_payment_profile` | `Custom Signal (pre_serializer_fields)` | `MarketplaceProviderCustomerSerializer` | Add a payment profile field to the serializer. |
@@ -134636,6 +134755,7 @@ td:nth-child(4) {
 | `end_evaluator_roles_on_call_role_revoked` | `Custom Signal (role_revoked)` | `—` | Whoever loses a role on a call -- taken away, or lapsed and swept by |
 | `end_evaluator_roles_on_chair_change` | `Django Signal (post_save)` | `proposal.CallPanel` | A panel's chair replaced, or cleared, loses the roles held as its |
 | `end_evaluator_roles_on_leaving_panel` | `Django Signal (m2m_changed)` | `CallPanel_members` | Whoever is taken off a call's panel loses the evaluator roles they |
+| `ensure_groups_on_offering_moved` | `Custom Signal (offering_moved)` | `marketplace.Offering` | No description |
 | `evaluate_usage_limit_on_action_change` | `Django Signal (post_save)` | `marketplace.Offering` | Re-evaluate an offering's resources when its action on usage limit changes. |
 | `evaluate_usage_limit_on_component_change` | `Django Signal (post_save)` | `marketplace.OfferingComponent` | Re-evaluate an offering's resources when a component's limit_amount changes. |
 | `evaluate_usage_limit_on_daily_usage_report` | `Django Signal (post_save)` | `marketplace.ComponentDailyUsage` | Re-evaluate a resource with spending limits when a day's usage changes. |
@@ -134985,7 +135105,7 @@ td:nth-child(4) {
 
 ## Summary
 
-Total unique handlers found: 835
+Total unique handlers found: 837
 
 - **waldur_auth_saml2**: 1 handlers
 - **waldur_auth_social**: 2 handlers
@@ -134993,7 +135113,7 @@ Total unique handlers found: 835
 - **waldur_core**: 354 handlers
 - **waldur_freeipa**: 13 handlers
 - **waldur_lexis**: 1 handlers
-- **waldur_mastermind**: 416 handlers
+- **waldur_mastermind**: 418 handlers
 - **waldur_openportal**: 10 handlers
 - **waldur_openstack**: 15 handlers
 - **waldur_openstack_replication**: 1 handlers
@@ -136944,21 +137064,34 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`PrepaidScenarioMixin`](#prepaidscenariomixin) | `waldur_mastermind.invoices.tests.test_prepaid_limit_change_scenarios` | No description available |
 | [`PrepaidRenewalMixin`](#prepaidrenewalmixin) | `waldur_mastermind.invoices.tests.test_renewal_billing` | A prepaid storage allocation of 50 at 4 |
 | [`UserProfileAttributeFieldsMixin`](#userprofileattributefieldsmixin) | `waldur_mastermind.marketplace.accounts.serializers` | Read-only ``user_<attr>`` fields for the personal-data attributes an offering... |
+| [`ProviderOfferingAccountsMixin`](#providerofferingaccountsmixin) | `waldur_mastermind.marketplace.accounts.views` | Offering users and service accounts of a provider offering |
+| [`ServiceProviderAccountsMixin`](#serviceprovideraccountsmixin) | `waldur_mastermind.marketplace.accounts.views` | Account options, offering usernames and robot accounts of a service provider |
 | [`ConnectedResourceMixin`](#connectedresourcemixin) | `waldur_mastermind.marketplace.admin` | Protects object from modification if there are connected resources |
 | [`ParentInlineMixin`](#parentinlinemixin) | `waldur_mastermind.marketplace.admin` | Mixin to get parent object from request in Django admin inline views |
 | [`ConnectedOfferingDetailsMixin`](#connectedofferingdetailsmixin) | `waldur_mastermind.marketplace.catalog.views` | Mixin to provide offering details action for connected resources |
 | [`ServiceProviderConsumersMixin`](#serviceproviderconsumersmixin) | `waldur_mastermind.marketplace.catalog.views` | A list of a service provider's consumers, nested under the provider |
 | [`OfferingFilterMixin`](#offeringfiltermixin) | `waldur_mastermind.marketplace.filter_mixins` | Mixin to provide common offering-related filters |
+| [`ProviderOfferingMaintenanceMixin`](#providerofferingmaintenancemixin) | `waldur_mastermind.marketplace.maintenance.views` | Maintenance reservations of a provider offering |
+| [`ProviderOfferingTemplatesMixin`](#providerofferingtemplatesmixin) | `waldur_mastermind.marketplace.offering_templates.views` | Offering templates saved from, and compared with, a provider offering |
+| [`ProviderOfferingOrdersMixin`](#providerofferingordersmixin) | `waldur_mastermind.marketplace.orders.views` | Orders placed for a provider offering |
+| [`ProviderOfferingPosixMixin`](#providerofferingposixmixin) | `waldur_mastermind.marketplace.posix.views` | POSIX identities and the GLAuth directory of a provider offering |
+| [`ServiceProviderPosixMixin`](#serviceproviderposixmixin) | `waldur_mastermind.marketplace.posix.views` | The GLAuth directory of a service provider's shared accounts |
 | [`MemberSyncFieldsMixin`](#membersyncfieldsmixin) | `waldur_mastermind.marketplace.resource_projects.serializers` | Adds agent-reported sync fields to a UserRole-shaped serializer |
 | [`CostEstimateMixin`](#costestimatemixin) | `waldur_mastermind.marketplace.resources.models` | Mixin for cost estimation functionality |
 | [`ResourceDetailsMixin`](#resourcedetailsmixin) | `waldur_mastermind.marketplace.resources.models` | Mixin combining resource details with cost estimation |
 | [`SafeAttributesMixin`](#safeattributesmixin) | `waldur_mastermind.marketplace.resources.models` | Mixin for safe attribute handling |
 | [`ResourceEndDateUpdateMixin`](#resourceenddateupdatemixin) | `waldur_mastermind.marketplace.resources.serializers` | Write the end date and who set it, and nothing else |
 | [`ConnectedResourceDetailsMixin`](#connectedresourcedetailsmixin) | `waldur_mastermind.marketplace.resources.views` | Mixin to provide resource details action for connected resources |
+| [`ProviderOfferingResourcesMixin`](#providerofferingresourcesmixin) | `waldur_mastermind.marketplace.resources.views` | Resources of a provider offering: import from the backend and user access |
 | [`PublicViewsetMixin`](#publicviewsetmixin) | `waldur_mastermind.marketplace.shared.public_access` | Mixin to allow anonymous access to offerings when configured |
+| [`ProviderOfferingSiteAgentMixin`](#providerofferingsiteagentmixin) | `waldur_mastermind.marketplace.site_agent.views` | Site agent configuration and synchronisation of a provider offering |
+| [`ServiceProviderSiteAgentMixin`](#serviceprovidersiteagentmixin) | `waldur_mastermind.marketplace.site_agent.views` | Site agent configuration of a service provider's offerings |
+| [`ProviderOfferingSlurmQosMixin`](#providerofferingslurmqosmixin) | `waldur_mastermind.marketplace.slurm_qos.views` | SLURM partitions and QoS of a provider offering |
+| [`ProviderOfferingSoftwareCatalogMixin`](#providerofferingsoftwarecatalogmixin) | `waldur_mastermind.marketplace.software_catalog.views` | Software catalogs attached to a provider offering |
 | [`AgentConfigurationTestMixin`](#agentconfigurationtestmixin) | `waldur_mastermind.marketplace.tests.test_agent_configuration` | No description available |
 | [`AgentConfigurationTrustTestMixin`](#agentconfigurationtrusttestmixin) | `waldur_mastermind.marketplace.tests.test_agent_configuration_trust` | An offering with a SLURM agent configuration, its owner, service provider man... |
 | [`DerivedLimitsOrderMixin`](#derivedlimitsordermixin) | `waldur_mastermind.marketplace.tests.test_derived_limits` | No description available |
+| [`CustomerVpcMixin`](#customervpcmixin) | `waldur_mastermind.marketplace.tests.test_k8s_customer_vpc` | No description available |
 | [`SitesMixin`](#sitesmixin) | `waldur_mastermind.marketplace.tests.test_k8s_sites` | Three OpenStack tenant offerings with overlapping flavors |
 | [`LimitChangeOrderQuoteMixin`](#limitchangeorderquotemixin) | `waldur_mastermind.marketplace.tests.test_limit_change_order_quote` | No description available |
 | [`SecretAbsenceMixin`](#secretabsencemixin) | `waldur_mastermind.marketplace.tests.test_network_options` | No description available |
@@ -136969,6 +137102,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`SpendingLimitsSetupMixin`](#spendinglimitssetupmixin) | `waldur_mastermind.marketplace.tests.test_spending_limits` | No description available |
 | [`OrderValidationTokenScopeMixin`](#ordervalidationtokenscopemixin) | `waldur_mastermind.marketplace.tests.test_token_scope_order_validation` | A subclass builds the offering and says how the limit refuses an order (``ref... |
 | [`OfferingUsageMixin`](#offeringusagemixin) | `waldur_mastermind.marketplace.usage.views` | Shared logic for customer/project per-offering usage ViewSets |
+| [`ProviderPlanUsageMixin`](#providerplanusagemixin) | `waldur_mastermind.marketplace.usage.views` | Usage reported against the provider's plans |
 | [`TenantMixin`](#tenantmixin) | `waldur_mastermind.marketplace_openstack.processors` | No description available |
 | [`ConcealmentMixin`](#concealmentmixin) | `waldur_mastermind.marketplace_openstack.tests.test_plugin_resource_concealment` | No description available |
 | [`SelectiveDNSMockMixin`](#selectivednsmockmixin) | `waldur_mastermind.marketplace_remote.tests.dns_utils` | Mixin class that provides selective DNS mocking for test classes |
@@ -138512,6 +138646,32 @@ email are declared by the serializers themselves.
 
 **Base classes:** `Serializer`
 
+### ProviderOfferingAccountsMixin
+
+**Module:** `waldur_mastermind.marketplace.accounts.views`
+
+**Description:**
+
+Offering users and service accounts of a provider offering.
+
+Its actions are served under /api/marketplace-provider-offerings/: the
+composition root, waldur_mastermind.marketplace.provider_offerings, mixes
+it into ProviderOfferingViewSet, so the offering is looked up, and its
+visibility applied, as for every other action there.
+
+### ServiceProviderAccountsMixin
+
+**Module:** `waldur_mastermind.marketplace.accounts.views`
+
+**Description:**
+
+Account options, offering usernames and robot accounts of a service provider.
+
+Its actions are served under /api/marketplace-service-providers/: the
+composition root, waldur_mastermind.marketplace.service_providers, mixes
+it into ServiceProviderViewSet, so the service provider is looked up as
+for every other action there.
+
 ### ConnectedResourceMixin
 
 **Module:** `waldur_mastermind.marketplace.admin`
@@ -138559,6 +138719,71 @@ provider's reaches.
 Mixin to provide common offering-related filters.
 
 **Base classes:** `FilterSet`
+
+### ProviderOfferingMaintenanceMixin
+
+**Module:** `waldur_mastermind.marketplace.maintenance.views`
+
+**Description:**
+
+Maintenance reservations of a provider offering.
+
+Its actions are served under /api/marketplace-provider-offerings/: the
+composition root, waldur_mastermind.marketplace.provider_offerings, mixes
+it into ProviderOfferingViewSet, so the offering is looked up, and its
+visibility applied, as for every other action there.
+
+### ProviderOfferingTemplatesMixin
+
+**Module:** `waldur_mastermind.marketplace.offering_templates.views`
+
+**Description:**
+
+Offering templates saved from, and compared with, a provider offering.
+
+Its actions are served under /api/marketplace-provider-offerings/: the
+composition root, waldur_mastermind.marketplace.provider_offerings, mixes
+it into ProviderOfferingViewSet, so the offering is looked up, and its
+visibility applied, as for every other action there.
+
+### ProviderOfferingOrdersMixin
+
+**Module:** `waldur_mastermind.marketplace.orders.views`
+
+**Description:**
+
+Orders placed for a provider offering.
+
+Its actions are served under /api/marketplace-provider-offerings/: the
+composition root, waldur_mastermind.marketplace.provider_offerings, mixes
+it into ProviderOfferingViewSet, so the offering is looked up, and its
+visibility applied, as for every other action there.
+
+### ProviderOfferingPosixMixin
+
+**Module:** `waldur_mastermind.marketplace.posix.views`
+
+**Description:**
+
+POSIX identities and the GLAuth directory of a provider offering.
+
+Its actions are served under /api/marketplace-provider-offerings/: the
+composition root, waldur_mastermind.marketplace.provider_offerings, mixes
+it into ProviderOfferingViewSet, so the offering is looked up, and its
+visibility applied, as for every other action there.
+
+### ServiceProviderPosixMixin
+
+**Module:** `waldur_mastermind.marketplace.posix.views`
+
+**Description:**
+
+The GLAuth directory of a service provider's shared accounts.
+
+Its actions are served under /api/marketplace-service-providers/: the
+composition root, waldur_mastermind.marketplace.service_providers, mixes
+it into ServiceProviderViewSet, so the service provider is looked up as
+for every other action there.
 
 ### MemberSyncFieldsMixin
 
@@ -138640,6 +138865,19 @@ resource OK, changed in between.
 
 Mixin to provide resource details action for connected resources.
 
+### ProviderOfferingResourcesMixin
+
+**Module:** `waldur_mastermind.marketplace.resources.views`
+
+**Description:**
+
+Resources of a provider offering: import from the backend and user access.
+
+Its actions are served under /api/marketplace-provider-offerings/: the
+composition root, waldur_mastermind.marketplace.provider_offerings, mixes
+it into ProviderOfferingViewSet, so the offering is looked up, and its
+visibility applied, as for every other action there.
+
 ### PublicViewsetMixin
 
 **Module:** `waldur_mastermind.marketplace.shared.public_access`
@@ -138647,6 +138885,58 @@ Mixin to provide resource details action for connected resources.
 **Description:**
 
 Mixin to allow anonymous access to offerings when configured.
+
+### ProviderOfferingSiteAgentMixin
+
+**Module:** `waldur_mastermind.marketplace.site_agent.views`
+
+**Description:**
+
+Site agent configuration and synchronisation of a provider offering.
+
+Its actions are served under /api/marketplace-provider-offerings/: the
+composition root, waldur_mastermind.marketplace.provider_offerings, mixes
+it into ProviderOfferingViewSet, so the offering is looked up, and its
+visibility applied, as for every other action there.
+
+### ServiceProviderSiteAgentMixin
+
+**Module:** `waldur_mastermind.marketplace.site_agent.views`
+
+**Description:**
+
+Site agent configuration of a service provider's offerings.
+
+Its actions are served under /api/marketplace-service-providers/: the
+composition root, waldur_mastermind.marketplace.service_providers, mixes
+it into ServiceProviderViewSet, so the service provider is looked up as
+for every other action there.
+
+### ProviderOfferingSlurmQosMixin
+
+**Module:** `waldur_mastermind.marketplace.slurm_qos.views`
+
+**Description:**
+
+SLURM partitions and QoS of a provider offering.
+
+Its actions are served under /api/marketplace-provider-offerings/: the
+composition root, waldur_mastermind.marketplace.provider_offerings, mixes
+it into ProviderOfferingViewSet, so the offering is looked up, and its
+visibility applied, as for every other action there.
+
+### ProviderOfferingSoftwareCatalogMixin
+
+**Module:** `waldur_mastermind.marketplace.software_catalog.views`
+
+**Description:**
+
+Software catalogs attached to a provider offering.
+
+Its actions are served under /api/marketplace-provider-offerings/: the
+composition root, waldur_mastermind.marketplace.provider_offerings, mixes
+it into ProviderOfferingViewSet, so the offering is looked up, and its
+visibility applied, as for every other action there.
 
 ### AgentConfigurationTestMixin
 
@@ -138666,6 +138956,12 @@ manager and offering manager, with the roles' grants from permissions.yaml.
 ### DerivedLimitsOrderMixin
 
 **Module:** `waldur_mastermind.marketplace.tests.test_derived_limits`
+
+**Description:** No description available.
+
+### CustomerVpcMixin
+
+**Module:** `waldur_mastermind.marketplace.tests.test_k8s_customer_vpc`
 
 **Description:** No description available.
 
@@ -138749,6 +139045,18 @@ Subclasses provide:
 
   scope (non-terminated unless `include_terminated` is set), optionally
   filtered to one offering
+
+### ProviderPlanUsageMixin
+
+**Module:** `waldur_mastermind.marketplace.usage.views`
+
+**Description:**
+
+Usage reported against the provider's plans.
+
+Its action is served under /api/marketplace-plans/: the composition root,
+waldur_mastermind.marketplace.provider_plans, mixes it into
+ProviderPlanViewSet.
 
 ### TenantMixin
 
