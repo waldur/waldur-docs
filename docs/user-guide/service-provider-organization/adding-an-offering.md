@@ -904,6 +904,28 @@ The **Public access rules** and **Administrative access rules** tables cover inb
 !!! warning "Outbound rows from before egress rules"
     Rows marked as outbound in those tables before egress rules existed were moved to the cluster's egress rules, and egress rules were turned on for the offerings that had them. Such a cluster now counts as restricted to those destinations and your baseline ones. Check what your automation will apply to these clusters when you upgrade.
 
+### Requiring an existing resource
+
+A **Resource reference** input lets the customer pick resources they already have of your other offerings, for example the platform an add-on runs on. Made required, it allows ordering the offering only by a customer who has such a resource. In the input's settings, under **Referenced resources**:
+
+- **Offerings**: one or more of your own offerings whose resources count.
+- **Where the resources must be**: **The order's project** (the default), or **Any project of the customer's organization**.
+- **Resource states that count**: **OK** unless you choose others, such as **Creating** to allow ordering right after the referenced resource was ordered.
+- **Minimal resources to select** and **Maximal resources to select**: one resource unless you allow more.
+
+![Settings of a resource reference input](../img/offering-resource-reference.png)
+
+In the order form the customer picks from their resources of those offerings, in the order's project or organization and in an allowed state. An organization-wide input lists only the resources of projects the customer can see. When there is none, the input names the offerings needed and links to them, and a required input stops the order.
+
+![Order form asking for an existing resource](../img/order-form-resource-reference.png)
+
+![Order form of a project without such a resource](../img/order-form-resource-reference-missing.png)
+
+Waldur checks the picked resources when the order is placed or edited, when you approve it, and when the input is a resource option whose value changes. It stores each with its name, offering and project, which the ticket lists. A reference that has not changed is not checked again, so a referenced resource that later fails or is terminated does not block other changes; it is your automation's to handle, as Waldur does not tie the two resources together.
+
+!!! note
+    A resource reference cannot be requested in a call for proposals, which has no project to check it against, and it does not work in offerings synchronised from another Waldur.
+
 ### Calculating limits from one answer
 
 Some offerings are billed for several limit components that the customer should not have to size one by one. A managed database, for example, may be billed for primary data, primary write-ahead log (WAL), replica data, replica WAL and a daily full backup, while the customer only knows how much data they want to store. Two input types derive such limits from a single answer:
