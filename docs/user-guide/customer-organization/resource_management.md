@@ -62,9 +62,10 @@ Creating the VPC takes a few minutes. When it is done, the state changes to **OK
 ![A provisioned VPC and its quota usage](../img/vpc-ready-quotas.png)
 
 !!! info
-    Each VPC adds two offerings to the marketplace: **Virtual machine in &lt;VPC name&gt;** and
-    **Volume in &lt;VPC name&gt;**. Only the VPC's project can use them, and the virtual machines
-    and volumes created from them are charged as part of the VPC.
+    A VPC is a private cloud of one project. The marketplace has one **Virtual machine in
+    &lt;cloud name&gt;** and one **Volume in &lt;cloud name&gt;** entry per cloud, not one per VPC:
+    the VPC is chosen in the order form. Virtual machines and volumes are charged as part of the
+    VPC they are created in.
 
 ## VM management { data-requires="offering_type:OpenStack.Instance" }
 
@@ -74,24 +75,27 @@ Creating the VPC takes a few minutes. When it is done, the state changes to **OK
 
 ### Ordering a virtual machine
 
-1. Open **Marketplace** and choose **Virtual Machines**. Each VPC has its own offering,
-   **Virtual machine in &lt;VPC name&gt;**. Click **Request** on the one for the VPC the virtual
-   machine should run in.
+1. Open **Marketplace** and choose **Virtual Machines**. Each cloud has one entry,
+   **Virtual machine in &lt;cloud name&gt;**. Its badge shows how many private clouds (VPCs) you
+   can create a virtual machine in. Click **Request**.
 
-    ![Virtual machine offerings, one per VPC](../img/vm-marketplace-category.png)
+    ![The virtual machine entry of a cloud, with the number of private clouds](../img/vm-marketplace-category.png)
 
-2. Under **Image**, select the operating system and its version.
-3. Under **Hardware configuration**, select a flavor. The flavor sets the number of vCPUs and the
+2. Under **Cloud region**, choose the private cloud (VPC) to create the virtual machine in. The
+   steps below unlock once one is chosen. See
+   [Choosing the private cloud](#choosing-the-private-cloud).
+3. Under **Image**, select the operating system and its version.
+4. Under **Hardware configuration**, select a flavor. The flavor sets the number of vCPUs and the
    amount of RAM. The bars in the table header show how much of the VPC's vCPU and RAM quota is
    used, including the selected flavor. A flavor is greyed out when it would exceed the VPC's
    quota or has less RAM than the image needs.
-4. Selecting a flavor fills in the **System volume size**, which you can increase. Use the toggle
+5. Selecting a flavor fills in the **System volume size**, which you can increase. Use the toggle
    next to **Data volume type** to add a second volume. See
    [System and data volumes](#system-and-data-volumes).
 
     ![Image and hardware configuration steps of the VM order form](../img/vm-order-image-flavor.png)
 
-5. Under **Network and security**:
+6. Under **Network and security**:
     - Select the **SSH public key** to install on the virtual machine. Keys come from your user
       profile; **Create new** adds one without leaving the form.
     - Select the **Subnet** to connect to. To reach the virtual machine from outside the VPC,
@@ -104,12 +108,12 @@ Creating the VPC takes a few minutes. When it is done, the state changes to **OK
 
     ![Network and security step of the VM order form](../img/vm-order-network-security.png)
 
-6. **Scheduling** appears when the VPC has server groups, which control how virtual machines are
+7. **Scheduling** appears when the VPC has server groups, which control how virtual machines are
    placed on physical hosts. **Automation** holds an optional start script (cloud-init user data)
    and the [config drive](#config-drive) toggle.
-7. Under **Final configuration**, enter a **VM name** and a description, and optionally a
+8. Under **Final configuration**, enter a **VM name** and a description, and optionally a
    termination date.
-8. Click **Create** and confirm. The panel on the right shows which VPC the virtual machine is
+9. Click **Create** and confirm. The panel on the right shows which VPC the virtual machine is
    charged to. The order then follows the same [approval flow](#request-approval) as a VPC.
 
     ![Final configuration step and the Create button](../img/vm-order-final.png)
@@ -122,6 +126,23 @@ Creating the VPC takes a few minutes. When it is done, the state changes to **OK
 !!! info
     A floating IP is a public address mapped one-to-one to the virtual machine's internal address
     (1:1 NAT).
+
+### Choosing the private cloud
+
+The **Cloud region** step of the virtual machine and volume order forms lists the private clouds
+(VPCs) the selected project has in the cloud of the entry you opened. Each one shows how much of its
+vCPU, RAM and storage quota is used.
+
+- If the project has only one, it is chosen for you.
+- One that cannot take new resources, such as an erred one, cannot be chosen.
+- With more than eight, search them by name.
+- If the project has none, [order a VPC](#ordering-a-vpc) first.
+
+![Choosing the private cloud in the Cloud region step](../img/vm-order-cloud-region.png)
+
+!!! tip
+    On a VPC's page, **Add resource** in the **Instances** or **Volumes** tab opens the order form
+    for that VPC directly, without the **Cloud region** step.
 
 ### System and data volumes
 
