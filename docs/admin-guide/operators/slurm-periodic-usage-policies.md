@@ -303,8 +303,16 @@ The Waldur account name equals the resource's `backend_id`; copy it from the
 
   ```bash
   sacctmgr show assoc account=<account> \
-    format=Account,User,GrpTRESMins,GrpTRES,Fairshare
+    format=Account,User,GrpTRESMins,MaxTRESMins,GrpTRES,Fairshare
   ```
+
+  The column the policy writes follows its **Limit type**: `GrpTRESMins`
+  (the default), `MaxTRESMins` or `GrpTRES`. With **None (policy sets no
+  limit)** the policy writes none of them. The account then keeps the
+  `GrpTRESMins` the site agent set when the resource was created or its limits
+  changed: the plain allocation, without grace or carryover. SLURM still stops
+  jobs at that limit, while the policy enforces its thresholds only by
+  switching the QoS.
 
 !!! warning "Reconcile time zones before concluding"
     The UI renders `executed_at` in the viewer's browser time zone, Mastermind
@@ -320,6 +328,7 @@ The Waldur account name equals the resource's `backend_id`; copy it from the
 | Two resets in the same period | Period marker culled from cache (`MAX_ENTRIES`) or `cache.clear()` | Mastermind ORM query on `billing_period` |
 | UI shows "OK" but usage not reset on cluster | `success` never confirmed; agent failed silently | `site_agent_confirmed`; `sacctmgr show transactions` |
 | Carryover allocation looks wrong | Previous-period `ComponentUsage` not finalized when settings were computed | Compare `ComponentUsage` for the previous period |
+| Jobs stop at 100% of the allocation, before the grace band | Policy limit type is None: the creation-time `GrpTRESMins` (no grace, no carryover) is still enforced | The policy's `limit_type`; `GrpTRESMins` in `sacctmgr show assoc` |
 
 ## See also
 
