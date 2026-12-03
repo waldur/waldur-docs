@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-03T16:20:58.938776Z
+Generated: 2026-12-03T17:17:35.616794Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -91194,6 +91194,34 @@ a `LinkProvider` around the app turns a crumb's `to` (and a `StatCard`'s
 
 The boot splash is shared too: see [Boot splash](#boot-splash).
 
+Pages and routing are shared as well; don't copy them from another app:
+
+- **`waldur-layout`** (`packages/layout`) holds page-level layouts built on
+  `waldur-ui`. It knows no router, so the main app can use it too:
+  - `Page` is the page column, the same width on every page.
+  - `PageHeader` takes breadcrumbs or a `context` line, plus `title`,
+    `badge`, `description` and `actions`. A page about one object (a
+    resource, a project) uses the portal's hero card, not `PageHeader`.
+  - `PageSection` and `SectionCard` are a titled section and a titled card.
+  - `QueryState` covers loading, "could not load" with Reload, and empty.
+  - `ScopeSectionsNav` is the sidebar tree for an app scoped to projects:
+    every project, the active one open on the app's sections.
+
+  An app that uses it adds `@source '../../../packages/layout/src';` to
+  its `tailwind.css`.
+
+- **`waldur-shell`** holds the plumbing:
+  - `createAppRouter({ appName, parse })` is the History API router. It
+    gives `useRoute`, `navigate`, `replace`, and `renderLink` for
+    `LinkProvider`.
+  - `portalUrl(appName, path)` links back into the portal, both under it
+    and on a standalone dev server. Use it for `logoutHref` and the
+    session-expired redirect too.
+  - `useFormatMoney()` formats amounts in the deployment's currency.
+
+`apps/ai-inference` is the reference for a project-scoped app, and
+`apps/provider-calls` for a flat one.
+
 **The convention is directory presence, not a manifest.** Every `apps/*`
 member is picked up automatically — by `yarn install` (via the
 workspace glob), by the Dockerfile's build loop, by CI's typecheck/build
@@ -91389,6 +91417,7 @@ Whatever the setting, an app is only ever listed for the users its
   "waldur": {
     "title": "Calls for providers",
     "description": "Requests, assessments and awards in calls",
+    "icon": "megaphone",
     "visibleTo": {
       "features": ["marketplace.show_call_management_functionality"],
       "roles": ["OFFERING.MANAGER", "OFFERING.EVALUATOR"],
@@ -91399,6 +91428,11 @@ Whatever the setting, an app is only ever listed for the users its
 ```
 
 - **`title`** opts the app in: an app without one is never listed.
+- **`icon`** names one of `waldur-shell`'s app icons (`APP_ICONS` in
+  `packages/shell/src/appIcons.tsx`). The menu shows the app by it in a
+  tinted tile, and the app's sidebar heading carries it too (`appIcon(name)`).
+  Without one, or with a name the set lacks, the menu shows the title's
+  initials. A new icon is added to that set.
 - **`features`**: feature flags (`section.key`) that must all be on.
 - **`roles`**: the user must hold one of these roles (any scope); empty
   means every signed-in user. Staff and support always pass.
@@ -91446,6 +91480,8 @@ read every app's name, description and rules, `staffOnly` ones included.
    `vite.config.ts` plugins for the shared boot splash (see
    [Boot splash](#boot-splash)); `AppShell` takes it down once the app is
    bootstrapped.
+   Build the pages from `waldur-layout` and route with `createAppRouter`
+   (see above).
    `AppShell` also hosts dialogs: page content opens them with `useModal()`
    / `confirm()` from `waldur-ui`, as in the main app (see
    [modals.md](modals.md)). For `useManagedMutation` from `waldur-shell`,
@@ -106406,9 +106442,10 @@ Creating the VPC takes a few minutes. When it is done, the state changes to **OK
 [Image: A provisioned VPC and its quota usage]
 
 !!! info
-    Each VPC adds two offerings to the marketplace: **Virtual machine in &lt;VPC name&gt;** and
-    **Volume in &lt;VPC name&gt;**. Only the VPC's project can use them, and the virtual machines
-    and volumes created from them are charged as part of the VPC.
+    A VPC is a private cloud of one project. The marketplace has one **Virtual machine in
+    &lt;cloud name&gt;** and one **Volume in &lt;cloud name&gt;** entry per cloud, not one per VPC:
+    the VPC is chosen in the order form. Virtual machines and volumes are charged as part of the
+    VPC they are created in.
 
 ## VM management { data-requires="offering_type:OpenStack.Instance" }
 
@@ -106418,24 +106455,27 @@ Creating the VPC takes a few minutes. When it is done, the state changes to **OK
 
 ### Ordering a virtual machine
 
-1. Open **Marketplace** and choose **Virtual Machines**. Each VPC has its own offering,
-   **Virtual machine in &lt;VPC name&gt;**. Click **Request** on the one for the VPC the virtual
-   machine should run in.
+1. Open **Marketplace** and choose **Virtual Machines**. Each cloud has one entry,
+   **Virtual machine in &lt;cloud name&gt;**. Its badge shows how many private clouds (VPCs) you
+   can create a virtual machine in. Click **Request**.
 
-    [Image: Virtual machine offerings, one per VPC]
+    [Image: The virtual machine entry of a cloud, with the number of private clouds]
 
-2. Under **Image**, select the operating system and its version.
-3. Under **Hardware configuration**, select a flavor. The flavor sets the number of vCPUs and the
+2. Under **Cloud region**, choose the private cloud (VPC) to create the virtual machine in. The
+   steps below unlock once one is chosen. See
+   [Choosing the private cloud](#choosing-the-private-cloud).
+3. Under **Image**, select the operating system and its version.
+4. Under **Hardware configuration**, select a flavor. The flavor sets the number of vCPUs and the
    amount of RAM. The bars in the table header show how much of the VPC's vCPU and RAM quota is
    used, including the selected flavor. A flavor is greyed out when it would exceed the VPC's
    quota or has less RAM than the image needs.
-4. Selecting a flavor fills in the **System volume size**, which you can increase. Use the toggle
+5. Selecting a flavor fills in the **System volume size**, which you can increase. Use the toggle
    next to **Data volume type** to add a second volume. See
    [System and data volumes](#system-and-data-volumes).
 
     [Image: Image and hardware configuration steps of the VM order form]
 
-5. Under **Network and security**:
+6. Under **Network and security**:
     - Select the **SSH public key** to install on the virtual machine. Keys come from your user
       profile; **Create new** adds one without leaving the form.
     - Select the **Subnet** to connect to. To reach the virtual machine from outside the VPC,
@@ -106448,12 +106488,12 @@ Creating the VPC takes a few minutes. When it is done, the state changes to **OK
 
     [Image: Network and security step of the VM order form]
 
-6. **Scheduling** appears when the VPC has server groups, which control how virtual machines are
+7. **Scheduling** appears when the VPC has server groups, which control how virtual machines are
    placed on physical hosts. **Automation** holds an optional start script (cloud-init user data)
    and the [config drive](#config-drive) toggle.
-7. Under **Final configuration**, enter a **VM name** and a description, and optionally a
+8. Under **Final configuration**, enter a **VM name** and a description, and optionally a
    termination date.
-8. Click **Create** and confirm. The panel on the right shows which VPC the virtual machine is
+9. Click **Create** and confirm. The panel on the right shows which VPC the virtual machine is
    charged to. The order then follows the same [approval flow](#request-approval) as a VPC.
 
     [Image: Final configuration step and the Create button]
@@ -106466,6 +106506,23 @@ Creating the VPC takes a few minutes. When it is done, the state changes to **OK
 !!! info
     A floating IP is a public address mapped one-to-one to the virtual machine's internal address
     (1:1 NAT).
+
+### Choosing the private cloud
+
+The **Cloud region** step of the virtual machine and volume order forms lists the private clouds
+(VPCs) the selected project has in the cloud of the entry you opened. Each one shows how much of its
+vCPU, RAM and storage quota is used.
+
+- If the project has only one, it is chosen for you.
+- One that cannot take new resources, such as an erred one, cannot be chosen.
+- With more than eight, search them by name.
+- If the project has none, [order a VPC](#ordering-a-vpc) first.
+
+[Image: Choosing the private cloud in the Cloud region step]
+
+!!! tip
+    On a VPC's page, **Add resource** in the **Instances** or **Volumes** tab opens the order form
+    for that VPC directly, without the **Cloud region** step.
 
 ### System and data volumes
 
@@ -133848,6 +133905,7 @@ introducing `SUBSCRIBE_*` permissions that would have to be kept in sync.
 - pat_created
 - pat_expired
 - pat_network_acl_updated
+- pat_bindings_updated
 - pat_revoked
 - pat_rotated
 - pat_used_from_new_ip
@@ -134468,6 +134526,7 @@ introducing `SUBSCRIBE_*` permissions that would have to be kept in sync.
 - pat_created
 - pat_expired
 - pat_network_acl_updated
+- pat_bindings_updated
 - pat_revoked
 - pat_rotated
 - pat_used_from_new_ip
@@ -143218,9 +143277,13 @@ Base URL: `/api/personal-access-tokens/`
 | GET | `/api/personal-access-tokens/templates/` | Token templates the caller can use, such as the site agent's |
 | GET | `/api/personal-access-tokens/template_targets/?template=<key>` | Entities a template's token can be bound to |
 | GET | `/api/personal-access-tokens/available_binding_entities/?type=<type>&query=<text>` | Entities the caller can restrict a token to (first 50 matches) |
-| POST | `/api/personal-access-tokens/agent_user/` | Staff: create a dedicated user for a template target and its restricted token |
+| POST | `/api/personal-access-tokens/agent_user/` | Staff: create a dedicated user for one or more template targets and its restricted token |
 
 PUT and PATCH are disabled -- tokens are immutable after creation.
+
+These endpoints only ever see the caller's own tokens. The tokens of service
+accounts, such as dedicated agent users, are managed by staff under
+`/api/service-account-tokens/` (see [Managing a dedicated user's token](#managing-a-dedicated-users-token)).
 
 ### Create Token
 
@@ -143342,8 +143405,46 @@ that logs in to it on purpose; every such sign-in (OIDC token, OIDC/OAuth login,
 identity bridge) is logged at WARNING and recorded as a
 `service_account_signed_in` event, since a username collision looks the same.
 
+One site agent can serve several offerings with one token: its configuration
+lists each under `offerings:`. `agent_user` takes `target_uuids` (several
+offerings) in place of `target_uuid`: the new user becomes the manager of each,
+its token is bound to all of them, and every chosen feature must be granted on
+every one. If any offering does not qualify, nothing is created.
+
 Which rows a token can read still follows the user's roles, not the token's
 scopes, so the template carries no `*.LIST` permissions.
+
+#### Managing a dedicated user's token
+
+A dedicated user's token belongs to that user, so it is not among the creating
+staff member's own tokens. Staff list, rotate and revoke the tokens of service
+accounts under `/api/service-account-tokens/`:
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/service-account-tokens/` | Service-account tokens with their owner (`user_uuid`, `username`, `user_is_active`). Filters: `user_uuid`, `is_active`, and `scope_type` with `scope_uuid` for the tokens bound to one entity, such as `scope_type=offering` |
+| POST | `/api/service-account-tokens/{uuid}/rotate/` | A new token for the same service account, with the same scopes, bindings, networks and expiry; the old one stops working. Returns the secret once, with the username |
+| DELETE | `/api/service-account-tokens/{uuid}/` | Revoke (`is_active=False`) |
+| POST | `/api/service-account-tokens/{uuid}/add_target/` | Bind the token to another target too, and give its user the template's role there; same secret |
+| POST | `/api/service-account-tokens/{uuid}/remove_target/` | Unbind the token from a target, and take the role there |
+
+`add_target` and `remove_target` take `template`, `target_type` and
+`target_uuid`. Adding widens the token, so it needs the same re-authentication
+as creating one, and every scope the token carries must be granted by the role
+on the new target. Removing refuses the token's last target (a token with no
+bindings would be unrestricted: revoke it instead), and keeps the user's role
+on the target while another of its active tokens is bound there. The role is taken even if it was also granted by hand. Both record
+`pat_bindings_updated`.
+
+Rotation needs the same re-authentication as rotating one's own token, and
+both actions are refused with a personal access token and recorded
+(`pat_rotated`, `pat_revoked`) in the service account's and the staff member's
+event streams, naming the staff member.
+
+In HomePort, the site-agent offering's integration settings show its agent
+tokens under **Agent tokens**, and **Administration → Site agents → Agent
+tokens** lists them all; rotating one shows the new secret with a site agent
+configuration for every offering the token is bound to.
 
 ### Restricting a token by hand
 
@@ -143459,6 +143560,10 @@ Get a grant for that action, then send it in the `X-Reauthentication-Grant` head
 - **Passkey:** `POST /api/reauthentication/passkey/begin/` with `{"action": "<action>"}` returns a WebAuthn challenge; `POST /api/reauthentication/passkey/finish/` with the `action`, the `ceremony` and the signed `credential` returns the grant.
 
 The actions are `create_personal_access_token` (create and rotate) and `widen_personal_access_token_networks`. A grant is single-use, bound to the user and to one action, and expires after `REAUTHENTICATION_GRANT_LIFETIME_SECONDS`. A grant is neither issued nor accepted for a request that is not the user's own sign-in: staff impersonating the user, a personal access token and an OIDC access token get 403.
+
+A user who signs in only through an identity provider has no password or passkey to re-authenticate with: their account was registered through the provider, has no passkey, and either has no usable password or local sign-in (`LOCAL_SIGNIN`) is disabled. Until re-authentication through the identity provider exists, `create_personal_access_token` is waived for them — creating, rotating, and (for staff) creating a dedicated agent user go through without a grant, and each is recorded as a `reauthentication_waived` event. A token carrying `STAFF.ACCESS` or `SUPPORT.ACCESS` is never created or rotated under the waiver, so a stolen session cannot turn into a long-lived global credential; such users create a dedicated agent user instead. Widening a token's networks is not waived.
+
+The waiver is a known gap until re-authentication through the identity provider exists: for such a staff user, whoever holds their session can, without a grant, create a dedicated agent user for many offerings, add offerings to an agent token (`add_target`) and rotate an agent token to obtain its secret. That token has no global scope, but it holds the offering manager's rights (orders, usage, resource state) on every offering it serves and lives up to its expiry. Enforce passkeys for staff (`PASSKEY_ENFORCED_FOR_STAFF`) on deployments where that matters: under enforcement none of these actions is available without a passkey-verified session. The waiver never applies to impersonation or delegated credentials, which are refused first, nor to a local account or one that has, or had, a passkey.
 
 ### Revealing resource API keys
 
