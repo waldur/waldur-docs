@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-02T21:53:34.461650Z
+Generated: 2026-12-03T03:04:37.955418Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -13619,6 +13619,12 @@ Disable only resource update events.
 
 Enable reminders to owners about resources of shared offerings that have not generated any cost for the last 3 months.
 
+#### SEND_INVOICES_ON_FINALIZATION
+
+**Type:** bool
+
+Email each invoice to the organization's invoice recipients once it is finalized at month end. Invoices with a zero total are not sent; a failed send is retried hourly for a week after finalization.
+
 ### Offerings & orders
 
 #### THUMBNAIL_SIZE
@@ -24391,7 +24397,7 @@ td:nth-child(4) {
 | `reconcile_robot_account_access` | `waldur_mastermind.marketplace.reconcile_robot_account_access` | Cron: `30 2 * * * (m/h/dM/MY/d)` | Reconciliation task to ensure robot account access is properly maintained.<br><br>This task periodically checks all robot accounts and removes users who<br>no longer have active project access, serving as a backup to the<br>signal-driven cleanup. |
 | `remove_deleted_robot_accounts` | `waldur_mastermind.marketplace.remove_deleted_robot_accounts` | 1 day | Remove robot accounts that are in DELETED state.<br>This task runs daily to clean up robot accounts that have been marked for deletion. |
 | `resend-stuck-invitations` | `waldur_core.users.resend_stuck_invitations` | 1 hour | Reconcile stuck invitations that were never sent due to errors or broker/worker downtime. |
-| `reset-slurm-policy-periods` | `waldur_mastermind.policy.reset_slurm_policies_on_period_boundary` | Cron: `0 1 * * * (m/h/dM/MY/d)` | Re-evaluate paused/downscaled SLURM resources whose current period has no usage.<br><br>Runs daily (idempotent). For each SlurmPeriodicUsagePolicy, checks whether any<br>active resources are still paused or downscaled while having 0% usage in the<br>current period — which means the pause carried over from a previous period and<br>should be cleared.<br><br>This is safe to re-run: if the resource is already unpaused, re-evaluation<br>with 0% usage is a no-op. If Celery beat was down or the queue was flushed,<br>the next successful run catches up automatically. |
+| `reset-slurm-policy-periods` | `waldur_mastermind.policy.reset_slurm_policies_on_period_boundary` | Cron: `0 1 * * * (m/h/dM/MY/d)` | Re-evaluate paused/downscaled SLURM resources whose current period has no usage.<br><br>Runs daily (idempotent). For each SlurmPeriodicUsagePolicy, checks whether any<br>active resources are still paused or downscaled while having 0% usage in the<br>current period — which means the pause carried over from a previous period and<br>should be cleared.<br><br>This is safe to re-run: if the resource is already unpaused, re-evaluation<br>with 0% usage is a no-op. If Celery beat was down or the queue was flushed,<br>the next successful run catches up automatically.<br><br>A restricted resource the policy no longer covers is re-evaluated whatever<br>its usage or the policy's period, when the policy may lift one of its<br>flags, so it lifts what it set there even if the change of coverage was<br>missed when it happened. |
 | `resume-stale-bulk-step-decisions` | `waldur_mastermind.proposal.resume_stale_bulk_step_decisions` | 5 minutes | Dispatch again the bulk step decisions that have stopped moving. |
 | `resume-work-after-archive` | `waldur_mastermind.proposal.resume_work_after_archive` | 1 hour | Carry on what an archived call left standing, once it is active again:<br>the call activated, or -- periodically -- every active call, so the work<br>is picked up whatever activated it and whatever failed before<br>(``workflow_service.resume_after_archive``). Tells the applicant of a<br>decision as usual. Returns how many steps were carried on. |
 | `retry-attachment-forwarding` | `waldur_mastermind.support.retry_attachment_forwarding` | 15 minutes | Push again the copies the forwarding tasks could not deliver.<br><br>A copy left waiting once a task's retries are spent, because its desk was<br>down for longer, or left claimed by a worker that died mid-push, would<br>otherwise stay hidden and off its desk for good. Each is pushed again<br>until it has had ``MAX_PUSH_ATTEMPTS`` pushes, and is then given up as<br>``ERRED`` and noted on the processing log of the routed ticket. |
@@ -24505,6 +24511,7 @@ td:nth-child(4) {
 | `waldur-remote-reconcile-resource-end-dates` | `waldur_mastermind.marketplace_remote.reconcile_resource_end_dates` | 1 day | No description available |
 | `waldur-remote-sync-remote-project-permissions` | `waldur_mastermind.marketplace_remote.sync_remote_project_permissions` | 6 hours | Synchronize project permissions with remote Waldur instances.<br><br>This task ensures that project permissions are synchronized between<br>local and remote Waldur instances when eduTEAMS sync is enabled.<br>It creates remote projects if needed and manages user role assignments.<br>Runs every 6 hours via celery beat.<br><br>Optimization: Caches remote user UUIDs per API endpoint to avoid<br>redundant lookups when the same user appears across multiple projects/offerings. |
 | `waldur-rotate-remote-eduteams-token` | `waldur_auth_social.rotate_remote_eduteams_token` | 11 hours | No description available |
+| `waldur-send-finalized-invoices` | `invoices.send_new_invoices_notification` | Cron: `30 * 1-8 * * (m/h/dM/MY/d)` | Email the recently finalized invoices that have not been sent yet.<br><br>It runs after month-end finalization and then hourly in the first days of<br>the month, so an invoice whose send failed, or that was finalized late,<br>is still sent. |
 | `waldur-sync-daily-quotas` | `analytics.sync_daily_quotas` | 1 day | No description available |
 | `waldur-update-all-pid` | `waldur_pid.update_all_pid` | 1 day | Update all PID (Persistent Identifier) information for referrable objects with DataCite DOIs. |
 | `waldur_mastermind.marketplace_rancher.report_rancher_usage` | `waldur_mastermind.marketplace_rancher.report_rancher_usage` | 1 hour | No description available |
@@ -52513,11 +52520,92 @@ Nextcloud Group Folder. Login is via Keycloak OIDC.
 | Restore | **No-op** — returns `False`; the quota comes back with the next limit update |
 | Usage reporting | Group Folder bytes used |
 
+The table describes the default `group_folder` mode; see [Personal storage](#personal-storage)
+for the `personal` mode.
+
 ## How it works
 
 - Each Waldur resource → a Nextcloud **Group** + **Group Folder** (with quota from the plan)
 - Users added to the resource → added to the Nextcloud group → can access the folder
 - Usage is reported as Group Folder bytes used
+
+## Personal storage
+
+With `resource_mode: personal` a resource sells personal storage instead of a shared folder:
+**each member** of the project gets the ordered amount on top of their own Nextcloud space. No
+Group Folder is made; a group named like in the default mode records which users the resource
+covers. Set the mode for the whole offering, or per plan with `plan_resource_modes` (keyed by
+plan UUID or plan name), so one offering can sell both:
+
+```yaml
+    backend_settings:
+      resource_mode: group_folder        # offering default
+      plan_resource_modes:
+        "Free": personal                 # plan name
+        "11112222-3333-4444-5555-666677778888": personal   # or plan UUID
+      personal_base_quota_gb: 5          # = Nextcloud's default quota; purchases come on top
+      personal_quota_on_removal: default # quota of a user no personal resource covers any more
+```
+
+Personal storage is **additive**. A user's quota is
+
+> `personal_base_quota_gb` + the per-member amount of every active personal resource that covers them
+
+so a user in three projects that each bought 10 GiB gets base + 30 GiB. Each personal group
+records its share in its display name (for example `Personal storage 10 GiB per member
+(waldur: 10737418240 active)`), so the agent computes the quota from Nextcloud alone and every
+resource sees the others. Nextcloud's default quota cannot be read over the API, so set
+`personal_base_quota_gb` to it (diagnostics warns when it is unset in personal mode). A user
+with no personal share left gets `personal_quota_on_removal` (`default`: Nextcloud's default
+quota); a user whose shares are all paused gets the base (`default` without one), never
+`personal_quota_on_removal`, so a pause cannot give an unlimited quota. A purchase only ever
+comes on top of the default. Do not rename the personal groups in Nextcloud:
+the share is in the name. A renamed group counts as no share until the next limit sync writes
+the name back.
+
+| Operation | Behaviour (personal) |
+|---|---|
+| Create resource | Nextcloud group with the share in its name, no folder; members get base + their shares |
+| Terminate resource | Members lose this share (others still count), then the group is deleted |
+| Update limits | New per-member amount; every member's quota is recomputed |
+| Add member | Creates the account if missing, sets base + shares, adds them to the group |
+| Remove member | Takes this share away, then removes them from the group |
+| Pause / Downscale / Restore | This share counts 0 / at most 1 GiB / in full; others unaffected |
+| Usage reporting | `storage`: used bytes (informational); `storage_billed`: GB-days of share × members |
+
+To bill what was ordered for every member, give the offering a usage component
+`storage_billed` priced **per GB-day**, and keep `storage` (the GB per member the buyer orders)
+at price 0:
+
+```yaml
+    backend_components:
+      storage:        {measured_unit: GB, accounting_type: limit, label: Storage per member, unit_factor: 1}
+      storage_billed: {measured_unit: GB-days, accounting_type: usage, label: Storage billed,
+                       unit_factor: 1, accrual_unit: day}   # "hour" for a GB-hour price
+```
+
+`storage_billed` is accrued, the way Waldur bills OpenStack usage: each reporting pass adds the
+per-member amount × the current number of members (0 while paused) × the time since the previous
+pass to the month's total. A member who joins on the 20th, or a pause that starts on the 25th,
+therefore counts only for the days it lasted. The total and the moment it was accrued to are kept
+in the description of Waldur's usage row, so restarts and retries count nothing twice (see
+`waldur_site_agent/common/usage_accrual.py`). A month of 10 GiB for 3 members is 30 × 30 = 900
+GB-days, so a price of 0.10 per GB and month is about 0.0033 per GB-day.
+
+A quota can only be set on an existing account, so personal resources always create the
+Nextcloud account of a user who has not logged in yet, whatever `preprovision_users` says; the
+OIDC prerequisites for pre-created accounts above, and `oidc_provider_id`, therefore apply. If
+the quota cannot be set, the user is left out of the group and membership sync tries again. A
+share is taken away before the user leaves the group, so a failure is retried too. A quota is
+only ever set on an account of `user_oidc`; an account of another backend with the same name (a
+local one, say) is left alone and logged. Termination recomputes every member before the group
+is deleted, and stops (to be retried) if any of them fails. The agent owns the quota of the
+`user_oidc` accounts it covers: a quota set by hand on such an account is overwritten. The Group
+Folders app is not needed for personal resources.
+
+The mode is fixed when a resource is created and kept in its backend ID (`personal:<group>`
+instead of a folder ID), so changing these settings later never turns an existing folder into
+personal storage or the other way round.
 
 ## Prerequisites
 
@@ -52528,6 +52616,20 @@ Install and enable in Nextcloud admin:
 
 - **User OIDC** app (`user_oidc`) — configure to point at your Keycloak realm
 - **Team folders** app (`groupfolders`, called Group Folders before Nextcloud 31)
+
+**Rate limit on quota changes.** Nextcloud allows each user 50 calls of the user-edit endpoint
+per 10 minutes (`provisioning_api` `editUser`, Nextcloud 31-35), and the agent makes all its
+quota changes as its one admin. The agent skips quotas that are already right, but a limit change
+on a large personal resource, or many new members at once, can still exceed it: Nextcloud then
+answers HTTP 429. A resource's new share is recorded in its group name only once every member has
+it, so the change stays pending and membership sync carries on with it on the next cycle. Raise the
+limit for that endpoint only:
+
+```php
+'ratelimit_overwrite' => [
+  'provisioning_api.users.edituser' => ['user' => ['limit' => 2000, 'period' => 600]],
+],
+```
 
 In the OIDC provider settings, set the user ID attribute to `preferred_username`
 (matches the Keycloak username that the site-agent uses when calling the OCS API),
@@ -52622,7 +52724,11 @@ offerings:
 | `default_storage_quota_gb` | `25` | Fallback quota (GiB) when the Waldur plan has no storage limit |
 | `allow_resharing` | `false` | If `false`, group members cannot reshare folder contents |
 | `preprovision_users` | `false` | Create accounts via user_oidc before the group add (purchase before first login) |
-| `oidc_provider_id` | — | user_oidc provider id (`occ user_oidc:provider`); required with `preprovision_users` |
+| `oidc_provider_id` | — | user_oidc provider id (`occ user_oidc:provider`); for `preprovision_users` and `personal` |
+| `resource_mode` | `"group_folder"` | `group_folder` (shared folder) or `personal` (members' personal quota) |
+| `plan_resource_modes` | `{}` | Mode per plan, keyed by plan UUID or plan name; overrides `resource_mode` |
+| `personal_base_quota_gb` | `0` | Quota every user has without personal storage (GiB); purchases come on top |
+| `personal_quota_on_removal` | `"default"` | Quota of a user no personal resource covers: bytes, `default` or `none` |
 
 The agent does not expand `${VAR}` references in its configuration file; write the values
 in, or generate the file from a template at deploy time. The settings are validated by
@@ -79808,6 +79914,50 @@ still re-export names from the domains:
   registered.
 - `handlers.py` re-exports the domain handlers that `apps.py` connects through
   it, until `utils.py`, `tasks.py` and `handlers.py` themselves are split.
+
+#### Marketplace kernel
+
+Some root files are not part of the app shell but the marketplace's shared
+kernel: the domains build on them, and they build on no domain. Each is its own
+module in `tach.toml`, at its own path, so a domain that uses one of them
+depends on that file and not on the app shell:
+
+- `enums`, `exceptions`, `attribute_types`, `import_fields`, `secret_options`,
+  `order_callback`: vocabulary, with no marketplace dependency at all;
+- `signals`, `hooks`, `dependents`: the registries and signals through which
+  other apps and domains plug in;
+- `managers`, `filter_mixins`: querysets and filter helpers;
+- `plugins` (`PluginSpec`), `billing_mode`, `billing_utils`, `model_lists`;
+- `task_names`: `task_name("rotate_due_api_keys")` builds the Celery name a
+  domain's task is registered under (see below);
+- `processors`: the base order processors that provider plugins subclass,
+  re-exported from `orders.processors` for plugins written against the old
+  path. A domain imports them from `orders.processors`.
+
+A kernel module must not import a domain. `managers` and `billing_mode` read
+the models they query from the app registry (`apps.get_model("marketplace",
+...)`): the domains' models modules import them while they load, and an import
+back would leave the first models module half-defined. The annotations of
+`plugins`, `billing_mode`, `billing_utils` and `model_lists` name domain models; those imports
+sit under `TYPE_CHECKING` with a `# tach-ignore(type-only: ...)` directive,
+which is the only use of `tach-ignore` in the codebase: a runtime import of a
+domain from the kernel is a dependency, and declares one.
+
+Root modules that belonged to one domain have moved to it: the resource events
+of `log` to `resources.log` and `get_order_scopes` to `orders.log`,
+`PublicPlanField` to `catalog.fields`, `importers` to `resources.importers` and
+`resource_changes` to `orders.resource_changes`.
+
+A task that moved to its domain keeps the Celery name it had in the root
+(`waldur_mastermind.marketplace.rotate_due_api_keys`), since beat schedules and
+queued messages refer to it by name. A domain writes it as
+`@shared_task(name=task_name("rotate_due_api_keys"))`, not as the literal
+string: with `include_string_imports`, tach reads that string as an import of
+the root and took every such task for a dependency on the app shell.
+
+What still attaches domains to the app shell is `permissions` and `utils`,
+shared domain code still in the root, the next to move to the domains that own
+it.
 
 There are no root `views.py`, `serializers.py`, `filters.py` or `callbacks.py`.
 Import a view, serializer, filter or callback from the domain module that
@@ -135043,6 +135193,8 @@ td:nth-child(4) {
 | `release_posix_allocations_on_consumer_deletion` | `Django Signal (post_delete)` | `marketplace.OfferingUserGroup` | Mark the deleted POSIX id consumer's identity as released. |
 | `release_posix_allocations_on_consumer_deletion` | `Django Signal (post_delete)` | `marketplace.OfferingRoleGroup` | Mark the deleted POSIX id consumer's identity as released. |
 | `release_provider_project_group_gid` | `Django Signal (post_delete)` | `marketplace.ServiceProviderProjectGroup` | Release a deleted project group's GID, never to be recycled. |
+| `release_slurm_flags_upon_customer_groups_change` | `Django Signal (m2m_changed)` | `Customer_organization_groups` | An organisation leaving a group can leave SLURM policies that named the |
+| `release_slurm_flags_upon_organization_group_deletion` | `Django Signal (pre_delete)` | `structure.OrganizationGroup` | Deleting a group drops it from the policies naming it, which then cover |
 | `remember_discussion_settings` | `Django Signal (pre_save)` | `proposal.CallWorkflowStep` | Note a call step's discussion settings before it is saved, for |
 | `remember_panel_chair` | `Django Signal (pre_save)` | `proposal.CallPanel` | Note the chair a panel had before it is saved, for |
 | `request_offering_user_deletion_when_project_access_lost` | `Custom Signal (role_revoked)` | `—` | Schedule task to request offering user deletion when project access is lost. |
@@ -135269,7 +135421,7 @@ td:nth-child(4) {
 
 ## Summary
 
-Total unique handlers found: 837
+Total unique handlers found: 839
 
 - **waldur_auth_saml2**: 1 handlers
 - **waldur_auth_social**: 2 handlers
@@ -135277,7 +135429,7 @@ Total unique handlers found: 837
 - **waldur_core**: 354 handlers
 - **waldur_freeipa**: 13 handlers
 - **waldur_lexis**: 1 handlers
-- **waldur_mastermind**: 418 handlers
+- **waldur_mastermind**: 420 handlers
 - **waldur_openportal**: 10 handlers
 - **waldur_openstack**: 15 handlers
 - **waldur_openstack_replication**: 1 handlers
@@ -137254,6 +137406,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`ProviderOfferingSoftwareCatalogMixin`](#providerofferingsoftwarecatalogmixin) | `waldur_mastermind.marketplace.software_catalog.views` | Software catalogs attached to a provider offering |
 | [`AgentConfigurationTestMixin`](#agentconfigurationtestmixin) | `waldur_mastermind.marketplace.tests.test_agent_configuration` | No description available |
 | [`AgentConfigurationTrustTestMixin`](#agentconfigurationtrusttestmixin) | `waldur_mastermind.marketplace.tests.test_agent_configuration_trust` | An offering with a SLURM agent configuration, its owner, service provider man... |
+| [`CustomerRuleMixin`](#customerrulemixin) | `waldur_mastermind.marketplace.tests.test_customer_order_auto_approval` | An offering whose plan costs 50 a month, and helpers for both rules |
 | [`DerivedLimitsOrderMixin`](#derivedlimitsordermixin) | `waldur_mastermind.marketplace.tests.test_derived_limits` | No description available |
 | [`CustomerVpcMixin`](#customervpcmixin) | `waldur_mastermind.marketplace.tests.test_k8s_customer_vpc` | No description available |
 | [`SitesMixin`](#sitesmixin) | `waldur_mastermind.marketplace.tests.test_k8s_sites` | Three OpenStack tenant offerings with overlapping flavors |
@@ -137284,6 +137437,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`EstimatedCostPolicyMixin`](#estimatedcostpolicymixin) | `waldur_mastermind.policy.models` | Make subclasses preserve the alters_data attribute on overridden methods |
 | [`OfferingPolicySerializerMixin`](#offeringpolicyserializermixin) | `waldur_mastermind.policy.serializers` | This mixin provides several extensions to stock Serializer class:  1 |
 | [`SlurmFlagTestMixin`](#slurmflagtestmixin) | `waldur_mastermind.policy.tests.test_slurm_flag_keepers` | A resource on an offering that pauses and downscales, with SLURM usage per po... |
+| [`CoverageTestMixin`](#coveragetestmixin) | `waldur_mastermind.policy.tests.test_slurm_policy_paths_coverage` | An offering whose SLURM policy names one group: ``covered`` belongs to an org... |
 | [`PolicyEventsMixin`](#policyeventsmixin) | `waldur_mastermind.policy.views` | Log policy changes made through the API |
 | [`AllocationOrderFieldsMixin`](#allocationorderfieldsmixin) | `waldur_mastermind.proposal.serializers` | How the order that provisions an allocated item went |
 | [`CallNotArchivedCreateMixin`](#callnotarchivedcreatemixin) | `waldur_mastermind.proposal.serializers` | Provide the ``validate_call_not_archived`` hook used by ``ActionMethodMixin |
@@ -137332,6 +137486,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`LimitedPerTypeThrottleMixin`](#limitedpertypethrottlemixin) | `waldur_openstack.tasks` | No description available |
 | [`TenantMixin`](#tenantmixin) | `waldur_openstack.tests.factories` | No description available |
 | [`ExternalShareMixin`](#externalsharemixin) | `waldur_openstack.tests.test_external_share_ports` | The owner's network, shared with the consumer's tenant in one cloud |
+| [`SubnetOnTwoRoutersMixin`](#subnetontworoutersmixin) | `waldur_openstack.tests.test_floating_ip_subnet_router` | No description available |
 | [`TwoProjectsMixin`](#twoprojectsmixin) | `waldur_openstack.tests.test_port_token_bindings` | A user who administers projects A and B, each with a tenant |
 | [`SharedSubnetMixin`](#sharedsubnetmixin) | `waldur_openstack.tests.test_rbac_shared_subnet_actions` | No description available |
 | [`UnmanagedOwnerShareMixin`](#unmanagedownersharemixin) | `waldur_openstack.tests.test_unmanaged_owner_share` | No description available |
@@ -139117,6 +139272,14 @@ visibility applied, as for every other action there.
 An offering with a SLURM agent configuration, its owner, service provider
 manager and offering manager, with the roles' grants from permissions.yaml.
 
+### CustomerRuleMixin
+
+**Module:** `waldur_mastermind.marketplace.tests.test_customer_order_auto_approval`
+
+**Description:**
+
+An offering whose plan costs 50 a month, and helpers for both rules.
+
 ### DerivedLimitsOrderMixin
 
 **Module:** `waldur_mastermind.marketplace.tests.test_derived_limits`
@@ -139450,6 +139613,16 @@ or uses URL name specified in a model of serialized object.
 **Description:**
 
 A resource on an offering that pauses and downscales, with SLURM usage per policy.
+
+### CoverageTestMixin
+
+**Module:** `waldur_mastermind.policy.tests.test_slurm_policy_paths_coverage`
+
+**Description:**
+
+An offering whose SLURM policy names one group: ``covered`` belongs to an
+organisation in it, ``uncovered`` to one outside. Usage is set per resource
+with ``self.usage``.
 
 ### PolicyEventsMixin
 
@@ -139858,6 +140031,12 @@ It allows to update both service settings and shared tenant quotas.
 **Description:**
 
 The owner's network, shared with the consumer's tenant in one cloud.
+
+### SubnetOnTwoRoutersMixin
+
+**Module:** `waldur_openstack.tests.test_floating_ip_subnet_router`
+
+**Description:** No description available.
 
 ### TwoProjectsMixin
 
