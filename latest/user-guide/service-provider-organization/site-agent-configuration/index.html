@@ -2634,6 +2634,45 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Choose a token for the agent">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#a-dedicated-agent-user-staff" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A dedicated agent user (staff)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#manage-agent-tokens" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Manage agent tokens
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#use-another-credential" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Use another credential
+      
+    </span>
+  </a>
+  
 </li>
         
           <li class="md-nav__item">
@@ -24920,6 +24959,45 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Choose a token for the agent">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#a-dedicated-agent-user-staff" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A dedicated agent user (staff)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#manage-agent-tokens" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Manage agent tokens
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#use-another-credential" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Use another credential
+      
+    </span>
+  </a>
+  
 </li>
         
           <li class="md-nav__item">
@@ -25527,10 +25605,36 @@ can load the agent configuration, but it cannot change it.</p>
 <p>To create one:</p>
 <ol>
 <li>Open the offering's <strong>Edit</strong> tab, then <strong>Integration → Credentials</strong>.</li>
-<li>Click <strong>Actions → Create agent token</strong>. The token wizard opens with the <code>site_agent</code> template
-   and this offering already selected.</li>
-<li>Finish the wizard and copy the token into the agent's file as <code>waldur_api_token</code>.</li>
+<li>
+<p>Click <strong>Actions → Create agent token</strong>. The token wizard opens with the <code>site_agent</code> template
+   and this offering already selected.</p>
+<p><a class="glightbox" data-type="image" data-width="100%" data-height="auto" href="../../img/site-agent-create-agent-token-menu.png" data-desc-position="bottom"><img alt="Create agent token in the Credentials actions" src="../../img/site-agent-create-agent-token-menu.png"></a></p>
+</li>
+<li>
+<p>Choose the optional features the agent needs, such as <strong>Sync offering components</strong>.</p>
+</li>
+<li>Finish the wizard and copy the token into the agent's file as <code>waldur_api_token</code>. The secret
+   dialog also shows the connection part of the agent's configuration, ready to download.</li>
 </ol>
+<h4 id="a-dedicated-agent-user-staff">A dedicated agent user (staff)</h4>
+<p>Staff have no role on most offerings, so their own token would need the global <strong>Staff access</strong>
+permission and would reach everything. The wizard therefore offers staff <strong>A new dedicated agent
+user (recommended)</strong> instead: Waldur creates a user that only manages the offering, has no
+password and acts only through its tokens, and the token belongs to that user. Leave the username
+empty to use the one suggested.</p>
+<p>To let one agent serve several offerings with one token, pick them under <strong>Also serve these
+offerings</strong>. The new user becomes the manager of each, and the token works for all of them.
+Optional features must be available on every offering you pick.</p>
+<p><a class="glightbox" data-type="image" data-width="100%" data-height="auto" href="../../img/site-agent-token-dedicated-user.png" data-desc-position="bottom"><img alt="A dedicated agent user serving two offerings" src="../../img/site-agent-token-dedicated-user.png"></a></p>
+<p>The next step says whose token it is, and the review lists every offering:</p>
+<p><a class="glightbox" data-type="image" data-width="100%" data-height="auto" href="../../img/site-agent-token-limits.png" data-desc-position="bottom"><img alt="The token belongs to the new user" src="../../img/site-agent-token-limits.png"></a></p>
+<p><a class="glightbox" data-type="image" data-width="100%" data-height="auto" href="../../img/site-agent-token-review.png" data-desc-position="bottom"><img alt="Review of a token for two offerings" src="../../img/site-agent-token-review.png"></a></p>
+<p>The agent's configuration in the secret dialog then has one entry under <code>offerings:</code> for each
+offering, all with the same token:</p>
+<p><a class="glightbox" data-type="image" data-width="100%" data-height="auto" href="../../img/site-agent-token-secret.png" data-desc-position="bottom"><img alt="The configuration lists both offerings" src="../../img/site-agent-token-secret.png"></a></p>
+<p>Creating a token asks you to confirm it is you. Staff who sign in only through an identity
+provider and have no password or passkey in Waldur can create a dedicated agent user without that
+step; Waldur records it in the audit log.</p>
 <p>The item is shown to the offering's managers and to the owners of its organization, when that
 organization is a service provider. Waldur offers no agent token for an offering whose organization
 is not a service provider, so the item does not appear there.</p>
@@ -25538,6 +25642,48 @@ is not a service provider, so the item does not appear there.</p>
 <code>GET /api/personal-access-tokens/template_targets/?template=site_agent</code>. See
 <a href="../../../developer-guide/personal-access-tokens/">Personal access tokens</a> for how to create the
 token there, and for the dedicated agent user that staff can create for an offering.</p>
+<h3 data-mentions="setting:PAT_ENABLED" id="manage-agent-tokens">Manage agent tokens</h3>
+<p>A dedicated agent user's token belongs to that user, not to the staff member who created it, so
+it is not listed under the staff member's own personal access tokens. Staff find it under
+<strong>Agent tokens</strong>, below <strong>Credentials</strong> on the offering's <strong>Integration</strong> tab, which lists every
+agent token that serves the offering:</p>
+<p><a class="glightbox" data-type="image" data-width="100%" data-height="auto" href="../../img/site-agent-tokens-card.png" data-desc-position="bottom"><img alt="Agent tokens of an offering" src="../../img/site-agent-tokens-card.png"></a></p>
+<p>The row actions are:</p>
+<ul>
+<li><strong>Rotate</strong> — revoke the token and issue a new one for the same user, with the same offerings,
+  permissions and expiration date. The new secret is shown once, with the agent configuration for
+  every offering the token serves. Replace <code>waldur_api_token</code> on the agent host and restart the
+  agent: the old token stops working at once.</li>
+<li><strong>Add to another offering</strong> — the user becomes the manager of one more offering, and the same
+  token works there too. The secret does not change.</li>
+<li><strong>Remove from this offering</strong> — the token stops working for this offering, and its user stops
+  being the offering's manager, unless another of its tokens still serves the offering. The role
+  is removed even if it was also granted by hand. The token's last offering cannot be removed:
+  revoke the token instead.</li>
+<li><strong>Revoke</strong> — the token stops working. Its user and roles remain.</li>
+</ul>
+<p><a class="glightbox" data-type="image" data-width="100%" data-height="auto" href="../../img/site-agent-token-row-actions.png" data-desc-position="bottom"><img alt="Agent token row actions" src="../../img/site-agent-token-row-actions.png"></a></p>
+<p><strong>Add to another offering</strong> asks for the offering, then shows the entry to add under
+<code>offerings:</code> in the agent's existing configuration. Use the token the agent already has: the
+secret is not shown again.</p>
+<p><a class="glightbox" data-type="image" data-width="100%" data-height="auto" href="../../img/site-agent-token-add-offering.png" data-desc-position="bottom"><img alt="Adding an offering to an agent token" src="../../img/site-agent-token-add-offering.png"></a></p>
+<p><a class="glightbox" data-type="image" data-width="100%" data-height="auto" href="../../img/site-agent-token-add-offering-entry.png" data-desc-position="bottom"><img alt="The entry to add to the agent's configuration" src="../../img/site-agent-token-add-offering-entry.png"></a></p>
+<p>Staff see every agent token under <strong>Administration → System management → Site agents → Agent
+tokens</strong>, with <strong>Rotate</strong>, <strong>Add to another offering</strong> and <strong>Revoke</strong>. <strong>Remove from this
+offering</strong> is only on an offering's page.</p>
+<p><a class="glightbox" data-type="image" data-width="100%" data-height="auto" href="../../img/site-agent-tokens-admin.png" data-desc-position="bottom"><img alt="All agent tokens in Administration" src="../../img/site-agent-tokens-admin.png"></a></p>
+<p>Rotating a token and adding an offering ask the staff member to confirm it is them, like creating
+one. Staff who sign in only through an identity provider and have no password or passkey in Waldur
+are not asked. Every change is recorded in the audit log of the agent user and of the staff member.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>For staff who sign in only through an identity provider, whoever holds their session can
+create an agent user, add offerings to an agent token or rotate one and take its secret, with
+no further check. The token holds the offering manager's rights on each offering it serves
+until it expires. Where that matters, require passkeys for staff
+(<code>PASSKEY_ENFORCED_FOR_STAFF</code>): these actions then need a session confirmed with a passkey.</p>
+</div>
+<h3 id="use-another-credential">Use another credential</h3>
 <p>Other credentials work too. To load the configuration, the token's user must be allowed to update
 the offering's integration or to run its agent. To run the agent as well, the user needs a role
 such as offering manager. An offering manager's own API token works, but it also allows changing

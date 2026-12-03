@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-03T13:30:57.523316Z
+Generated: 2026-12-03T16:20:58.938776Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -80058,16 +80058,49 @@ holds is taken is `orders.unique_options`, an option-change order's checks are
 `orders.option_changes`, and the service provider statistics are
 `stats.service_provider_stats`. Its offering access checks
 (`validate_public_offering`, `validate_private_offering`) name the order only in
-annotations. It still reads the models of `resources`, `accounts` and
-`resource_projects` in its filters, serializers, views, tasks and handlers;
-those are the next to move.
+annotations.
+
+It does not depend on `accounts` or `resource_projects` either. What it needs
+to know about accounts it asks `catalog.provider_accounts`: whether a user
+holds an account on an offering, who holds one (to tell them about new terms of
+service), and which users hold one on a provider's offerings without terms of
+service. Where an offering's roles are granted, its resources and their
+resource projects, is `catalog.role_scopes`, a port `resources` and
+`resource_projects` register their scopes in: catalog revokes a role that
+leaves an offering on every registered scope. Whether an offering can give
+resource project roles is catalog's own rule, read from its
+`enable_resource_projects` option; it names the model by its content type. The serializers of offering accounts and their
+checklist completions are `accounts`', `ProjectUserSerializer` is
+`resources`', and an offering's resource and account counts by state are
+`stats.provider_offering_stats`.
+
+Nor does it depend on `resources`: **catalog depends on no other domain**, and
+every other domain may depend on it. What catalog's own rules need to know
+about the resources created from its offerings, it asks
+`catalog.offering_resources`, a port `resources.offering_resources` answers:
+which offerings a customer, a project or a user uses, who an offering's or a
+provider's consumers are, whether an offering or a plan is in use, how many
+resources hold an option value changed since ordering, the offering's scope
+resource, and a project's VPC for a Kubernetes cluster. It answers with values,
+or with subqueries and expressions where catalog builds a queryset, never with
+the resource model. What was resources' code moved there: an offering's and a
+service provider's consumer API (`ProviderOfferingResourcesMixin`,
+`resources.provider_consumers` with its serializers and queries), backend id
+uniqueness, `RelatedCustomersViewSet`, the handlers keeping an offering's
+service settings active while it has live resources, `BaseItemSerializer`
+(`resources.item_serializers`), the project's resource counts, and the rename
+of a component type in resources' limits, a `dependents` renamer.
 
 What catalog used to call is reached the other way round:
 
 - **Ports** catalog declares and another domain implements, registered in
-  `MarketplaceConfig.ready()`: `catalog.agent_configuration` (`site_agent`) and
+  `MarketplaceConfig.ready()`: `catalog.agent_configuration` (`site_agent`),
   `catalog.provider_accounts` (`accounts`: username conflicts and adoption when
-  an offering or provider switches to shared accounts).
+  an offering or provider switches to shared accounts, and who holds an account
+  on an offering), `catalog.role_scopes` (`resources`, `resource_projects`:
+  where an offering's roles are granted) and `catalog.offering_resources`
+  (`resources`: what catalog's rules need to know about an offering's
+  resources).
 - **Signals and registries** catalog fires: `signals.offering_moved`
   (`posix` re-creates the project groups), `dependents` component renamers and
   removers (`api_keys`, `site_agent`), and the offering `post_save` that
@@ -80730,6 +80763,11 @@ shows a preset's scenarios and entity counts.
 Presets whose `_metadata.rebase_billing_history` is `true` (`credit_realistic`,
 `public_sector_accounting`) have their invoices and usages moved on load so the newest month
 is the current one; the others keep the dates they were generated with.
+
+A resource may give `end_date_in_days` instead of `end_date`: the loader sets its end date to
+that many days after the load date (negative for one already past its end). `resource_renewal`
+uses it to keep one resource expired and the others inside its reminder windows. Both shifts
+apply only through `demo_presets load` and the presets API, not `import_structure`.
 
 To regenerate `public_sector_accounting`:
 
@@ -108792,29 +108830,60 @@ When an account stops being allowed tokens (staff turn `PAT_ENABLED` off and the
 
 ## Creating a token
 
-1. Navigate to **Profile > Credentials > Personal access tokens**.
+1. Navigate to **Profile > Credentials > Personal access tokens** and click **Create token**.
 
     [Image: PAT list]
 
-2. Click **Create token**.
+2. A wizard opens. Its first step, **Purpose**, is shown only when a token template is available
+   to you, such as **Site agent** for the managers of a site agent offering (see
+   [Configure a site agent from Waldur](../service-provider-organization/site-agent-configuration.md)).
+   A template gives the token exactly the permissions its integration needs. Pick **Custom** to
+   choose them yourself.
 
-3. Fill in the form:
-    - **Token name** — a descriptive name (e.g., "CI/CD pipeline token").
-    - **Scopes** — select the permissions this token should have. Only permissions you currently hold are available.
-    - **Expiration date** — the token will stop working after this date.
+    [Image: Purpose step]
 
-    [Image: Create dialog]
+3. **Target** — restrict the token to the entities it should act on. Click **Add binding**,
+   choose the type (organization, project, offering, resource, call…) and the entity. Add a row
+   for each entity: one token can be restricted to several. Leave the list empty for a token that
+   works everywhere you have a role.
 
-    Scopes are displayed with human-readable labels organized by category:
+    [Image: Restricting the token to an organization]
 
-    [Image: Scopes dropdown]
+4. **Permissions** — select what the token may do. Only permissions you hold yourself are listed;
+   use the search box to find them.
 
-4. Click **Create token**. A dialog shows your new token:
+    [Image: Choosing permissions]
+
+5. **Limits** — give the token a name and an expiration date, and optionally the networks it may
+   be used from (comma-separated CIDRs, such as `203.0.113.0/24`).
+
+    [Image: Name and limits]
+
+6. **Review** — check what the token can do, then click **Create token**.
+
+    [Image: Review]
+
+7. Confirm it is you (see [Confirming your identity](#confirming-your-identity)). A dialog then
+   shows your new token:
 
     [Image: Secret dialog]
 
 !!! warning
     Copy your token immediately. It will not be shown again. Use the copy button or copy the curl example directly.
+
+### Confirming your identity
+
+Creating or rotating a token asks you to confirm it is you, because holding your session is not
+proof enough for a credential that outlives it. Enter your password, or use your passkey.
+
+[Image: Confirm it's you]
+
+If you sign in only through your organization's identity provider (single sign-on) and have no
+password or passkey in Waldur, there is nothing to confirm with yet. Waldur then lets you create
+and rotate tokens without the step, and records each time in the audit log. This does not apply
+to a token with the global **Staff access** or **Support access** permission: create a
+[dedicated agent user](../service-provider-organization/site-agent-configuration.md#a-dedicated-agent-user-staff)
+for an integration instead, or register a passkey.
 
 ## Using a token
 
@@ -108836,15 +108905,17 @@ AI clients that connect to Waldur's MCP server, such as Claude Code or Cursor, c
 
 Click on a token row to expand it and see:
 
-- **Scopes** — human-readable list of granted permissions.
+- **Permissions** — human-readable list of granted permissions.
+- **Bound to** — the entities the token is restricted to.
 - **Last used from IP** — the IP address of the most recent API call.
+- **Allowed networks** — where the token may be used from; **Edit allowed networks** in the row actions changes them.
 - **Total usage count** — how many times the token has been used.
 
 [Image: Expanded details]
 
 ### Rotating a token
 
-Open the row actions menu and select **Rotate**. This atomically revokes the current token and generates a new one with the same scopes and expiration. The old token stops working immediately.
+Open the row actions menu and select **Rotate**. This atomically revokes the current token and generates a new one with the same permissions, restrictions, networks and expiration date. The old token stops working immediately. Like creating a token, rotating asks you to confirm it is you.
 
 [Image: Row actions]
 
@@ -114197,7 +114268,41 @@ To create one:
 1. Open the offering's **Edit** tab, then **Integration → Credentials**.
 2. Click **Actions → Create agent token**. The token wizard opens with the `site_agent` template
    and this offering already selected.
-3. Finish the wizard and copy the token into the agent's file as `waldur_api_token`.
+
+    [Image: Create agent token in the Credentials actions]
+
+3. Choose the optional features the agent needs, such as **Sync offering components**.
+4. Finish the wizard and copy the token into the agent's file as `waldur_api_token`. The secret
+   dialog also shows the connection part of the agent's configuration, ready to download.
+
+#### A dedicated agent user (staff)
+
+Staff have no role on most offerings, so their own token would need the global **Staff access**
+permission and would reach everything. The wizard therefore offers staff **A new dedicated agent
+user (recommended)** instead: Waldur creates a user that only manages the offering, has no
+password and acts only through its tokens, and the token belongs to that user. Leave the username
+empty to use the one suggested.
+
+To let one agent serve several offerings with one token, pick them under **Also serve these
+offerings**. The new user becomes the manager of each, and the token works for all of them.
+Optional features must be available on every offering you pick.
+
+[Image: A dedicated agent user serving two offerings]
+
+The next step says whose token it is, and the review lists every offering:
+
+[Image: The token belongs to the new user]
+
+[Image: Review of a token for two offerings]
+
+The agent's configuration in the secret dialog then has one entry under `offerings:` for each
+offering, all with the same token:
+
+[Image: The configuration lists both offerings]
+
+Creating a token asks you to confirm it is you. Staff who sign in only through an identity
+provider and have no password or passkey in Waldur can create a dedicated agent user without that
+step; Waldur records it in the audit log.
 
 The item is shown to the offering's managers and to the owners of its organization, when that
 organization is a service provider. Waldur offers no agent token for an offering whose organization
@@ -114207,6 +114312,58 @@ Through the API, the template's endpoints are `GET /api/personal-access-tokens/t
 `GET /api/personal-access-tokens/template_targets/?template=site_agent`. See
 [Personal access tokens](../../developer-guide/personal-access-tokens.md) for how to create the
 token there, and for the dedicated agent user that staff can create for an offering.
+
+### Manage agent tokens { data-mentions="setting:PAT_ENABLED" }
+
+A dedicated agent user's token belongs to that user, not to the staff member who created it, so
+it is not listed under the staff member's own personal access tokens. Staff find it under
+**Agent tokens**, below **Credentials** on the offering's **Integration** tab, which lists every
+agent token that serves the offering:
+
+[Image: Agent tokens of an offering]
+
+The row actions are:
+
+- **Rotate** — revoke the token and issue a new one for the same user, with the same offerings,
+  permissions and expiration date. The new secret is shown once, with the agent configuration for
+  every offering the token serves. Replace `waldur_api_token` on the agent host and restart the
+  agent: the old token stops working at once.
+- **Add to another offering** — the user becomes the manager of one more offering, and the same
+  token works there too. The secret does not change.
+- **Remove from this offering** — the token stops working for this offering, and its user stops
+  being the offering's manager, unless another of its tokens still serves the offering. The role
+  is removed even if it was also granted by hand. The token's last offering cannot be removed:
+  revoke the token instead.
+- **Revoke** — the token stops working. Its user and roles remain.
+
+[Image: Agent token row actions]
+
+**Add to another offering** asks for the offering, then shows the entry to add under
+`offerings:` in the agent's existing configuration. Use the token the agent already has: the
+secret is not shown again.
+
+[Image: Adding an offering to an agent token]
+
+[Image: The entry to add to the agent's configuration]
+
+Staff see every agent token under **Administration → System management → Site agents → Agent
+tokens**, with **Rotate**, **Add to another offering** and **Revoke**. **Remove from this
+offering** is only on an offering's page.
+
+[Image: All agent tokens in Administration]
+
+Rotating a token and adding an offering ask the staff member to confirm it is them, like creating
+one. Staff who sign in only through an identity provider and have no password or passkey in Waldur
+are not asked. Every change is recorded in the audit log of the agent user and of the staff member.
+
+!!! warning
+    For staff who sign in only through an identity provider, whoever holds their session can
+    create an agent user, add offerings to an agent token or rotate one and take its secret, with
+    no further check. The token holds the offering manager's rights on each offering it serves
+    until it expires. Where that matters, require passkeys for staff
+    (`PASSKEY_ENFORCED_FOR_STAFF`): these actions then need a session confirmed with a passkey.
+
+### Use another credential
 
 Other credentials work too. To load the configuration, the token's user must be allowed to update
 the offering's integration or to run its agent. To run the agent as well, the user needs a role
@@ -137468,6 +137625,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`ServiceProviderSiteAgentMixin`](#serviceprovidersiteagentmixin) | `waldur_mastermind.marketplace.site_agent.views` | Site agent configuration of a service provider's offerings |
 | [`ProviderOfferingSlurmQosMixin`](#providerofferingslurmqosmixin) | `waldur_mastermind.marketplace.slurm_qos.views` | SLURM partitions and QoS of a provider offering |
 | [`ProviderOfferingSoftwareCatalogMixin`](#providerofferingsoftwarecatalogmixin) | `waldur_mastermind.marketplace.software_catalog.views` | Software catalogs attached to a provider offering |
+| [`ServiceProviderStatsMixin`](#serviceproviderstatsmixin) | `waldur_mastermind.marketplace.stats.service_provider_stats` | The statistics of a service provider: campaigns, customers, resources, offeri... |
 | [`AgentConfigurationTestMixin`](#agentconfigurationtestmixin) | `waldur_mastermind.marketplace.tests.test_agent_configuration` | No description available |
 | [`AgentConfigurationTrustTestMixin`](#agentconfigurationtrusttestmixin) | `waldur_mastermind.marketplace.tests.test_agent_configuration_trust` | An offering with a SLURM agent configuration, its owner, service provider man... |
 | [`CustomerRuleMixin`](#customerrulemixin) | `waldur_mastermind.marketplace.tests.test_customer_order_auto_approval` | An offering whose plan costs 50 a month, and helpers for both rules |
@@ -139320,6 +139478,20 @@ Its actions are served under /api/marketplace-provider-offerings/: the
 composition root, waldur_mastermind.marketplace.provider_offerings, mixes
 it into ProviderOfferingViewSet, so the offering is looked up, and its
 visibility applied, as for every other action there.
+
+### ServiceProviderStatsMixin
+
+**Module:** `waldur_mastermind.marketplace.stats.service_provider_stats`
+
+**Description:**
+
+The statistics of a service provider: campaigns, customers, resources,
+offerings, tickets and orders.
+
+Served under /api/marketplace-service-providers/: the composition root,
+waldur_mastermind.marketplace.service_providers, mixes it into
+ServiceProviderViewSet. It reads the provider's resources and orders, which
+the catalog that owns the service provider does not depend on.
 
 ### AgentConfigurationTestMixin
 
