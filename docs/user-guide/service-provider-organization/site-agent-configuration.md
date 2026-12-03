@@ -447,7 +447,41 @@ To create one:
 1. Open the offering's **Edit** tab, then **Integration → Credentials**.
 2. Click **Actions → Create agent token**. The token wizard opens with the `site_agent` template
    and this offering already selected.
-3. Finish the wizard and copy the token into the agent's file as `waldur_api_token`.
+
+    ![Create agent token in the Credentials actions](../img/site-agent-create-agent-token-menu.png)
+
+3. Choose the optional features the agent needs, such as **Sync offering components**.
+4. Finish the wizard and copy the token into the agent's file as `waldur_api_token`. The secret
+   dialog also shows the connection part of the agent's configuration, ready to download.
+
+#### A dedicated agent user (staff)
+
+Staff have no role on most offerings, so their own token would need the global **Staff access**
+permission and would reach everything. The wizard therefore offers staff **A new dedicated agent
+user (recommended)** instead: Waldur creates a user that only manages the offering, has no
+password and acts only through its tokens, and the token belongs to that user. Leave the username
+empty to use the one suggested.
+
+To let one agent serve several offerings with one token, pick them under **Also serve these
+offerings**. The new user becomes the manager of each, and the token works for all of them.
+Optional features must be available on every offering you pick.
+
+![A dedicated agent user serving two offerings](../img/site-agent-token-dedicated-user.png)
+
+The next step says whose token it is, and the review lists every offering:
+
+![The token belongs to the new user](../img/site-agent-token-limits.png)
+
+![Review of a token for two offerings](../img/site-agent-token-review.png)
+
+The agent's configuration in the secret dialog then has one entry under `offerings:` for each
+offering, all with the same token:
+
+![The configuration lists both offerings](../img/site-agent-token-secret.png)
+
+Creating a token asks you to confirm it is you. Staff who sign in only through an identity
+provider and have no password or passkey in Waldur can create a dedicated agent user without that
+step; Waldur records it in the audit log.
 
 The item is shown to the offering's managers and to the owners of its organization, when that
 organization is a service provider. Waldur offers no agent token for an offering whose organization
@@ -457,6 +491,58 @@ Through the API, the template's endpoints are `GET /api/personal-access-tokens/t
 `GET /api/personal-access-tokens/template_targets/?template=site_agent`. See
 [Personal access tokens](../../developer-guide/personal-access-tokens.md) for how to create the
 token there, and for the dedicated agent user that staff can create for an offering.
+
+### Manage agent tokens { data-mentions="setting:PAT_ENABLED" }
+
+A dedicated agent user's token belongs to that user, not to the staff member who created it, so
+it is not listed under the staff member's own personal access tokens. Staff find it under
+**Agent tokens**, below **Credentials** on the offering's **Integration** tab, which lists every
+agent token that serves the offering:
+
+![Agent tokens of an offering](../img/site-agent-tokens-card.png)
+
+The row actions are:
+
+- **Rotate** — revoke the token and issue a new one for the same user, with the same offerings,
+  permissions and expiration date. The new secret is shown once, with the agent configuration for
+  every offering the token serves. Replace `waldur_api_token` on the agent host and restart the
+  agent: the old token stops working at once.
+- **Add to another offering** — the user becomes the manager of one more offering, and the same
+  token works there too. The secret does not change.
+- **Remove from this offering** — the token stops working for this offering, and its user stops
+  being the offering's manager, unless another of its tokens still serves the offering. The role
+  is removed even if it was also granted by hand. The token's last offering cannot be removed:
+  revoke the token instead.
+- **Revoke** — the token stops working. Its user and roles remain.
+
+![Agent token row actions](../img/site-agent-token-row-actions.png)
+
+**Add to another offering** asks for the offering, then shows the entry to add under
+`offerings:` in the agent's existing configuration. Use the token the agent already has: the
+secret is not shown again.
+
+![Adding an offering to an agent token](../img/site-agent-token-add-offering.png)
+
+![The entry to add to the agent's configuration](../img/site-agent-token-add-offering-entry.png)
+
+Staff see every agent token under **Administration → System management → Site agents → Agent
+tokens**, with **Rotate**, **Add to another offering** and **Revoke**. **Remove from this
+offering** is only on an offering's page.
+
+![All agent tokens in Administration](../img/site-agent-tokens-admin.png)
+
+Rotating a token and adding an offering ask the staff member to confirm it is them, like creating
+one. Staff who sign in only through an identity provider and have no password or passkey in Waldur
+are not asked. Every change is recorded in the audit log of the agent user and of the staff member.
+
+!!! warning
+    For staff who sign in only through an identity provider, whoever holds their session can
+    create an agent user, add offerings to an agent token or rotate one and take its secret, with
+    no further check. The token holds the offering manager's rights on each offering it serves
+    until it expires. Where that matters, require passkeys for staff
+    (`PASSKEY_ENFORCED_FOR_STAFF`): these actions then need a session confirmed with a passkey.
+
+### Use another credential
 
 Other credentials work too. To load the configuration, the token's user must be allowed to update
 the offering's integration or to run its agent. To run the agent as well, the user needs a role
