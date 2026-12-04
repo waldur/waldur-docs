@@ -1,5 +1,48 @@
 # Changelog
 
+## 8.1.5-rc.9 - 2026-12-04
+
+### Highlights
+
+This release makes ordering simpler and token management safer. The marketplace now shows one virtual machine entry and one volume entry per OpenStack cloud, and order forms split their inputs into steps by group. Kubernetes cluster ordering gets firewall nodes, per-site worker counts and stricter flavor limits. Staff can now manage the tokens of site-agent service accounts, and one agent token can serve several offerings. Event lists stay fast in large organizations, and SLURM command history no longer grows without limit.
+
+### What's New
+
+- **One marketplace entry per OpenStack cloud**: the marketplace now shows a single VM entry and a single volume entry for each OpenStack cloud. You choose the private cloud inside the order form.
+- **Order inputs that refer to existing resources**: providers can add an order input that points to a resource the customer already has in another of the provider's offerings. Such references can be picked and edited in orders, resource option dialogs, bulk option edits and proposal resource requests.
+- **Order inputs shown as steps**: an offering's order inputs now appear as one step per group in the deploy form.
+- **Kubernetes cluster ordering**:
+    - Clusters are ordered as a number of workers per site, using one flavor.
+    - Clusters can include firewall nodes, configured the same way as load balancer nodes.
+    - Only worker flavors within the offering's maximum vCPUs and RAM are offered.
+    - Providers can turn off the public and administrative access rules.
+    - The cluster form is translated into Estonian and German.
+- **Organization-wide order auto-approval**: an organization can set a cost limit for automatic order approval that applies to all its projects. The order form and orders list show which rule applies.
+- **Service account token management**: staff can list, rotate and revoke the tokens of dedicated agent users, from the site-agent administration pages.
+- **Shared site-agent tokens**: one dedicated agent user and its token can now serve several offerings, and targets can be added to an existing token.
+- **Tokens for identity-provider users**: users who sign in only through an identity provider can now create and rotate personal access tokens. The token wizard also states whose token it is when it is created for a new agent user.
+- **Feedback settings**: the Feedback settings group is now shown in Administration.
+
+### Improvements
+
+- Event lists load quickly in large organizations thanks to new database indexes. When a list total is capped, it is shown as a lower bound, and the export dialog says where the export stops.
+- SLURM command history is now limited in size and cleaned up regularly, which keeps lookups of recent commands fast.
+- SLURM periodic usage policies no longer set fairshare, and the policy UI no longer says that they do.
+- If account creation fails for one offering user, accounts are still created for the other users, and the failure is recorded as an event.
+- Dashboard charts work better on phones: usage bars are shown sideways, the team trend is shown as a line, and labels stay readable. Desktop charts look the same as before.
+- Cards in light mode now always have a border, app icons in the shortcuts menu are grey, and the version upgrade icon in the footer lines up with the backend health icon.
+- The call management form explains why an offering without plans cannot be added to a call.
+- The `resource_renewal` demo preset keeps its end dates current and uses only fictitious users.
+- Helm: PostgreSQL backups now use rclone instead of the archived MinIO client.
+
+### Core Component Activity
+
+- **Waldur Mastermind**: [28 commits](https://github.com/waldur/waldur-mastermind/compare/8.1.5-rc.8...8.1.5-rc.9) - aggregated OpenStack offerings, resource-reference order inputs, service account token management, faster event lists, limits on SLURM history, and a large marketplace module-boundary refactoring.
+- **Waldur Homeport**: [31 commits](https://github.com/waldur/waldur-homeport/compare/8.1.5-rc.8...8.1.5-rc.9) - grouped order steps, Kubernetes cluster form updates, agent token management UI, organization auto-approval, mobile dashboard charts, and shared layout and shell packages for micro-apps.
+- **Waldur Helm**: [1 commit](https://github.com/waldur/waldur-helm/compare/8.1.5-rc.8...8.1.5-rc.9) - PostgreSQL backups now use rclone.
+
+---
+
 ## 8.1.5-rc.8 - 2026-12-02
 
 ### Highlights
