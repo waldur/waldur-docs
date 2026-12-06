@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-06T03:04:03.968742Z
+Generated: 2026-12-06T14:19:01.009088Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -62156,11 +62156,6 @@ User responses linked to ChecklistCompletion objects, stored as JSON with automa
 
 ## API Endpoints
 
-### Core Endpoints
-
-- `GET /api/checklists-admin-categories/` - List checklist categories
-- `GET /api/checklists-admin-categories/{uuid}/` - Category details
-
 ### Admin Endpoints (Staff Only)
 
 - `GET /api/checklists-admin/` - List checklists (staff only)
@@ -62192,10 +62187,10 @@ GET /api/checklists-admin/?checklist_type=offering_compliance
 GET /api/checklists-admin/?checklist_type__in=project_compliance&checklist_type__in=proposal_compliance
 ```
 
-**Combine with search to find specific checklists:**
+**Combine with other filters, such as the checklists the whole portal shares:**
 
 ```http
-GET /api/checklists-admin/?checklist_type=offering_compliance&search=cloud
+GET /api/checklists-admin/?checklist_type=offering_compliance&is_shared=true
 ```
 
 - `GET /api/checklists-admin-questions/` - List all questions (staff only)
@@ -62228,9 +62223,9 @@ The core checklist module provides ViewSet mixins for integration into other app
 
 Examples:
 
-- `GET /api/proposals/{uuid}/checklist/` - Get proposal checklist
-- `POST /api/proposals/{uuid}/submit_answers/` - Submit proposal answers
-- `GET /api/proposals/{uuid}/checklist_review/` - Review proposal checklist (reviewers only)
+- `GET /api/proposal-proposals/{uuid}/checklist/` - Get proposal checklist
+- `POST /api/proposal-proposals/{uuid}/submit_answers/` - Submit proposal answers
+- `GET /api/proposal-proposals/{uuid}/checklist_review/` - Review proposal checklist (reviewers only)
 - `GET /api/projects/checklist-template/?parent_uuid={customer_uuid}` - Get project checklist template
 
 ## Checklist Templates for New Object Creation
@@ -62447,7 +62442,7 @@ Users can remove their answers by submitting `null` as the `answer_data` value. 
 **Example - Mixed Operations:**
 
 ```http
-POST /api/proposals/{uuid}/submit_answers/
+POST /api/proposal-proposals/{uuid}/submit_answers/
 [
   {"question_uuid": "q1-uuid", "answer_data": true},        // Create/update
   {"question_uuid": "q2-uuid", "answer_data": null},        // Remove
@@ -63258,7 +63253,7 @@ Offerings can be associated with compliance checklists to ensure service provide
 Service providers can update the compliance checklist for their offerings:
 
 ```http
-POST /api/marketplace-offerings/{uuid}/update_compliance_checklist/
+POST /api/marketplace-provider-offerings/{uuid}/update_compliance_checklist/
 Content-Type: application/json
 
 {
@@ -63291,7 +63286,7 @@ For file upload questions, the integration includes additional security validati
 **File Answer Submission Example:**
 
 ```json
-POST /api/proposals/{uuid}/submit_answers/
+POST /api/proposal-proposals/{uuid}/submit_answers/
 [
   {
     "question_uuid": "file-upload-question-uuid",
@@ -63710,7 +63705,7 @@ The event notification system provides REST API endpoints for managing event-bas
 - **GET /api/event-subscriptions/** - List event subscriptions
 - **POST /api/event-subscriptions/** - Create new event subscription
 - **GET /api/event-subscriptions/{uuid}/** - Retrieve specific subscription
-- **PATCH /api/event-subscriptions/{uuid}/** - Update subscription settings
+- **POST /api/event-subscriptions/{uuid}/create_queue/** - Create a queue for an offering and object type
 - **DELETE /api/event-subscriptions/{uuid}/** - Delete subscription
 
 ### Agent Identity Management
@@ -63718,11 +63713,12 @@ The event notification system provides REST API endpoints for managing event-bas
 - **GET /api/marketplace-site-agent-identities/** - List agent identities
 - **POST /api/marketplace-site-agent-identities/** - Register new agent identity
 - **GET /api/marketplace-site-agent-identities/{uuid}/** - Retrieve agent identity
-- **PATCH /api/marketplace-site-agent-identities/{uuid}/** - Update agent identity
+- **PUT /api/marketplace-site-agent-identities/{uuid}/** - Update agent identity
 - **DELETE /api/marketplace-site-agent-identities/{uuid}/** - Delete agent identity
 - **POST /api/marketplace-site-agent-identities/{uuid}/register_service/** - Register service within agent
 - **POST /api/marketplace-site-agent-identities/{uuid}/register_event_subscription/** - Register event subscription for agent (legacy)
 - **POST /api/marketplace-site-agent-identities/{uuid}/register_queue/** - Register unified agent queue (recommended)
+- **POST /api/marketplace-site-agent-identities/cleanup_orphaned/** - Remove identities with no active services (staff only; `dry_run` defaults to true)
 
 #### Agent Identity Permissions
 
@@ -63751,16 +63747,15 @@ Staff, customer owners, and offering managers are not restricted by `created_by`
 
 - **GET /api/marketplace-site-agent-services/** - List agent services
 - **GET /api/marketplace-site-agent-services/{uuid}/** - Retrieve service details
-- **PATCH /api/marketplace-site-agent-services/{uuid}/** - Update service
 - **DELETE /api/marketplace-site-agent-services/{uuid}/** - Delete service
 - **POST /api/marketplace-site-agent-services/{uuid}/register_processor/** - Register processor within service
 - **POST /api/marketplace-site-agent-services/{uuid}/set_statistics/** - Update service statistics
+- **POST /api/marketplace-site-agent-services/cleanup_stale/** - Remove services inactive for longer than `older_than_hours` (default 24; `dry_run` defaults to true)
 
 ### Agent Processors
 
 - **GET /api/marketplace-site-agent-processors/** - List agent processors
 - **GET /api/marketplace-site-agent-processors/{uuid}/** - Retrieve processor details
-- **PATCH /api/marketplace-site-agent-processors/{uuid}/** - Update processor
 - **DELETE /api/marketplace-site-agent-processors/{uuid}/** - Delete processor
 
 ### Monitoring & Statistics
@@ -69163,7 +69158,7 @@ The Waldur proposal module includes an automated Conflict of Interest detection 
                                                ▼
 ┌─────────────────────────────────────────────────────────────────────────────────────────────────┐
 │                                     API Endpoint                                                │
-│                       POST /api/proposal-protected-calls/{uuid}/run-coi-detection/              │
+│                       POST /api/proposal-protected-calls/{uuid}/detect-conflicts/               │
 └─────────────────────────────────────────────┬───────────────────────────────────────────────────┘
                                               │
                                               ▼
@@ -69371,10 +69366,13 @@ Proposal ────────────────┬──── Project
 ### Trigger COI Detection
 
 ```http
-POST /api/proposal-protected-calls/{uuid}/run-coi-detection/
+POST /api/proposal-protected-calls/{uuid}/detect-conflicts/
+{
+    "job_type": "full_call"
+}
 ```
 
-Creates a `COIDetectionJob` and queues background processing.
+Creates a `COIDetectionJob` and queues background processing. `job_type` is `full_call` (the default) or `incremental`.
 
 ### View Conflicts for a Call
 
@@ -69458,13 +69456,19 @@ The system supports two types of self-disclosed conflicts:
 Reviewers can submit periodic disclosure forms (annual, call-level) for general conflicts:
 
 ```http
-POST /api/coi-disclosure-forms/
+POST /api/coi-disclosures/
 {
-    "call": "<call-uuid>",
-    "has_conflicts": true,
-    "conflict_details": "I have consulting relationships with..."
+    "call": "https://waldur.example.com/api/proposal-protected-calls/<call-uuid>/",
+    "certified": true,
+    "has_financial_interests": false,
+    "has_personal_relationships": false,
+    "has_other_conflicts": true,
+    "other_conflicts_description": "I have consulting relationships with...",
+    "valid_until": "2027-12-31"
 }
 ```
+
+Leave `call` out for a general annual disclosure.
 
 These forms track general financial interests and relationships with `valid_until` expiry.
 
@@ -70161,7 +70165,7 @@ For reviewers with published profiles:
 
 ```text
 1. Reviewer publishes profile
-   ├── POST /api/reviewer-profiles/me/publish/
+   ├── POST /api/reviewer-profiles/publish/
    └── Sets is_published=true, available_for_reviews=true
 
 2. Manager triggers suggestion generation
@@ -70206,7 +70210,7 @@ For reviewers without existing profiles:
 
 4. Invited person creates and publishes profile
    ├── POST /api/reviewer-profiles/ (create)
-   └── POST /api/reviewer-profiles/me/publish/ (publish)
+   └── POST /api/reviewer-profiles/publish/ (publish)
 
 5. Accept invitation with optional COI disclosure
    ├── POST /api/reviewer-invitations/{token}/accept/
@@ -70446,12 +70450,13 @@ Declines a reviewer invitation.
 ### Manage Reviewer Bids
 
 ```http
-GET /api/reviewer-bids/
-POST /api/reviewer-bids/
+GET /api/reviewer-bids/my-bids/
+POST /api/reviewer-bids/submit/
+POST /api/reviewer-bids/bulk-submit/
 PATCH /api/reviewer-bids/{uuid}/
 ```
 
-Manage reviewer preferences for proposals.
+Manage reviewer preferences for proposals. `submit/` takes `proposal_uuid`, `bid` (`eager`, `willing`, `not_willing` or `conflict`) and an optional `comment`; `bulk-submit/` takes a list of them as `bids`.
 
 ## Data Models
 
@@ -72257,7 +72262,7 @@ sequenceDiagram
 Proposal managers can access compliance checklists through dedicated endpoints:
 
 ```python
-# API endpoint: GET /api/proposal-proposals/{uuid}/compliance_checklist/
+# API endpoint: GET /api/proposal-proposals/{uuid}/checklist/
 {
     "checklist": {
         "uuid": "...",
@@ -72287,7 +72292,7 @@ Proposal managers can access compliance checklists through dedicated endpoints:
 Proposal managers submit compliance answers:
 
 ```python
-# API endpoint: POST /api/proposal-proposals/{uuid}/submit_compliance_answers/
+# API endpoint: POST /api/proposal-proposals/{uuid}/submit_answers/
 [
     {
         "question_uuid": "...",
@@ -73886,9 +73891,9 @@ Run as staff:
 
 ```bash
 # Confirm the agent's EventConsumer holds unified-path state
-GET /api/marketplace-site-agent-identities/{uuid}/register_queue/
-# Expect the response: queue_created state, rmq_username non-empty,
-# owner = the registering user, object_types as requested
+GET /api/event-consumers/?user_uuid={registering_user_uuid}
+# Expect a consumer with queue_created true, rmq_username non-empty,
+# and object_types as requested
 
 # Confirm RMQ queue exists and has a consumer
 curl -u guest:guest http://<rmq-host>:15672/api/queues/{vhost_uuid_hex}/consumer_{consumer_uuid}
@@ -78789,32 +78794,20 @@ curl -X POST "https://your-waldur.example.com/api/marketplace-provider-offerings
   }'
 ```
 
-## Partition Architecture Filtering
+## Partition Architecture
 
-Partitions can be filtered by their CPU and GPU architecture fields, enabling users to find partitions matching specific hardware requirements.
-
-### Available Filters
-
-| Filter | Type | Description |
-|--------|------|-------------|
-| `cpu_arch` | string (icontains) | Filter by CPU architecture substring (e.g., `zen3`, `x86_64`) |
-| `gpu_arch` | string (icontains) | Filter by GPU architecture substring (e.g., `nvidia`, `cc90`) |
-| `has_gpu` | boolean | Filter partitions with (`true`) or without (`false`) GPU architecture |
-
-### Examples
+Each partition records its CPU and GPU architecture in `cpu_arch` and `gpu_arch`. Partitions have no list endpoint of their own: they come with their offering, in the `partitions` field of its details. To find partitions matching a hardware requirement, read the offering and filter that field:
 
 ```bash
-# Find partitions with AMD Zen3 CPUs
-curl "https://your-waldur.example.com/api/marketplace-offering-partitions/?cpu_arch=zen3"
+# Partitions of an offering with NVIDIA GPUs
+curl -s -H "Authorization: Token your-token" \
+  "https://your-waldur.example.com/api/marketplace-public-offerings/<offering-uuid>/" \
+  | jq '.partitions[] | select((.gpu_arch // "") | test("nvidia"; "i"))'
 
-# Find partitions with NVIDIA GPUs
-curl "https://your-waldur.example.com/api/marketplace-offering-partitions/?gpu_arch=nvidia"
-
-# Find all GPU-equipped partitions
-curl "https://your-waldur.example.com/api/marketplace-offering-partitions/?has_gpu=true"
-
-# Find CPU-only partitions
-curl "https://your-waldur.example.com/api/marketplace-offering-partitions/?has_gpu=false"
+# CPU-only partitions
+curl -s -H "Authorization: Token your-token" \
+  "https://your-waldur.example.com/api/marketplace-public-offerings/<offering-uuid>/" \
+  | jq '.partitions[] | select((.gpu_arch // "") == "")'
 ```
 
 ### Connecting Software to Partitions
@@ -78825,8 +78818,9 @@ The `gpu_arch` field on partitions and the `gpu_architectures` field on software
 # 1. Find software targets requiring nvidia/cc90
 curl "https://your-waldur.example.com/api/marketplace-software-targets/?gpu_arch=nvidia/cc90"
 
-# 2. Find partitions providing nvidia/cc90
-curl "https://your-waldur.example.com/api/marketplace-offering-partitions/?gpu_arch=nvidia/cc90"
+# 2. Find the offering's partitions providing nvidia/cc90
+curl -s "https://your-waldur.example.com/api/marketplace-public-offerings/<offering-uuid>/" \
+  | jq '.partitions[] | select((.gpu_arch // "") | test("nvidia/cc90"))'
 ```
 
 ## Integration Considerations
@@ -80143,8 +80137,17 @@ for: orders built outside `orders.services`, transactions in views and
 serializers, model-signal handlers on `Resource`, `Order` and `Offering`,
 extension mechanisms, imports of marketplace internals from other apps, writes
 to the core models from other apps, cycles between contexts, upward ORM
-reaches, file size, complexity, pyright coverage and `CONTEXT.md` files. Each
-counter's docstring says exactly what it counts.
+reaches, file size, complexity, pyright coverage, `CONTEXT.md` files, and
+views, serializers and filters their own context never uses. Each counter's
+docstring says exactly what it counts.
+
+M13 walks every top-level symbol of a context's `views*`, `*serializers*` and
+`filters*` modules through the symbols that reference it, across `src/`. A
+symbol reached by the context's own urls, tasks, handlers or other non-HTTP
+modules, by a module-level registration, by the app shell or by another app is
+in place. One that only other contexts reach is misplaced: move it to the one
+context that uses it, or to `shared` when several do. One that nothing in
+production reaches is dead: delete it, with its tests.
 
 The baseline is `docs/architecture/marketplace-metrics.json`. The
 `Check marketplace architecture metrics` CI job fails when a number gets
@@ -80245,20 +80248,33 @@ flowchart TD
 
 ## Public interfaces
 
-`[[interfaces]]` is not used yet. When a module gets a facade, list what it
-exposes, and suppress the few imports that still bypass it with a reason that
-names the issue tracking their migration:
+A module with `[[interfaces]]` in `tach.toml` may be imported only through
+what they expose. `expose` holds regular expressions over the import path
+after the module, matched whole: `models` allows
+`from <module> import models`, `models\..*` a name in it, so a module is
+exposed as `models(\..*)?`. `visibility` limits an interface to the modules
+it lists, by exact path.
 
-```toml
-[[interfaces]]
-from = ["waldur_mastermind.marketplace"]
-expose = ["services.*", "events.*", "contracts.*"]
-```
+tach reads import paths, and the codebase imports modules
+(`from …catalog import serializers as catalog_serializers`), so an interface
+decides which of a module's submodules a caller may import, not which names
+it then uses. Which views and serializers belong to which context is metric
+M13 (see Architecture metrics).
 
-```python
-# tach-ignore(waldur/waldur-mastermind#46: migrate caller to the marketplace facade)
-from waldur_mastermind.marketplace.resources.models import Resource
-```
+`catalog` has three tiers:
+
+| Interface | Exposes | Visible to |
+|-----------|---------|------------|
+| Domain | `models`, `limits`, `spending_periods`, `options`, `permissions`, `fields`, `role_scopes`, `offering_resources`, `provider_accounts`, `agent_configuration`, `detail_loaders` | everyone |
+| HTTP layer | `views`, `serializers`, `filters`, `utils` | the app shell and the marketplace contexts that compose or subclass them; `views` and `serializers` also to `waldur_core.server`, which registers the nested service-provider routes and names a serializers enum for drf-spectacular |
+| Wiring | `urls`, `handlers`, `tasks` | the app shell |
+
+Apps outside the marketplace that import catalog's HTTP layer or tasks today
+are listed, module by module, in legacy interfaces at the end of `tach.toml`.
+They are not `tach-ignore`d: an ignored import drops out of tach's dependency
+graph, and a runtime import is declared as a dependency (see Where code goes).
+#1495 moves each caller to a published API and removes its entry; a new
+caller does not get one.
 
 ## The marketplace
 
@@ -80557,7 +80573,10 @@ adapters in one step without scanning multi-thousand-line modules:
 
 - **Views, serializers, filters, callbacks** live in the domain that owns the
   object; there are no root `views.py`, `serializers.py`, `filters.py` or
-  `callbacks.py`. Import them from the defining module.
+  `callbacks.py`. Import them from the defining module. A serializer that
+  only another domain's view uses belongs to that domain, even when it
+  describes an offering or a service provider: the view's domain owns the
+  endpoint, and M13 counts it otherwise.
 - **Permission checks** live with the domain they guard, in its
   `permissions.py`: `catalog` (offerings, service providers, restricted
   offerings, the provider-side admin scopes behind
@@ -80569,6 +80588,15 @@ adapters in one step without scanning multi-thousand-line modules:
   (precision, bounds, derived limits, increase-only components) are
   `catalog.limits`; checking a resource's limits against its allocation,
   quotas and its project's and organization's totals is `resources.limits`.
+- **Orders** are made only through `orders.services`, whatever the caller:
+  `place_order` for a live order (with `draft_order` for a preview of one on
+  an existing resource), `update_pending_order` for an edit while it waits for
+  approval, `record_executed_order` for an order that records a change made
+  elsewhere (an import, a mirror, a migration, a dry run), and `order_preview`
+  for the unsaved order a permission check reads. A caller that settled a
+  check elsewhere names it in `skip` (`OrderCheckSkip`); the unique-option
+  lock and pricing always run. Building an `Order` anywhere else fails the
+  metrics check (M1).
 - **Helpers, tasks and handlers** go into the owning domain's `utils.py`,
   `tasks.py` and `handlers.py`.
 - **Code that registers on import** (`pre_serializer_fields` receivers,
@@ -81003,6 +81031,35 @@ This automated, schema-driven workflow provides immense benefits:
 - **Speed**: Developers get up-to-date SDKs without manual intervention, accelerating the development cycle.
 - **Reliability**: The risk of human error in writing client code or documenting changes is significantly reduced.
 - **Clarity**: Release notes are precise and automatically generated, giving integrators clear instructions on what to expect.
+
+### 5. The Guides' API Calls
+
+The markdown guides in `docs/` show API calls: `curl` examples, `GET /api/...` lines, paths in tables and inline code. The job `Check API references in docs` generates the schema from the merge request's source and checks every `/api/...` reference with `scripts/check_docs_api.py`. It reports:
+
+- **an unknown path**: no route matches. Placeholders (`{uuid}`, `<uuid>`, `$OFFERING_UUID`, an example UUID) fill path parameters;
+- **a method the path does not accept**: from `curl -X`, `curl -d` (POST), a plain `curl` (GET), `requests.post(...)`, or a method written before the path;
+- **an undeclared query parameter**: `?name=` that the operation does not declare. A non-GET list action may also use its list's filters.
+
+Mermaid diagrams are skipped. Other systems' APIs are skipped too: a path under `/api/v1/` and the like (Waldur's API has no version prefix), a public host without "waldur" in its name, and the ports of RabbitMQ management and Matrix homeservers. The one Waldur route the schema leaves out on purpose, the Matrix call token API under `/api/matrix/livekit/`, is skipped as well. A section that documents another system's API on a Waldur-looking host can be fenced off:
+
+```markdown
+
+...
+
+```
+
+Each marker counts only on a line of its own, outside a code block, so a guide can quote them, as this one does. An off marker with no on marker after it fails the job, so a section cannot turn the check off for the rest of a guide by accident.
+
+The guides already had broken references when the check was added. They are recorded in `docs/architecture/docs-api-baseline.json`, and the job fails only on references that are not in it. It also fails when a recorded reference is fixed and the baseline still lists it, so that the baseline only shrinks. A merge request that renames or removes an endpoint therefore has to update the guides that call it. Run the check locally:
+
+```bash
+DJANGO_SETTINGS_MODULE=waldur_core.server.doc_settings uv run waldur spectacular --file /tmp/schema.yaml
+uv run python scripts/check_docs_api.py /tmp/schema.yaml           # every problem
+uv run python scripts/check_docs_api.py /tmp/schema.yaml --check   # what CI runs
+uv run python scripts/check_docs_api.py /tmp/schema.yaml --write   # record a fix
+```
+
+`--write` only removes entries. A new problem is recorded only with `--write --accept-new`, for a reference that cannot be fixed in the same merge request, so that the baseline grows only as a deliberate change a reviewer sees in the diff. The baseline holds no line numbers, so editing a guide around a recorded problem does not fail the job.
 
 ---
 
@@ -83908,7 +83965,7 @@ to other organizations. An example is a service provider's consumers under
 otherwise the model's rule applies as usual. Define it only on a view whose
 `get_queryset` already limits the queryset to the parent's children. The
 service provider views share it through `ServiceProviderConsumersMixin` in
-`marketplace/catalog/views.py`.
+`marketplace/resources/provider_consumers.py`.
 
 **Codepath limit**: the install only wraps `GenericAPIView.filter_queryset`.
 Views that bypass that codepath — `APIView` subclasses, custom actions
@@ -110377,7 +110434,7 @@ An offering with many inputs is easier to order when related questions are asked
 | **Billing & contract** | Cost centre, contract reference |
 | **Advanced** | Settings most customers leave as they are |
 
-An input without a group is in **Main**, so an offering whose inputs have none keeps a single step. In the API, the group is the option's `group` key: `main`, `compute`, `networking`, `access`, `storage`, `addons`, `credentials`, `security`, `support`, `billing` or `advanced`. A group whose inputs are all hidden by their **Show only when** rules gets no step until one of them applies. Pick the group in the input's **Add option** or edit dialog; the **Group** column of the **User input** tab shows each input's group. Within a group, the inputs keep their order in the list.
+An input without a group is in **Main**, so an offering whose inputs have none keeps a single step. In the API, the group is the option's `group` key: `main`, `compute`, `networking`, `access`, `storage`, `addons`, `credentials`, `security`, `support`, `billing` or `advanced`. A group whose inputs are all hidden by their **Show only when** rules gets no step until one of them applies. Pick the group in the input's **Add option** or edit dialog; the **Group** column of the **User input** tab shows each input's group. Within a group, the inputs keep their order in the list: see [Changing the order of inputs](#changing-the-order-of-inputs).
 
 [Image: The Group of an input in its edit dialog]
 
@@ -110386,6 +110443,26 @@ An input without a group is in **Main**, so an offering whose inputs have none k
 The ticket of a request-based offering lists the inputs by group too: a text ticket with a heading per group once any answered input is outside **Main**, a [YAML ticket](#tickets-for-request-based-offerings) in group order.
 
 Groups apply to the inputs a customer answers when ordering. Inputs on the **Resource options** tab, and the forms of calls for proposals, stay in one list.
+
+### Changing the order of inputs
+
+The **User input** tab lists the inputs the way the order form asks them: by group, in the order above, and within a group in the order the customer sees. A new input is added at the end of its group. To move an input, open its row's actions menu and choose **Move up** or **Move down**. An input moves only within its group; to put it in another step, change its **Group** instead.
+
+[Image: Move up and Move down in the actions menu of an input on the User input tab]
+
+The **Resource options** tab has the same actions, over one list, which is the order of the resource's **Options** tab.
+
+An input with a **Show only when** rule must stay after the input the rule depends on (see [below](#showing-an-input-only-when-it-applies)). A move that would put it before that input is not offered: the action is disabled, and hovering the question mark next to it names the input in the way.
+
+[Image: Move up disabled for an input that must stay after the input its Show only when rule depends on]
+
+The order form asks the inputs of each step in the order of the list:
+
+[Image: Order form asking DNS name before Public IP address after DNS name was moved up]
+
+An order's **User submitted fields** tab lists the answers in the same order, each under the input's current label with its key in the API below it.
+
+[Image: User submitted fields tab of an order listing the answers step by step under the input labels]
 
 ### Showing an input only when it applies
 
@@ -132827,7 +132904,7 @@ class ValidationMethod:
                      ▼
 ┌─────────────────────────────────────────────────────────────┐
 │  Step 1: start_verification                                  │
-│  POST /api/onboarding/verifications/start_verification/     │
+│  POST /api/onboarding-verifications/start_verification/     │
 │  {                                                            │
 │    "validation_method": "ariregister",                       │
 │    "legal_person_identifier": "12345678",                    │
@@ -132840,14 +132917,14 @@ class ValidationMethod:
                      ▼
 ┌─────────────────────────────────────────────────────────────┐
 │  Step 2: Complete checklists (optional)                      │
-│  POST /api/onboarding/verifications/{uuid}/submit_answers/  │
+│  POST /api/onboarding-verifications/{uuid}/submit_answers/  │
 │  → User answers intent questions (purpose, goals, etc.)      │
 └────────────────────┬────────────────────────────────────────┘
                      │
                      ▼
 ┌─────────────────────────────────────────────────────────────┐
 │  Step 3: run_validation                                      │
-│  POST /api/onboarding/verifications/{uuid}/run_validation/  │
+│  POST /api/onboarding-verifications/{uuid}/run_validation/  │
 │  {                                                            │
 │    "civil_number": "38904032767"  # User's personal ID       │
 │  }                                                            │
@@ -132891,7 +132968,7 @@ class ValidationMethod:
 
 Request:
 ```json
-POST /api/onboarding/verifications/{uuid}/run_validation/
+POST /api/onboarding-verifications/{uuid}/run_validation/
 {
   "civil_number": "38904032767"
 }
@@ -133019,7 +133096,7 @@ When automatic validation fails or is unavailable, users can request manual revi
                      ▼
 ┌──────────────────────────────────────────────────────────┐
 │  Step 1: User creates justification                       │
-│  POST /api/onboarding/justifications/create_justification/│
+│  POST /api/onboarding-justifications/create_justification/│
 │  {                                                         │
 │    "verification_uuid": "abc-def",                        │
 │    "user_justification": "I am the CEO but not yet..."   │
@@ -133030,11 +133107,9 @@ When automatic validation fails or is unavailable, users can request manual revi
                      ▼
 ┌──────────────────────────────────────────────────────────┐
 │  Step 2: User uploads supporting documents                │
-│  POST /api/onboarding/justification-documentation/       │
-│  {                                                         │
-│    "justification_uuid": "xyz-123",                       │
-│    "file": <company_registry_extract.pdf>                │
-│  }                                                         │
+│  POST .../{uuid}/attach_document/                         │
+│  (multipart/form-data, one file per request)              │
+│    file: <company_registry_extract.pdf>                   │
 │  → Multiple files can be uploaded                         │
 └────────────────────┬─────────────────────────────────────┘
                      │
@@ -133043,7 +133118,7 @@ When automatic validation fails or is unavailable, users can request manual revi
 │  Step 3: User completes BOTH checklists                   │
 │  - ONBOARDING_CUSTOMER_DATA: email, address, VAT, etc.   │
 │  - ONBOARDING_INTENT_DATA: purpose, goals, description   │
-│  POST /api/onboarding/verifications/{uuid}/submit_answers/│
+│  POST /api/onboarding-verifications/{uuid}/submit_answers/│
 │  → Must complete ALL required questions                   │
 └────────────────────┬─────────────────────────────────────┘
                      │
@@ -133062,9 +133137,8 @@ When automatic validation fails or is unavailable, users can request manual revi
                      ├─ APPROVE ──────┐
                      │                 ▼
                      │    ┌──────────────────────────────┐
-                     │    │  POST .../review_justification/│
+                     │    │  POST .../{uuid}/approve/     │
                      │    │  {                            │
-                     │    │    "decision": "approved",    │
                      │    │    "staff_notes": "..."       │
                      │    │  }                            │
                      │    │  → Verification.status=VERIFIED│
@@ -133074,9 +133148,8 @@ When automatic validation fails or is unavailable, users can request manual revi
                      └─ REJECT ───────┐
                                        ▼
                           ┌──────────────────────────────┐
-                          │  POST .../review_justification/│
+                          │  POST .../{uuid}/reject/      │
                           │  {                            │
-                          │    "decision": "rejected",    │
                           │    "staff_notes": "..."       │
                           │  }                            │
                           │  → Verification.status=FAILED │
@@ -133088,15 +133161,19 @@ When automatic validation fails or is unavailable, users can request manual revi
 
 **List Pending Justifications:**
 ```bash
-GET /api/onboarding/justifications/?validation_decision=pending
+GET /api/onboarding-justifications/?validation_decision=pending
 ```
 
-**Review Justification:**
+**Review Justification:** approve or reject it with a separate action. Both take optional `staff_notes`.
 ```bash
-POST /api/onboarding/justifications/{uuid}/review_justification/
+POST /api/onboarding-justifications/{uuid}/approve/
 {
-  "decision": "approved",  # or "rejected"
   "staff_notes": "Verified company registration extract. User is listed as CEO."
+}
+
+POST /api/onboarding-justifications/{uuid}/reject/
+{
+  "staff_notes": "The extract does not list the user as a board member."
 }
 ```
 
@@ -133250,18 +133327,18 @@ verification.get_onboarding_metadata_display()
 **Via API:**
 ```bash
 # Create question
-POST /api/checklists/questions/
+POST /api/checklists-admin-questions/
 {
-  "checklist": "<checklist-uuid>",
+  "checklist": "https://waldur.example.com/api/checklists-admin/<checklist-uuid>/",
   "description": "Company website",
   "question_type": "text_input",
   "required": false
 }
 
 # Create field mapping
-POST /api/onboarding/question-metadata/
+POST /api/onboarding-question-metadata/
 {
-  "question": "<question-uuid>",
+  "question": "https://waldur.example.com/api/checklists-admin-questions/<question-uuid>/",
   "maps_to_customer_field": "homepage"
 }
 ```
@@ -133342,16 +133419,17 @@ Customer can only be created when:
 
 | Endpoint | Method | Purpose |
 |----------|--------|---------|
-| `/api/onboarding/verifications/start_verification/` | POST | Create verification |
-| `/api/onboarding/verifications/{uuid}/run_validation/` | POST | Run automatic validation |
-| `/api/onboarding/verifications/{uuid}/checklist/` | GET | Get checklist questions |
-| `/api/onboarding/verifications/{uuid}/submit_answers/` | POST | Submit checklist answers |
-| `/api/onboarding/verifications/{uuid}/create_customer/` | POST | Create customer |
-| `/api/onboarding/verifications/available_checklists/` | GET | Preview checklists |
-| `/api/onboarding/justifications/create_justification/` | POST | Request manual review |
-| `/api/onboarding/justifications/{uuid}/review_justification/` | POST | Staff review (approve/reject) |
-| `/api/onboarding/justification-documentation/` | POST | Upload documents |
-| `/api/onboarding/validation-methods/` | GET | List available validation methods |
+| `/api/onboarding-verifications/start_verification/` | POST | Create verification |
+| `/api/onboarding-verifications/{uuid}/run_validation/` | POST | Run automatic validation |
+| `/api/onboarding-verifications/{uuid}/checklist/` | GET | Get checklist questions |
+| `/api/onboarding-verifications/{uuid}/submit_answers/` | POST | Submit checklist answers |
+| `/api/onboarding-verifications/{uuid}/create_customer/` | POST | Create customer |
+| `/api/onboarding-verifications/available_checklists/` | GET | Preview checklists |
+| `/api/onboarding-justifications/create_justification/` | POST | Request manual review |
+| `/api/onboarding-justifications/{uuid}/approve/` | POST | Staff approves the justification |
+| `/api/onboarding-justifications/{uuid}/reject/` | POST | Staff rejects the justification |
+| `/api/onboarding-justifications/{uuid}/attach_document/` | POST | Upload a supporting document |
+| `/api/onboarding/supported-countries/` | GET | List countries with automatic validation |
 | `/api/onboarding/person-identifier-fields/` | GET | Get required fields per method |
 
 ### Key API Examples
@@ -133359,7 +133437,7 @@ Customer can only be created when:
 #### 1. Start Verification (Automatic)
 
 ```http
-POST /api/onboarding/verifications/start_verification/
+POST /api/onboarding-verifications/start_verification/
 Content-Type: application/json
 
 {
@@ -133388,7 +133466,7 @@ Response:
 #### 2. Run Validation
 
 ```http
-POST /api/onboarding/verifications/abc-def-ghi/run_validation/
+POST /api/onboarding-verifications/abc-def-ghi/run_validation/
 Content-Type: application/json
 
 {
@@ -133425,7 +133503,7 @@ Failure Response:
 #### 3. Get Checklist
 
 ```http
-GET /api/onboarding/verifications/abc-def-ghi/checklist/?checklist_type=intent
+GET /api/onboarding-verifications/abc-def-ghi/checklist/?checklist_type=intent
 ```
 
 Response:
@@ -133454,7 +133532,7 @@ Response:
 #### 4. Submit Answers
 
 ```http
-POST /api/onboarding/verifications/abc-def-ghi/submit_answers/
+POST /api/onboarding-verifications/abc-def-ghi/submit_answers/
 Content-Type: application/json
 
 [
@@ -133472,7 +133550,7 @@ Content-Type: application/json
 #### 5. Create Justification
 
 ```http
-POST /api/onboarding/justifications/create_justification/
+POST /api/onboarding-justifications/create_justification/
 Content-Type: application/json
 
 {
@@ -133485,8 +133563,9 @@ Response:
 ```json
 {
   "uuid": "just-123-uuid",
-  "verification": "abc-def-ghi",
-  "user": "user-uuid",
+  "verification": "https://waldur.example.com/api/onboarding-verifications/abc-def-ghi/",
+  "verification_uuid": "abc-def-ghi",
+  "user": "https://waldur.example.com/api/users/user-uuid/",
   "user_justification": "I am the CEO...",
   "validation_decision": "pending",
   "created": "2026-01-27T10:15:00Z"
@@ -133496,21 +133575,19 @@ Response:
 #### 6. Upload Documentation
 
 ```http
-POST /api/onboarding/justification-documentation/
+POST /api/onboarding-justifications/just-123-uuid/attach_document/
 Content-Type: multipart/form-data
 
-justification_uuid: just-123-uuid
 file: <company_registration.pdf>
 ```
 
 #### 7. Review Justification (Staff)
 
 ```http
-POST /api/onboarding/justifications/just-123-uuid/review_justification/
+POST /api/onboarding-justifications/just-123-uuid/approve/
 Content-Type: application/json
 
 {
-  "decision": "approved",
   "staff_notes": "Verified company registration document. User is listed as CEO. Documents are valid and recent."
 }
 ```
@@ -133520,19 +133597,18 @@ Response:
 {
   "uuid": "just-123-uuid",
   "validation_decision": "approved",
-  "validated_by": "staff-uuid",
+  "validated_by": "https://waldur.example.com/api/users/staff-uuid/",
   "validated_at": "2026-01-27T11:00:00Z",
-  "staff_notes": "Verified company registration...",
-  "verification": {
-    "status": "verified"
-  }
+  "staff_notes": "Verified company registration..."
 }
 ```
+
+The verification is now `verified`: `GET /api/onboarding-verifications/abc-def-ghi/` shows its `status`.
 
 #### 8. Create Customer
 
 ```http
-POST /api/onboarding/verifications/abc-def-ghi/create_customer/
+POST /api/onboarding-verifications/abc-def-ghi/create_customer/
 ```
 
 Response:
@@ -133627,8 +133703,8 @@ Template context:
 
 **Solution:**
 ```python
-# Check available methods
-GET /api/onboarding/validation-methods/
+# Check whether a method has a backend: 404 if it does not
+GET /api/onboarding/person-identifier-fields/?validation_method=ariregister
 
 # Verify backend registration
 from waldur_core.onboarding.backends import backend_registry
@@ -133653,11 +133729,11 @@ ARIREGISTER_PASSWORD=your_password
 **Solution:**
 ```python
 # Check completion status
-GET /api/onboarding/verifications/{uuid}/checklist/?checklist_type=customer
-GET /api/onboarding/verifications/{uuid}/checklist/?checklist_type=intent
+GET /api/onboarding-verifications/{uuid}/checklist/?checklist_type=customer
+GET /api/onboarding-verifications/{uuid}/checklist/?checklist_type=intent
 
 # Complete missing answers
-POST /api/onboarding/verifications/{uuid}/submit_answers/
+POST /api/onboarding-verifications/{uuid}/submit_answers/
 ```
 
 #### 4. "Customer with registration code X already exists"
@@ -135820,6 +135896,7 @@ td:nth-child(4) {
 | `evaluate_usage_limit_on_daily_usage_report` | `Django Signal (post_save)` | `marketplace.ComponentDailyUsage` | Re-evaluate a resource with spending limits when a day's usage changes. |
 | `evaluate_usage_limit_on_resource_limit_change` | `Django Signal (post_save)` | `marketplace.Resource` | Re-evaluate a resource's usage-limit restriction when its limits change. |
 | `evaluate_usage_limit_on_usage_report` | `Django Signal (post_save)` | `marketplace.ComponentUsage` | Pause or downscale a resource when reported usage reaches a component limit. |
+| `evaluate_usage_policies_when_usage_billed` | `Custom Signal (component_usage_billed)` | `marketplace.ComponentUsage` | Listens to ``invoices.signals.component_usage_billed``: the handlers |
 | `fill_missing_resource_options` | `Custom Signal (offering_resource_options_changed)` | `—` | Give each live resource of ``offering`` the values of its resource |
 | `follow_call_chairs_for_discussions` | `Django Signal (post_save)` | `proposal.Call` | The call's panel chair or vice-chair changed. |
 | `follow_discussion_settings` | `Django Signal (post_save)` | `proposal.CallWorkflowStep` | A step whose discussion is switched off closes its open discussions, |
@@ -135924,6 +136001,7 @@ td:nth-child(4) {
 | `publish_order_info` | `Custom Signal (order_info_set)` | `—` | Tell the offering's agents that order information was set. |
 | `purge_offering_role_groups_on_scope_delete` | `Django Signal (post_delete)` | `marketplace.Resource` | Drop OfferingRoleGroup rows that pointed at a now-deleted scope. |
 | `purge_offering_role_groups_on_scope_delete` | `Django Signal (post_delete)` | `marketplace.ResourceProject` | Drop OfferingRoleGroup rows that pointed at a now-deleted scope. |
+| `push_resource_when_grace_period_changes` | `Custom Signal (resource_grace_period_changed)` | `marketplace.Resource` | Tell the offering's agent that the resource's grace period window moved. |
 | `reconcile_offering_profile_on_offering_changed` | `Django Signal (post_save)` | `marketplace.Offering` | When an Offering is saved, schedule a reconciliation task. Cheap |
 | `reconcile_offering_profile_on_roles_changed` | `Django Signal (m2m_changed)` | `OfferingProfile_roles` | When OfferingProfile.roles M2M changes, schedule reconciliation |
 | `record_connected_app` | `Django Signal (post_save)` | `oauth2_provider.Grant` | Remember when the user first authorised the client, which DOT doesn't. |
@@ -135931,6 +136009,7 @@ td:nth-child(4) {
 | `record_credit_transaction` | `Django Signal (post_save)` | `invoices.CustomerCredit` | Write ledger rows for every credit value change, organization or project. |
 | `record_credit_transaction` | `Django Signal (post_save)` | `invoices.ProjectCredit` | Write ledger rows for every credit value change, organization or project. |
 | `record_integration_poll` | `Custom Signal (integration_polled)` | `—` | Record a polled endpoint against the offering's integration status. |
+| `reevaluate_slurm_policies_when_limits_updated` | `Custom Signal (resource_limits_updated)` | `marketplace.Resource` | Listens to ``marketplace.signals.resource_limits_updated``. |
 | `refresh_vat_rates_when_enabled` | `Custom Signal (setting_updated)` | `—` | Without rates, pending invoices cannot get VAT until the next month. |
 | `refund_project_credit_on_project_removal` | `Django Signal (pre_delete)` | `structure.Project` | No description |
 | `release_end_date_pause_when_resource_end_date_changes` | `Django Signal (post_save)` | `marketplace.Resource` | Lift the end-date pause once a resource's own end date is moved past today. |
@@ -136171,7 +136250,7 @@ td:nth-child(4) {
 
 ## Summary
 
-Total unique handlers found: 846
+Total unique handlers found: 849
 
 - **waldur_auth_saml2**: 1 handlers
 - **waldur_auth_social**: 2 handlers
@@ -136179,7 +136258,7 @@ Total unique handlers found: 846
 - **waldur_core**: 354 handlers
 - **waldur_freeipa**: 13 handlers
 - **waldur_lexis**: 1 handlers
-- **waldur_mastermind**: 427 handlers
+- **waldur_mastermind**: 430 handlers
 - **waldur_openportal**: 10 handlers
 - **waldur_openstack**: 15 handlers
 - **waldur_openstack_replication**: 1 handlers
@@ -136820,10 +136899,10 @@ The deactivation behavior is configurable via the `FEDERATED_IDENTITY_DEACTIVATI
 | `FEDERATED_IDENTITY_SYNC_ALLOWED_ATTRIBUTES` | `["first_name", "last_name", "email", "organization", "affiliations"]` | Attributes settable via the bridge (must be a subset of `WRITABLE_USER_FIELDS`) |
 | `FEDERATED_IDENTITY_DEACTIVATION_POLICY` | `"any_isd_removed"` | When to deactivate a federated user |
 
-Configure in the Django admin (*Configuration → Settings*) or through the API:
+Configure in the Django admin (*Configuration → Settings*) or through the API as staff:
 
 ```http
-PATCH /api/configuration/
+POST /api/override-settings/
 Content-Type: application/json
 
 {
@@ -137066,7 +137145,7 @@ curl -X PATCH https://api.waldur.example.com/api/users/<uuid>/ \
   }'
 
 # 2. Enable the Identity Bridge
-curl -X PATCH https://api.waldur.example.com/api/configuration/ \
+curl -X POST https://api.waldur.example.com/api/override-settings/ \
   -H "Authorization: Token STAFF_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
@@ -137479,7 +137558,7 @@ Content-Type: application/json
   "external_reference_url": "https://maintenance.example.com/ticket/12345",
   "scheduled_start": "2024-01-15T02:00:00Z",
   "scheduled_end": "2024-01-15T04:00:00Z",
-  "service_provider": "http://localhost:8000/api/service-providers/{uuid}/"
+  "service_provider": "http://localhost:8000/api/marketplace-service-providers/{uuid}/"
 }
 ```
 
@@ -137495,7 +137574,7 @@ Content-Type: application/json
   "external_reference_url": "https://maintenance.example.com/ticket/12345",
   "scheduled_start": "2024-01-15T02:00:00Z",
   "scheduled_end": "2024-01-15T04:00:00Z",
-  "service_provider": "http://localhost:8000/api/service-providers/{uuid}/",
+  "service_provider": "http://localhost:8000/api/marketplace-service-providers/{uuid}/",
   "affected_offerings": [],
   "state": "Draft",
   "created": "2024-01-01T10:00:00Z",
@@ -137862,7 +137941,7 @@ Content-Type: application/json
 
 {
   "maintenance": "http://localhost:8000/api/maintenance-announcements/{uuid}/",
-  "offering": "http://localhost:8000/api/marketplace-offerings/{uuid}/",
+  "offering": "http://localhost:8000/api/marketplace-provider-offerings/{uuid}/",
   "impact_level": 3,
   "impact_description": "API endpoints will be unavailable during database migration"
 }
@@ -137875,7 +137954,7 @@ Content-Type: application/json
   "url": "http://localhost:8000/api/maintenance-announcement-offerings/{uuid}/",
   "uuid": "550e8400-e29b-41d4-a716-446655440001",
   "maintenance": "http://localhost:8000/api/maintenance-announcements/{uuid}/",
-  "offering": "http://localhost:8000/api/marketplace-offerings/{uuid}/",
+  "offering": "http://localhost:8000/api/marketplace-provider-offerings/{uuid}/",
   "impact_level": 3,
   "impact_level_display": "Partial outage",
   "impact_description": "API endpoints will be unavailable during database migration",
@@ -137925,7 +138004,7 @@ GET /api/maintenance-announcements/{uuid}/
       "url": "http://localhost:8000/api/maintenance-announcement-offerings/{uuid}/",
       "uuid": "550e8400-e29b-41d4-a716-446655440001",
       "maintenance": "http://localhost:8000/api/maintenance-announcements/{uuid}/",
-      "offering": "http://localhost:8000/api/marketplace-offerings/{uuid}/",
+      "offering": "http://localhost:8000/api/marketplace-provider-offerings/{uuid}/",
       "impact_level": 3,
       "impact_level_display": "Partial outage",
       "impact_description": "API endpoints will be unavailable during database migration",
@@ -138134,8 +138213,6 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`ServiceProviderAccountsMixin`](#serviceprovideraccountsmixin) | `waldur_mastermind.marketplace.accounts.views` | Account options, offering usernames and robot accounts of a service provider |
 | [`ConnectedResourceMixin`](#connectedresourcemixin) | `waldur_mastermind.marketplace.admin` | Protects object from modification if there are connected resources |
 | [`ParentInlineMixin`](#parentinlinemixin) | `waldur_mastermind.marketplace.admin` | Mixin to get parent object from request in Django admin inline views |
-| [`ConnectedOfferingDetailsMixin`](#connectedofferingdetailsmixin) | `waldur_mastermind.marketplace.catalog.views` | Mixin to provide offering details action for connected resources |
-| [`ServiceProviderConsumersMixin`](#serviceproviderconsumersmixin) | `waldur_mastermind.marketplace.catalog.views` | A list of a service provider's consumers, nested under the provider |
 | [`OfferingFilterMixin`](#offeringfiltermixin) | `waldur_mastermind.marketplace.filter_mixins` | Mixin to provide common offering-related filters |
 | [`ProviderOfferingMaintenanceMixin`](#providerofferingmaintenancemixin) | `waldur_mastermind.marketplace.maintenance.views` | Maintenance reservations of a provider offering |
 | [`ProviderOfferingTemplatesMixin`](#providerofferingtemplatesmixin) | `waldur_mastermind.marketplace.offering_templates.views` | Offering templates saved from, and compared with, a provider offering |
@@ -138143,11 +138220,13 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`ProviderOfferingPosixMixin`](#providerofferingposixmixin) | `waldur_mastermind.marketplace.posix.views` | POSIX identities and the GLAuth directory of a provider offering |
 | [`ProviderResourcePosixMixin`](#providerresourceposixmixin) | `waldur_mastermind.marketplace.posix.views` | The GLAuth directory of one resource's project, for its provider |
 | [`ServiceProviderPosixMixin`](#serviceproviderposixmixin) | `waldur_mastermind.marketplace.posix.views` | The GLAuth directory of a service provider's shared accounts |
-| [`MemberSyncFieldsMixin`](#membersyncfieldsmixin) | `waldur_mastermind.marketplace.resource_projects.serializers` | Adds agent-reported sync fields to a UserRole-shaped serializer |
 | [`CostEstimateMixin`](#costestimatemixin) | `waldur_mastermind.marketplace.resources.models` | Mixin for cost estimation functionality |
 | [`ResourceDetailsMixin`](#resourcedetailsmixin) | `waldur_mastermind.marketplace.resources.models` | Mixin combining resource details with cost estimation |
 | [`SafeAttributesMixin`](#safeattributesmixin) | `waldur_mastermind.marketplace.resources.models` | Mixin for safe attribute handling |
+| [`ServiceProviderConsumersMixin`](#serviceproviderconsumersmixin) | `waldur_mastermind.marketplace.resources.provider_consumers` | A list of a service provider's consumers, nested under the provider |
+| [`MemberSyncFieldsMixin`](#membersyncfieldsmixin) | `waldur_mastermind.marketplace.resources.serializers` | Adds agent-reported sync fields to a UserRole-shaped serializer |
 | [`ResourceEndDateUpdateMixin`](#resourceenddateupdatemixin) | `waldur_mastermind.marketplace.resources.serializers` | Write the end date and who set it, and nothing else |
+| [`ConnectedOfferingDetailsMixin`](#connectedofferingdetailsmixin) | `waldur_mastermind.marketplace.resources.views` | Mixin to provide offering details action for connected resources |
 | [`ConnectedResourceDetailsMixin`](#connectedresourcedetailsmixin) | `waldur_mastermind.marketplace.resources.views` | Mixin to provide resource details action for connected resources |
 | [`ProviderOfferingResourcesMixin`](#providerofferingresourcesmixin) | `waldur_mastermind.marketplace.resources.views` | Resources of a provider offering: import from the backend and user access |
 | [`PublicViewsetMixin`](#publicviewsetmixin) | `waldur_mastermind.marketplace.shared.public_access` | Mixin to allow anonymous access to offerings when configured |
@@ -138167,6 +138246,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`SecretAbsenceMixin`](#secretabsencemixin) | `waldur_mastermind.marketplace.tests.test_network_options` | No description available |
 | [`LimitActionPermissionMixin`](#limitactionpermissionmixin) | `waldur_mastermind.marketplace.tests.test_order_creation_permission` | No description available |
 | [`OrderResourceVisibilityMixin`](#orderresourcevisibilitymixin) | `waldur_mastermind.marketplace.tests.test_order_resource_visibility` | No description available |
+| [`ServiceTestMixin`](#servicetestmixin) | `waldur_mastermind.marketplace.tests.test_order_services` | No description available |
 | [`ScopeHelperAgreementMixin`](#scopehelperagreementmixin) | `waldur_mastermind.marketplace.tests.test_scope_helpers_by_permission` | Each helper must list exactly the scopes has_permission allows |
 | [`GrantMixin`](#grantmixin) | `waldur_mastermind.marketplace.tests.test_slug_permissions` | No description available |
 | [`SpendingLimitsSetupMixin`](#spendinglimitssetupmixin) | `waldur_mastermind.marketplace.tests.test_spending_limits` | No description available |
@@ -139762,28 +139842,6 @@ Protects object from modification if there are connected resources.
 
 Mixin to get parent object from request in Django admin inline views.
 
-### ConnectedOfferingDetailsMixin
-
-**Module:** `waldur_mastermind.marketplace.catalog.views`
-
-**Description:**
-
-Mixin to provide offering details action for connected resources.
-
-### ServiceProviderConsumersMixin
-
-**Module:** `waldur_mastermind.marketplace.catalog.views`
-
-**Description:**
-
-A list of a service provider's consumers, nested under the provider.
-
-The provider is looked up and its permission checked once per request.
-A scoped PAT's binding is matched against the provider as well
-(``get_pat_binding_parent``), not against each listed object: the
-consumers belong to other organizations, which no binding of the
-provider's reaches.
-
 ### OfferingFilterMixin
 
 **Module:** `waldur_mastermind.marketplace.filter_mixins`
@@ -139872,24 +139930,6 @@ composition root, waldur_mastermind.marketplace.service_providers, mixes
 it into ServiceProviderViewSet, so the service provider is looked up as
 for every other action there.
 
-### MemberSyncFieldsMixin
-
-**Module:** `waldur_mastermind.marketplace.resource_projects.serializers`
-
-**Description:**
-
-Adds agent-reported sync fields to a UserRole-shaped serializer.
-
-The fields are emitted only when the view put a ``member_sync_index``
-into the context (i.e. the offering opted in via
-``enable_membership_sync_status`` and the view prefetched the rows).
-Otherwise they are dropped from the payload entirely, so opted-out
-offerings keep today's exact response shape. An index hit of None
-serializes as null — "the agent has not reported on this grant",
-which is distinct from any real state.
-
-**Base classes:** `Serializer`
-
 ### CostEstimateMixin
 
 **Module:** `waldur_mastermind.marketplace.resources.models`
@@ -139932,6 +139972,38 @@ information like passwords and credentials.
 
 **Base classes:** `Model`
 
+### ServiceProviderConsumersMixin
+
+**Module:** `waldur_mastermind.marketplace.resources.provider_consumers`
+
+**Description:**
+
+A list of a service provider's consumers, nested under the provider.
+
+The provider is looked up and its permission checked once per request.
+A scoped PAT's binding is matched against the provider as well
+(``get_pat_binding_parent``), not against each listed object: the
+consumers belong to other organizations, which no binding of the
+provider's reaches.
+
+### MemberSyncFieldsMixin
+
+**Module:** `waldur_mastermind.marketplace.resources.serializers`
+
+**Description:**
+
+Adds agent-reported sync fields to a UserRole-shaped serializer.
+
+The fields are emitted only when the view put a ``member_sync_index``
+into the context (i.e. the offering opted in via
+``enable_membership_sync_status`` and the view prefetched the rows).
+Otherwise they are dropped from the payload entirely, so opted-out
+offerings keep today's exact response shape. An index hit of None
+serializes as null — "the agent has not reported on this grant",
+which is distinct from any real state.
+
+**Base classes:** `Serializer`
+
 ### ResourceEndDateUpdateMixin
 
 **Module:** `waldur_mastermind.marketplace.resources.serializers`
@@ -139943,6 +140015,14 @@ Write the end date and who set it, and nothing else.
 A full save would write back every field of the resource as the view loaded
 it, undoing whatever a concurrent request, such as the agent reporting the
 resource OK, changed in between.
+
+### ConnectedOfferingDetailsMixin
+
+**Module:** `waldur_mastermind.marketplace.resources.views`
+
+**Description:**
+
+Mixin to provide offering details action for connected resources.
 
 ### ConnectedResourceDetailsMixin
 
@@ -140120,6 +140200,12 @@ the first site alone.
 ### OrderResourceVisibilityMixin
 
 **Module:** `waldur_mastermind.marketplace.tests.test_order_resource_visibility`
+
+**Description:** No description available.
+
+### ServiceTestMixin
+
+**Module:** `waldur_mastermind.marketplace.tests.test_order_services`
 
 **Description:** No description available.
 
@@ -141669,12 +141755,12 @@ Authorization: Token <admin-token>
 #### 2. Add Questions to the Checklist
 
 ```http
-POST /api/checklists-admin/questions/
+POST /api/checklists-admin-questions/
 Content-Type: application/json
 Authorization: Token <admin-token>
 
 {
-  "checklist": "<checklist-uuid>",
+  "checklist": "https://waldur.example.com/api/checklists-admin/<checklist-uuid>/",
   "description": "Have you completed security training?",
   "question_type": "boolean",
   "required": true,
@@ -144203,7 +144289,7 @@ curl -X POST https://waldur.example.com/api/personal-access-tokens/ \
 ### Use the PAT
 
 ```bash
-curl https://waldur.example.com/api/resources/ \
+curl https://waldur.example.com/api/marketplace-resources/ \
   -H "Authorization: Bearer w_returned_token_value"
 ```
 
@@ -145041,14 +145127,16 @@ Only the Keystone endpoint needs to be configured explicitly; all other service 
 
 ## Supported Operations by OpenStack Service
 
+Tenants, instances and volumes are marketplace resources: they are created with a marketplace order for the OpenStack offering and removed by terminating the marketplace resource. The `openstack-*` endpoints below read them and run actions on them. Networks, security groups, server groups and floating IPs are created through an action on their tenant, and subnets through an action on their network; routers and ports have their own create endpoints.
+
 ### Keystone (Identity Service)
 
 | Operation | Description | API Endpoint |
 |-----------|-------------|--------------|
-| Tenant Creation | Create new OpenStack projects/tenants | `POST /api/openstack-tenants/` |
-| Tenant Deletion | Remove OpenStack projects | `DELETE /api/openstack-tenants/{uuid}/` |
+| Tenant Creation | Create new OpenStack projects/tenants | `POST /api/marketplace-orders/` (marketplace order) |
+| Tenant Deletion | Remove OpenStack projects | `POST /api/marketplace-resources/{uuid}/terminate/` |
 | Authentication | Manage tenant credentials | Handled internally |
-| Quota Retrieval | Fetch tenant quotas | `GET /api/openstack-tenants/{uuid}/quotas/` |
+| Quota Retrieval | Fetch tenant quotas | `GET /api/openstack-tenants/{uuid}/` (`quotas` field); `POST /api/openstack-tenants/{uuid}/pull_quotas/` refreshes them |
 | Quota Update | Modify tenant quotas | `POST /api/openstack-tenants/{uuid}/set_quotas/` |
 
 ### Nova (Compute Service)
@@ -145056,25 +145144,25 @@ Only the Keystone endpoint needs to be configured explicitly; all other service 
 | Operation | Description | API Endpoint |
 |-----------|-------------|--------------|
 | **Instances** | | |
-| Create Instance | Launch new virtual machines | `POST /api/openstack-instances/` |
-| Delete Instance | Terminate virtual machines | `DELETE /api/openstack-instances/{uuid}/` |
+| Create Instance | Launch new virtual machines | `POST /api/marketplace-orders/` (marketplace order) |
+| Delete Instance | Terminate virtual machines | `POST /api/marketplace-resources/{uuid}/terminate/` |
 | Start Instance | Power on virtual machines | `POST /api/openstack-instances/{uuid}/start/` |
 | Stop Instance | Power off virtual machines | `POST /api/openstack-instances/{uuid}/stop/` |
 | Restart Instance | Reboot virtual machines | `POST /api/openstack-instances/{uuid}/restart/` |
 | Hard Reboot Instance | Power-cycle without guest shutdown | `POST /api/openstack-instances/{uuid}/hard_reboot/` |
 | Resize Instance | Change instance flavor | `POST /api/openstack-instances/{uuid}/change_flavor/` |
-| Console Access | Get VNC console URL | `POST /api/openstack-instances/{uuid}/console/` |
-| Attach Volume | Connect storage to instance | `POST /api/openstack-instances/{uuid}/attach_volume/` |
-| Detach Volume | Disconnect storage from instance | `POST /api/openstack-instances/{uuid}/detach_volume/` |
-| Assign Floating IP | Attach public IP | `POST /api/openstack-instances/{uuid}/assign_floating_ip/` |
+| Console Access | Get VNC console URL | `GET /api/openstack-instances/{uuid}/console/` |
+| Attach Volume | Connect storage to instance | `POST /api/openstack-volumes/{uuid}/attach/` |
+| Detach Volume | Disconnect storage from instance | `POST /api/openstack-volumes/{uuid}/detach/` |
+| Assign Floating IPs | Set the instance's public IPs | `POST /api/openstack-instances/{uuid}/update_floating_ips/` |
 | **Flavors** | | |
 | List Flavors | Get available VM sizes | `GET /api/openstack-flavors/` |
-| Import Flavors | Sync flavors from backend | `POST /api/openstack-tenants/{uuid}/pull_flavors/` |
+| Import Flavors | Sync flavors from backend | Periodic sync of the cloud's service settings; no API call |
 | **Images** | | |
 | List Images | Get available OS images | `GET /api/openstack-images/` |
-| Import Images | Sync images from backend | `POST /api/openstack-tenants/{uuid}/pull_images/` |
+| Import Images | Sync images from backend | Periodic sync of the cloud's service settings; no API call |
 | **Server Groups** | | |
-| Create Server Group | Set up affinity policies | `POST /api/openstack-server-groups/` |
+| Create Server Group | Set up affinity policies | `POST /api/openstack-tenants/{uuid}/create_server_group/` |
 | Delete Server Group | Remove affinity policies | `DELETE /api/openstack-server-groups/{uuid}/` |
 | **Availability Zones** | | |
 | List AZs | Get compute availability zones | `GET /api/openstack-instance-availability-zones/` |
@@ -145084,21 +145172,20 @@ Only the Keystone endpoint needs to be configured explicitly; all other service 
 | Operation | Description | API Endpoint |
 |-----------|-------------|--------------|
 | **Volumes** | | |
-| Create Volume | Provision block storage | `POST /api/openstack-volumes/` |
-| Delete Volume | Remove block storage | `DELETE /api/openstack-volumes/{uuid}/` |
+| Create Volume | Provision block storage | `POST /api/marketplace-orders/` (marketplace order) |
+| Delete Volume | Remove block storage | `POST /api/marketplace-resources/{uuid}/terminate/` |
 | Extend Volume | Increase volume size | `POST /api/openstack-volumes/{uuid}/extend/` |
 | Attach to Instance | Connect volume to VM | `POST /api/openstack-volumes/{uuid}/attach/` |
 | Detach from Instance | Disconnect volume from VM | `POST /api/openstack-volumes/{uuid}/detach/` |
-| Create from Snapshot | Restore volume from snapshot | `POST /api/openstack-volumes/{uuid}/create_from_snapshot/` |
 | **Snapshots** | | |
-| Create Snapshot | Create volume snapshot | `POST /api/openstack-snapshots/` |
+| Create Snapshot | Create volume snapshot | `POST /api/openstack-volumes/{uuid}/snapshot/` |
 | Delete Snapshot | Remove snapshot | `DELETE /api/openstack-snapshots/{uuid}/` |
 | Restore Snapshot | Create volume from snapshot | `POST /api/openstack-snapshots/{uuid}/restore/` |
 | **Volume Types** | | |
 | List Volume Types | Get storage types (SSD/HDD) | `GET /api/openstack-volume-types/` |
-| Import Volume Types | Sync types from backend | `POST /api/openstack-tenants/{uuid}/pull_volume_types/` |
+| Import Volume Types | Sync types from backend | Periodic sync of the cloud's service settings; no API call |
 | **Backups** | | |
-| Create Backup | Create volume backup | `POST /api/openstack-backups/` |
+| Create Backup | Back up an instance and its volumes | `POST /api/openstack-instances/{uuid}/backup/` |
 | Delete Backup | Remove backup | `DELETE /api/openstack-backups/{uuid}/` |
 | Restore Backup | Restore volume from backup | `POST /api/openstack-backups/{uuid}/restore/` |
 
@@ -145115,11 +145202,11 @@ can see and of the clouds of the tenants they can see.
 | Operation | Description | API Endpoint |
 |-----------|-------------|--------------|
 | **Networks** | | |
-| Create Network | Set up virtual network | `POST /api/openstack-networks/` |
+| Create Network | Set up virtual network | `POST /api/openstack-tenants/{uuid}/create_network/` |
 | Delete Network | Remove virtual network | `DELETE /api/openstack-networks/{uuid}/` |
 | Update Network | Modify network properties | `PATCH /api/openstack-networks/{uuid}/` |
 | **Subnets** | | |
-| Create Subnet | Define IP address pool | `POST /api/openstack-subnets/` |
+| Create Subnet | Define IP address pool | `POST /api/openstack-networks/{uuid}/create_subnet/` |
 | Delete Subnet | Remove subnet | `DELETE /api/openstack-subnets/{uuid}/` |
 | Update Subnet | Modify subnet configuration | `PATCH /api/openstack-subnets/{uuid}/` |
 | **Routers** | | |
@@ -145169,15 +145256,14 @@ can see and of the clouds of the tenants they can see.
 | Delete Port | Remove network interface | `DELETE /api/openstack-ports/{uuid}/` |
 | Update Port | Modify port configuration | `PATCH /api/openstack-ports/{uuid}/` |
 | **Floating IPs** | | |
-| Allocate Floating IP | Reserve public IP | `POST /api/openstack-floating-ips/` |
+| Allocate Floating IP | Reserve public IP | `POST /api/openstack-tenants/{uuid}/create_floating_ip/` |
 | Release Floating IP | Release public IP | `DELETE /api/openstack-floating-ips/{uuid}/` |
-| Associate Floating IP | Attach to instance | `POST /api/openstack-floating-ips/{uuid}/assign/` |
-| Disassociate Floating IP | Detach from instance | `POST /api/openstack-floating-ips/{uuid}/unassign/` |
+| Associate Floating IP | Attach to a port | `POST /api/openstack-floating-ips/{uuid}/attach_to_port/` |
+| Disassociate Floating IP | Detach from its port | `POST /api/openstack-floating-ips/{uuid}/detach_from_port/` |
 | **Security Groups** | | |
-| Create Security Group | Set up firewall rules | `POST /api/openstack-sgp/` |
-| Delete Security Group | Remove firewall rules | `DELETE /api/openstack-sgp/{uuid}/` |
-| Add Rule | Create firewall rule | `POST /api/openstack-sgp/{uuid}/rules/` |
-| Remove Rule | Delete firewall rule | `DELETE /api/openstack-sgp/{uuid}/rules/{rule_id}/` |
+| Create Security Group | Set up firewall rules | `POST /api/openstack-tenants/{uuid}/create_security_group/` |
+| Delete Security Group | Remove firewall rules | `DELETE /api/openstack-security-groups/{uuid}/` |
+| Set Rules | Replace the group's firewall rules | `POST /api/openstack-security-groups/{uuid}/set_rules/` |
 | **RBAC Policies** | | |
 | Create RBAC Policy | Share network between tenants | `POST /api/openstack-network-rbac-policies/` |
 | List RBAC Policies | View sharing policies | `GET /api/openstack-network-rbac-policies/` |
@@ -145226,7 +145312,7 @@ To make a load balancer publicly accessible, attach a previously allocated float
 POST /api/openstack-loadbalancers/{uuid}/attach_floating_ip/
 ```
 
-The floating IP must be allocated beforehand (`POST /api/openstack-floating-ips/`). Waldur associates it with the `vip_port` of the load balancer via the Neutron API. To detach:
+The floating IP must be allocated beforehand (`POST /api/openstack-tenants/{uuid}/create_floating_ip/`). Waldur associates it with the `vip_port` of the load balancer via the Neutron API. To detach:
 
 ```
 POST /api/openstack-loadbalancers/{uuid}/detach_floating_ip/
@@ -145242,7 +145328,7 @@ Security groups on the VIP port control which traffic can reach the load balance
 POST /api/openstack-loadbalancers/{uuid}/set_security_groups/
 {
     "security_groups": [
-        "/api/openstack-sgp/{sg-uuid}/"
+        "https://waldur.example.com/api/openstack-security-groups/<sg-uuid>/"
     ]
 }
 ```
@@ -145707,8 +145793,8 @@ The `pull_tenant_routers` periodic sync automatically reconciles gateway fields 
 | Import Images | Sync images from Glance | Handled via tenant sync |
 | Image Metadata | Get image properties | Included in image list |
 | **Custom Images** | | |
-| Create Custom Image | Create image metadata | `POST /api/openstack-marketplace/{tenant_uuid}/create_image/` |
-| Upload Image Data | Upload binary image data | `POST /api/openstack-marketplace/{tenant_uuid}/upload_image_data/{image_id}/` |
+| Create Custom Image | Create image metadata | `POST /api/openstack-marketplace-tenants/{tenant_uuid}/create_image/` |
+| Upload Image Data | Upload binary image data | `POST /api/openstack-marketplace-tenants/{tenant_uuid}/upload_image_data/{image_id}/` |
 
 ## Custom Image Upload Workflow
 
@@ -145723,7 +145809,7 @@ The image upload process consists of two sequential API calls:
 
 ### Step 1: Create Image Metadata
 
-**Endpoint**: `POST /api/openstack-marketplace/{tenant_uuid}/create_image/`
+**Endpoint**: `POST /api/openstack-marketplace-tenants/{tenant_uuid}/create_image/`
 
 Creates an image metadata record in OpenStack Glance and returns an upload URL.
 
@@ -145774,13 +145860,13 @@ Creates an image metadata record in OpenStack Glance and returns an upload URL.
     "image_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
     "name": "My Custom Ubuntu Image",
     "status": "queued",
-    "upload_url": "/api/openstack-marketplace/12345678-90ab-cdef-1234-567890abcdef/upload_image_data/a1b2c3d4-e5f6-7890-abcd-ef1234567890/"
+    "upload_url": "/api/openstack-marketplace-tenants/12345678-90ab-cdef-1234-567890abcdef/upload_image_data/a1b2c3d4-e5f6-7890-abcd-ef1234567890/"
 }
 ```
 
 ### Step 2: Upload Image Data
 
-**Endpoint**: `POST /api/openstack-marketplace/{tenant_uuid}/upload_image_data/{image_id}/`
+**Endpoint**: `POST /api/openstack-marketplace-tenants/{tenant_uuid}/upload_image_data/{image_id}/`
 
 Uploads the binary image file content to the previously created image.
 
@@ -145797,7 +145883,7 @@ curl -X POST \
   -H "Authorization: Token your-auth-token" \
   -H "Content-Type: application/octet-stream" \
   --data-binary @/path/to/image.qcow2 \
-  "https://waldur.example.com/api/openstack-marketplace/12345678-90ab-cdef-1234-567890abcdef/upload_image_data/a1b2c3d4-e5f6-7890-abcd-ef1234567890/"
+  "https://waldur.example.com/api/openstack-marketplace-tenants/12345678-90ab-cdef-1234-567890abcdef/upload_image_data/a1b2c3d4-e5f6-7890-abcd-ef1234567890/"
 ```
 
 #### Example Response
@@ -146303,7 +146389,7 @@ In addition to the global settings above, each OpenStack offering has three conf
 
 ## API Reference
 
-For detailed API documentation, refer to the Waldur API schema at `/api/schema/` with the OpenStack plugin enabled.
+For detailed API documentation, see the API reference at [api-docs.waldur.com](https://api-docs.waldur.com/), generated from the same OpenAPI schema.
 
 ---
 
@@ -148993,12 +149079,12 @@ Project metadata uses the checklist system to enable organizations to:
 2. **Add Questions to the Checklist**
 
    ```http
-   POST /api/checklists-admin/questions/
+   POST /api/checklists-admin-questions/
    Content-Type: application/json
    Authorization: Token <admin-token>
 
    {
-     "checklist": "<checklist-uuid>",
+     "checklist": "https://waldur.example.com/api/checklists-admin/<checklist-uuid>/",
      "description": "Project purpose",
      "question_type": "text_area",
      "required": true,
@@ -149962,7 +150048,7 @@ Each backend implements `from_settings(settings_dict)` classmethod and `_get_con
 | `/api/provider-tickets/{uuid}/assign/` | POST | Assign to team member |
 | `/api/provider-tickets/{uuid}/claim/` | POST | Claim ticket for self |
 | `/api/provider-tickets/{uuid}/customer_context/` | GET | Get caller/resource context |
-| `/api/provider-tickets/{uuid}/stats/` | GET | Provider-scoped statistics |
+| `/api/provider-tickets/stats/` | GET | Provider-scoped statistics |
 
 ### Provider Team Management
 
@@ -149970,7 +150056,7 @@ Each backend implements `from_settings(settings_dict)` classmethod and `_get_con
 |----------|--------|-------------|
 | `/api/provider-support-users/` | GET/POST | List/create team members |
 | `/api/provider-support-users/{uuid}/` | GET/PATCH/DELETE | Manage team member |
-| `/api/provider-support-users/{uuid}/team_workload/` | GET | View team workload |
+| `/api/provider-support-users/team_workload/` | GET | View team workload |
 
 ### Provider Canned Responses
 
@@ -151748,7 +151834,7 @@ Failed operations automatically transition accounts to ERRED state, which can be
 
 Service accounts can be exported for GLAuth synchronization through the offering endpoint:
 
-`GET /api/marketplace-offerings/{uuid}/glauth_users_config/`
+`GET /api/marketplace-provider-offerings/{uuid}/glauth_users_config/`
 
 This generates configuration records for:
 
@@ -152983,7 +153069,7 @@ class SupportBackend:
 | `/api/support-users/` | GET | List support users |
 | `/api/support-priorities/` | GET | List priorities |
 | `/api/support-templates/` | GET/POST | Manage templates |
-| `/api/support-feedback/` | GET/POST | Manage feedback |
+| `/api/support-feedbacks/` | GET/POST | Manage feedback |
 | `/api/support-issue-statuses/` | GET/POST | Manage issue statuses (staff only) |
 | `/api/support-issue-statuses/{uuid}/` | GET/PATCH/DELETE | Issue status details (staff only) |
 
@@ -154611,7 +154697,7 @@ GET /api/user-action-providers/
 All endpoints are fully documented with OpenAPI specifications via drf-spectacular:
 
 - Request/response schemas are automatically generated
-- Interactive API documentation available at `/api/docs/`
+- The API reference at [api-docs.waldur.com](https://api-docs.waldur.com/) is generated from the same schema
 - Proper error response documentation for all endpoints
 - Examples and validation rules included
 
@@ -154636,14 +154722,14 @@ The User Data Access Tracking system consists of two main components:
 
 ## Feature Flag
 
-Enable the Data Access tab in user profiles:
+Enable the Data Access tab in user profiles (staff only):
 
 ```http
-PATCH /api/feature-values/
+POST /api/feature-values/
 Content-Type: application/json
 
 {
-  "user.show_data_access": true
+  "user": {"show_data_access": true}
 }
 ```
 
@@ -155209,37 +155295,39 @@ WALDUR_CORE = {
 }
 ```
 
-## Feature Flags
+## Enabling Attributes
 
-User profile attributes can be enabled/disabled via feature flags under the `user_profile` section:
+Which profile attributes are in use is set by `ENABLED_USER_PROFILE_ATTRIBUTES`, a list of attribute names. It controls both what identity providers may sync into a profile and what the UI shows. The default is `phone_number`, `organization`, `job_title` and `affiliations`.
 
-| Feature | Description |
-|---------|-------------|
-| `user_profile.phone_number` | Enable phone number attribute |
-| `user_profile.organization` | Enable organization attribute |
-| `user_profile.job_title` | Enable job title attribute |
-| `user_profile.affiliations` | Enable affiliations attribute |
-| `user_profile.gender` | Enable gender attribute |
-| `user_profile.personal_title` | Enable personal title |
-| `user_profile.birth_date` | Enable birth date attribute |
-| `user_profile.place_of_birth` | Enable place of birth |
-| `user_profile.country_of_residence` | Enable country of residence |
-| `user_profile.nationality` | Enable nationality |
-| `user_profile.nationalities` | Enable multiple citizenships |
-| `user_profile.organization_country` | Enable organization country |
-| `user_profile.organization_type` | Enable organization type |
-| `user_profile.eduperson_assurance` | Enable eduPerson assurance |
-| `user_profile.civil_number` | Enable civil/national ID |
+| Attribute | Description |
+|-----------|-------------|
+| `phone_number` | Enable phone number attribute |
+| `organization` | Enable organization attribute |
+| `job_title` | Enable job title attribute |
+| `affiliations` | Enable affiliations attribute |
+| `gender` | Enable gender attribute |
+| `personal_title` | Enable personal title |
+| `birth_date` | Enable birth date attribute |
+| `place_of_birth` | Enable place of birth |
+| `country_of_residence` | Enable country of residence |
+| `nationality` | Enable nationality |
+| `nationalities` | Enable multiple citizenships |
+| `organization_country` | Enable organization country |
+| `organization_type` | Enable organization type |
+| `eduperson_assurance` | Enable eduPerson assurance |
+| `civil_number` | Enable civil/national ID |
 
-Enable via API:
+Set it through the API as staff. The list replaces the previous one:
 
 ```http
-PATCH /api/feature-values/
+POST /api/override-settings/
 Content-Type: application/json
 
 {
-  "user_profile.nationality": true,
-  "user_profile.eduperson_assurance": true
+  "ENABLED_USER_PROFILE_ATTRIBUTES": [
+    "phone_number", "organization", "job_title", "affiliations",
+    "nationality", "eduperson_assurance"
+  ]
 }
 ```
 
@@ -155256,10 +155344,10 @@ Two settings control mandatory attributes:
 | `MANDATORY_USER_ATTRIBUTES` | List | Attributes users must fill in |
 | `ENFORCE_MANDATORY_USER_ATTRIBUTES` | Boolean | Enable API-level enforcement |
 
-Configure via Django admin or API:
+Configure via Django admin or API (staff only):
 
 ```http
-PATCH /api/configuration/
+POST /api/override-settings/
 Content-Type: application/json
 
 {
@@ -155268,7 +155356,7 @@ Content-Type: application/json
 }
 ```
 
-Both settings are publicly accessible via `/api/configuration/` for frontend integration.
+Both settings are publicly readable via `GET /api/configuration/` for frontend integration.
 
 ### Profile Completeness Check
 
