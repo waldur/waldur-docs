@@ -554,7 +554,7 @@ An offering with many inputs is easier to order when related questions are asked
 | **Billing & contract** | Cost centre, contract reference |
 | **Advanced** | Settings most customers leave as they are |
 
-An input without a group is in **Main**, so an offering whose inputs have none keeps a single step. In the API, the group is the option's `group` key: `main`, `compute`, `networking`, `access`, `storage`, `addons`, `credentials`, `security`, `support`, `billing` or `advanced`. A group whose inputs are all hidden by their **Show only when** rules gets no step until one of them applies. Pick the group in the input's **Add option** or edit dialog; the **Group** column of the **User input** tab shows each input's group. Within a group, the inputs keep their order in the list.
+An input without a group is in **Main**, so an offering whose inputs have none keeps a single step. In the API, the group is the option's `group` key: `main`, `compute`, `networking`, `access`, `storage`, `addons`, `credentials`, `security`, `support`, `billing` or `advanced`. A group whose inputs are all hidden by their **Show only when** rules gets no step until one of them applies. Pick the group in the input's **Add option** or edit dialog; the **Group** column of the **User input** tab shows each input's group. Within a group, the inputs keep their order in the list: see [Changing the order of inputs](#changing-the-order-of-inputs).
 
 ![The Group of an input in its edit dialog](../img/offering-option-group.png)
 
@@ -563,6 +563,26 @@ An input without a group is in **Main**, so an offering whose inputs have none k
 The ticket of a request-based offering lists the inputs by group too: a text ticket with a heading per group once any answered input is outside **Main**, a [YAML ticket](#tickets-for-request-based-offerings) in group order.
 
 Groups apply to the inputs a customer answers when ordering. Inputs on the **Resource options** tab, and the forms of calls for proposals, stay in one list.
+
+### Changing the order of inputs
+
+The **User input** tab lists the inputs the way the order form asks them: by group, in the order above, and within a group in the order the customer sees. A new input is added at the end of its group. To move an input, open its row's actions menu and choose **Move up** or **Move down**. An input moves only within its group; to put it in another step, change its **Group** instead.
+
+![Move up and Move down in the actions menu of an input on the User input tab](../img/offering-option-move-actions.png)
+
+The **Resource options** tab has the same actions, over one list, which is the order of the resource's **Options** tab.
+
+An input with a **Show only when** rule must stay after the input the rule depends on (see [below](#showing-an-input-only-when-it-applies)). A move that would put it before that input is not offered: the action is disabled, and hovering the question mark next to it names the input in the way.
+
+![Move up disabled for an input that must stay after the input its Show only when rule depends on](../img/offering-option-move-blocked.png)
+
+The order form asks the inputs of each step in the order of the list:
+
+![Order form asking DNS name before Public IP address after DNS name was moved up](../img/order-form-option-order.png)
+
+An order's **User submitted fields** tab lists the answers in the same order, each under the input's current label with its key in the API below it.
+
+![User submitted fields tab of an order listing the answers step by step under the input labels](../img/order-user-submitted-fields.png)
 
 ### Showing an input only when it applies
 
