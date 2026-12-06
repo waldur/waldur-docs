@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-05T03:04:12.179845Z
+Generated: 2026-12-06T03:04:03.968742Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -1092,6 +1092,147 @@ locks such settings, so the admin UI shows them as managed by the deployment
 and refuses changes that the next upgrade would revert. Removing a key from
 `settingsOverrides` hands the setting back to administrators with its current
 value.
+
+## Arbitrary Django settings
+
+`waldur.settingsOverrides` reaches only the settings administrators can change
+at runtime. Django settings, which are read once at startup, come from
+`override.conf.py`, which the chart generates. For a Django setting that no
+dedicated value covers, `waldur.extraSettings` takes a fragment of Python and
+appends it to the end of that file:
+
+```yaml
+waldur:
+  extraSettings: |
+    SESSION_COOKIE_AGE = 8 * 60 * 60
+```
+
+The fragment is copied verbatim. Helm does not evaluate it as a template, so
+`{{ }}`, f-strings and dict literals need no escaping, and values from
+`values.yaml` cannot be referenced in it. It runs after every setting the
+chart generates, so it can also change those settings. Use it only when no
+dedicated value exists, since a setting set this way is no longer kept in
+step with the chart.
+
+### Example: an LDAP directory not laid out like FreeIPA
+
+With `LDAP` in `waldur.authMethods`, the chart configures django-auth-ldap
+for a FreeIPA layout: users are bound as `uid=<username>,<waldur.ldap.userDN>`,
+and groups are `groupOfNames` entries under `cn=groups,<waldur.ldap.baseDN>`.
+For Active Directory, find users by search and read group membership the AD
+way:
+
+```yaml
+waldur:
+  authMethods:
+    - LOCAL_SIGNIN
+    - LDAP
+  ldap:
+    host: "ldaps://ad.example.org"
+    baseDN: "dc=example,dc=org"
+    userDN: "ou=people,dc=example,dc=org"
+    passwordExistingSecret:
+      name: waldur-ldap
+      key: password
+  extraSettings: |
+    from django_auth_ldap.config import ActiveDirectoryGroupType
+
+    # Active Directory answers searches from the domain root with referrals,
+    # which python-ldap would otherwise follow anonymously and fail on.
+    AUTH_LDAP_CONNECTION_OPTIONS = {ldap.OPT_REFERRALS: 0}
+
+    # Search for the user rather than building the DN from a template.
+    AUTH_LDAP_USER_DN_TEMPLATE = None
+    AUTH_LDAP_USER_SEARCH = LDAPSearch(
+        AUTH_LDAP_USER_BASE, ldap.SCOPE_SUBTREE, "(sAMAccountName=%(user)s)"
+    )
+    # The chart builds the bind DN as uid=<waldur.ldap.user>,<userDN>, so
+    # waldur.ldap.user is left unset and the full DN is given here instead.
+    AUTH_LDAP_BIND_DN = "cn=waldur-bind,ou=service,dc=example,dc=org"
+
+    AUTH_LDAP_GROUP_BASE = "ou=groups," + AUTH_LDAP_BASE
+    AUTH_LDAP_GROUP_SEARCH = LDAPSearch(
+        AUTH_LDAP_GROUP_BASE, ldap.SCOPE_SUBTREE, "(objectClass=group)"
+    )
+    AUTH_LDAP_GROUP_TYPE = ActiveDirectoryGroupType()
+    AUTH_LDAP_USER_FLAGS_BY_GROUP = {
+        "is_staff": "cn=waldur-admins," + AUTH_LDAP_GROUP_BASE,
+        "is_support": "cn=waldur-support," + AUTH_LDAP_GROUP_BASE,
+    }
+```
+
+The chart's LDAP block already imports `ldap` and `LDAPSearch` and defines
+`AUTH_LDAP_BASE` and `AUTH_LDAP_USER_BASE`, which the fragment reuses. Without
+`LDAP` in `waldur.authMethods` that block is not rendered, so the fragment
+must import and define what it uses itself. The
+[django-auth-ldap documentation](https://django-auth-ldap.readthedocs.io/en/latest/)
+lists the available settings.
+
+### Secrets
+
+The fragment is stored in a ConfigMap, so do not write secrets into it. Put
+them in a Secret, expose it to the pods with `api.extraEnvVarsSecret`,
+`worker.extraEnvVarsSecret`, `beat.extraEnvVarsSecret` and, with Matrix chat,
+`matrixChat.bot.extraEnvVarsSecret`, and read them with `os.environ.get`:
+
+```yaml
+api:
+  extraEnvVarsSecret: waldur-extra-settings
+worker:
+  extraEnvVarsSecret: waldur-extra-settings
+beat:
+  extraEnvVarsSecret: waldur-extra-settings
+matrixChat:
+  bot:
+    extraEnvVarsSecret: waldur-extra-settings
+waldur:
+  extraSettings: |
+    SOME_API_TOKEN = os.environ.get("SOME_API_TOKEN", "")
+```
+
+The MCP server, the web shell, the init jobs and the SAML2 metadata sync
+cron job also load `override.conf.py`, but have no such setting, so the
+variable is unset there. Always give `os.environ.get` a default:
+`os.environ["NAME"]` raises `KeyError` in those pods and stops them from
+starting.
+
+Pods read these variables only when they start. Changing the Secret does not
+change `override.conf.py`, so it does not restart them (see below): after
+rotating a value, restart the Deployments that use it, for example
+`kubectl rollout restart deployment/waldur-mastermind-api`, and likewise for
+the worker, beat and Matrix bot.
+
+### When it goes wrong, and rollout
+
+Every Waldur pod executes the fragment at startup. A syntax error or an
+exception in it stops all of them from starting; the error names
+`/etc/waldur/override.conf.py`. Check the syntax by rendering the file and
+compiling it before you upgrade:
+
+```bash
+helm template waldur waldur/waldur -f my-values.yaml \
+  --show-only templates/config-override.yaml \
+  | yq e '.data."override.conf.py"' - > override.conf.py
+python3 -m py_compile override.conf.py
+```
+
+Compiling does not run the file, so it does not catch a `NameError` or an
+`ImportError`. The likeliest one is using `ldap` or `LDAPSearch` without
+`LDAP` in `waldur.authMethods`, when the chart's LDAP block, which imports
+them, is not rendered. `pyflakes override.conf.py` reports the names a
+fragment uses without defining or importing them; names it reports that
+mastermind's base settings define, such as `WALDUR_CORE`, are fine.
+
+The Deployments that load `override.conf.py` carry a checksum of it, so a
+`helm upgrade` that changes the fragment restarts them, and a broken fragment
+shows up as failing pods during that upgrade rather than at some later
+restart. Upgrade with `--wait` (or `--atomic`, which also rolls back) so that
+Helm reports those pods failing; without it the upgrade reports success
+whatever the pods do. The API and the workers keep their old pods until new
+ones are ready, but the scheduler (beat), the Matrix bot and the web shell
+are replaced by stopping the old pod first, so they are down until the
+fragment is fixed or the release is rolled back with
+`helm rollback <release>`.
 
 ## Arbitrary feature flags
 
@@ -38186,9 +38327,19 @@ Limits no PAT scope can lift:
   validates the JWT through token introspection (`OIDC_INTROSPECTION_URL`, `OIDC_CLIENT_ID`,
   `OIDC_CLIENT_SECRET` and `OIDC_USER_FIELD` in Waldur's settings); the user it resolves to needs
   the same role as a token user. `global_proxy` and `verify_ssl` also apply to the token request.
-- **Limitation**: OIDC-only offerings cannot use STOMP event processing. RabbitMQ authenticates the
-  STOMP session with the static API token, so `stomp_enabled: true` without `waldur_api_token`
-  fails configuration validation. Use polling mode, or keep a static token for event processing.
+- **Limitation**: OIDC-only offerings cannot use STOMP event processing, so `stomp_enabled: true`
+  without `waldur_api_token` fails configuration validation. Use polling mode, or set a Personal
+  Access Token as `waldur_api_token` for event processing (it takes precedence over the OIDC
+  settings).
+
+  The reason is how the broker password is set. When the agent registers its event queue, Waldur
+  creates a RabbitMQ user for it and sets that user's password to a credential the agent is
+  assumed to hold already: the PAT it called with, or otherwise the account's legacy API token.
+  The registration response does not return the password. The agent then logs in to STOMP with
+  its `waldur_api_token`. An agent that authenticated with an OIDC JWT has no PAT, so the broker
+  password becomes a legacy token it never sees, and the login is refused. The JWT itself cannot
+  serve as the password: RabbitMQ stores a fixed password, set only at registration, while the JWT
+  expires within minutes and the STOMP connection lives for hours and reconnects on its own.
 
 ```yaml
 offerings:
@@ -38445,7 +38596,8 @@ for <offering>` for it, and `report` stops the whole process with the same error
 - **Type**: Boolean
 - **Default**: `false`
 - **Description**: Enable STOMP-based event processing
-- **Requires**: `waldur_api_token` (OIDC-only offerings cannot authenticate the STOMP session)
+- **Requires**: `waldur_api_token`, preferably a Personal Access Token. OIDC-only offerings cannot
+  authenticate the STOMP session; see [OIDC client credentials](#oidc-client-credentials-oidc_token_url-oidc_client_id-oidc_client_secret)
 
 #### `stomp_membership_sync_enabled`
 
@@ -39303,6 +39455,9 @@ agent stops refreshing it while a STOMP consumer stays disconnected for longer t
 `WALDUR_SITE_AGENT_STOMP_UNHEALTHY_AFTER_MINUTES` (default 15), so the check fails about that
 long plus 300 seconds into a broker outage.
 
+What the agent recovers from on its own, and how long that takes, is described in
+[Event Mode: Broker Failures and Recovery](event-mode-broker-failures.md).
+
 ## Service Management
 
 ### Check Service Status
@@ -40022,6 +40177,220 @@ emulator, orders should complete in 1 cycle. If orders are stuck:
 The E2E job has a default 1-hour timeout. The Waldur DB migration takes
 ~14 minutes, REST tests ~2 minutes, STOMP tests ~30 seconds. If the job
 times out, check the Docker stack logs artifact for migration issues.
+
+---
+
+### Event Mode: Broker Failures and Recovery
+<!-- Source: docs/admin-guide/providers/site-agent/docs/event-mode-broker-failures.md -->
+
+# Event Mode: Broker Failures and Recovery
+
+How an agent in event mode (`waldur_site_agent -m event_process`) reacts when RabbitMQ, the proxy
+in front of it, or the agent's queue fails: what it does on its own, how long recovery takes, what
+it writes to the log, and when the liveness check fails so that a restart takes over.
+
+The behaviour and timings below were measured against RabbitMQ 4.4.1 (and 3.13 for the error
+texts) in a three-node cluster behind a load balancer, with Waldur Mastermind registering the
+queues.
+
+## How event mode is wired
+
+- For each offering with `stomp_enabled: true`, the agent registers a queue through the Waldur API
+  (`POST /api/marketplace-site-agent-identities/{uuid}/register_queue/`; doing it again is
+  "re-registration" below) and subscribes to it over STOMP on a WebSocket
+  (`stomp_ws_host`, default path `/rmqws-stomp`).
+- Waldur answers with the queue and a RabbitMQ user for the agent. The agent logs in as that user
+  with its Waldur API token as the password.
+- Waldur creates a **classic, durable** queue with:
+
+  | Argument | Value | Consequence |
+  |---|---|---|
+  | `x-message-ttl` | 1 hour | A message nobody consumes within an hour expires |
+  | `x-max-length` | 10 000 | Beyond that, new messages are refused |
+  | `x-overflow` | `reject-publish-dlx` | Refused and expired messages are dead-lettered to `waldur.dlq.messages` |
+
+  Waldur does not declare a `waldur.dlq.messages` queue, and each agent's queue lives in a vhost of its own,
+  so dead-lettered messages are **discarded** unless you declare a queue of that name in the agent's vhost.
+  The periodic reconciliation catches up on what they carried.
+
+  A classic queue lives on **one** RabbitMQ node: the one that served Waldur's management API call
+  when the queue was created. That is often not the node the agent's WebSocket connects to.
+- Messages are acknowledged after their handler returns, one at a time. A message that was being
+  handled when its connection or subscription went away is delivered again later, so a handler can
+  see the same event twice.
+- Every offering's queue has its own connection; one failing does not affect the others.
+
+## What happens when something fails
+
+| Failure | What the agent does | Typical recovery | Liveness |
+|---|---|---|---|
+| Network drop, proxy restart, restart of the RabbitMQ node the agent is connected to | Reconnects at once; through a load balancer it lands on another node | Seconds | Unaffected |
+| The node that holds the agent's queue stops (rolling restart, crash, SIGKILL) | Subscribes again; while the node is down, reconnects with a growing backoff | Within the current backoff once the node is back: seconds after a short outage, up to 2 minutes after a long one | Withheld only if it lasts longer than `STOMP_UNHEALTHY_AFTER_MINUTES` |
+| The node that holds the agent's queue hangs (frozen, cut off by a network partition) | Nothing arrives and no error either; the connection times out and the agent reconnects about every 30 seconds | Seconds after the node answers again | Withheld only if it lasts longer than `STOMP_UNHEALTHY_AFTER_MINUTES` |
+| The whole broker or the proxy is unreachable | Retries the connection with a growing backoff (up to 2 minutes); after 10 failed attempts the listener stops and the watchdog retries once a minute | Within the current backoff, at most about 2 minutes | Withheld after `STOMP_UNHEALTHY_AFTER_MINUTES` |
+| The broker refuses the agent's login (its RabbitMQ user was deleted or replaced) | Re-registers the queue and logs in as the RabbitMQ user Waldur returns | Seconds | Unaffected |
+| The agent's queue is deleted | Asks Waldur to register the queue again on every reconnect, but Waldur does not create it again | **Not on its own**, and not by a restart either: see [below](#the-agents-queue-is-deleted) | Withheld after `STOMP_UNHEALTHY_AFTER_MINUTES` |
+| A message handler hangs | Later messages on that queue wait; the connection stays up | Needs the handler to return or a restart | Withheld after `STOMP_HANDLER_STUCK_AFTER_MINUTES` plus `STOMP_UNHEALTHY_AFTER_MINUTES` |
+
+Messages published while the agent is not consuming wait in the queue, as long as the queue's node
+is up. Nothing is lost by the agent being away, unless it stays away for more than an hour (TTL)
+or more than 10 000 messages pile up. Messages Waldur tries to publish while the queue's node is
+down are not stored anywhere; the periodic reconciliation (`RECONCILIATION_PERIOD_MINUTES`,
+default 60) catches up on orders and memberships missed that way.
+
+### The queue's node goes down
+
+This is the case that used to leave agents connected but silent until someone restarted them.
+
+RabbitMQ cancels the agent's subscription when the node that holds its queue stops, but keeps the
+agent's own connection open. The agent receives:
+
+```text
+Received an error Server cancelled subscription ... on queue consumer_<id>
+Broker cancelled the subscription to queue consumer_<id>; subscribing again
+```
+
+It subscribes again at once on the same connection. While the node is still down, RabbitMQ answers
+with `not_found` and closes the connection:
+
+```text
+Received an error not_found queue 'consumer_<id>' in vhost '<vhost>' process is stopped by supervisor ...
+Queue consumer_<id> exists but its node is unavailable; waiting for it instead of registering the queue again
+```
+
+The queue still exists, so the agent does not ask Waldur to register it again. It reconnects, and
+each connection the broker closes right after CONNECTED makes the next attempt wait longer:
+
+```text
+Connection of queue consumer_<id> closed 0.0s after CONNECTED, reconnecting in 2.1s
+```
+
+The waits are roughly 1, 2, 4, 8, 16, 32, 64, then 120 seconds (with jitter), so a node that is
+down for minutes costs one short-lived connection per 2 minutes per offering, and no Waldur API
+calls. Once the node is back, the next attempt subscribes and the messages that waited in the
+queue are delivered.
+
+Measured with the queue's node stopped for 7 minutes: no Waldur API calls during the outage, the liveness
+heartbeat withheld once the threshold passed, and the message that waited in the queue delivered 113
+seconds after the node was back (the agent was at the 2-minute end of its backoff). Twenty consumers whose
+queues shared the stopped node all recovered without a single re-registration.
+
+### The agent's RabbitMQ user is replaced
+
+Waldur's queue registration can replace the agent's RabbitMQ user with a new one, deleting the old
+one: it does so whenever it cannot confirm the old user through the RabbitMQ management API, and a
+management API error (a 502 from a proxy in front of a stopped node, for example) counts as that.
+The agent then gets:
+
+```text
+Received an error Bad CONNECT Access refused for user '<old user>' on queue consumer_<id>
+Registering queue consumer_<id> again: the broker refused the login
+Queue consumer_<id> was registered again with a new RabbitMQ user; connecting as it from now on
+```
+
+and its next connection attempt logs in as the new user. Measured: connected again 2 to 4 seconds
+after the user was deleted. Older agents keep retrying the deleted user until they are restarted.
+
+### The agent's queue is deleted
+
+When the queue is deleted on its own (by hand or by a script; a broker reset that also loses the users
+recovers by itself, as above), RabbitMQ cancels the subscription and answers every new one with `not_found …
+no queue …`. The agent asks Waldur to register the queue again, but Waldur's registration only checks the
+queue's RabbitMQ user and does not create a queue it believes exists. The agent keeps trying (backing off to
+once every 2 minutes) and its liveness fails, so a liveness probe restarts it about every 20 minutes; a
+restart registers the same way and does not help.
+
+To recover, **delete the agent's RabbitMQ user** in the RabbitMQ management UI or with
+`rabbitmqctl delete_user <user>`. The user is the one the agent's connections log in as, and the only user
+besides the admin with permissions on the agent's vhost. The agent's next login is refused, it registers
+the queue again, and Waldur creates both a new user and the queue with the right arguments. The agent uses
+the new user from its next connection attempt: within its current backoff, at most about 2 minutes.
+
+Waldur's hourly `cleanup_dangling_agent_queues` task does not help here: it only notices a missing user,
+not a missing queue.
+
+### Liveness and restarts
+
+The event-mode agent touches its heartbeat file (`WALDUR_SITE_AGENT_HEARTBEAT_PATH`) once a minute
+while all its consumers are healthy. It stops touching it when a consumer has been down for longer
+than `WALDUR_SITE_AGENT_STOMP_UNHEALTHY_AFTER_MINUTES` (default 15). `waldur_site_healthz
+--liveness-only` fails once the heartbeat is older than `--max-age` (300 seconds), so a liveness
+probe built on it restarts the agent about 20 minutes into an outage it cannot recover from by
+itself. See [Heartbeat file per service](deployment.md#heartbeat-file-per-service).
+
+"Down" here means: not connected, connected without a subscription, or a handler running past
+`WALDUR_SITE_AGENT_STOMP_HANDLER_STUCK_AFTER_MINUTES` (default 30). A consumer counts as recovered
+only after staying connected for two watchdog ticks, so one that the broker keeps closing right
+after CONNECTED is still reported down.
+
+Failures a restart cannot fix do not fail liveness, so they cannot crash-loop the agent's other
+offerings: consumers of another Waldur's broker (federation targets) and queue registrations that
+Waldur refuses with a 4xx. They are logged at ERROR and retried.
+
+On SIGTERM the agent stops within a couple of seconds (1.4 s measured), even while it waits in a reconnect
+backoff.
+
+## Tested scenarios
+
+Measured against a three-node RabbitMQ 4.4.1 cluster behind nginx, with Waldur Mastermind registering the
+queue and `STOMP_UNHEALTHY_AFTER_MINUTES` set to 3:
+
+| Scenario | Outcome |
+|---|---|
+| Rolling restart of all three nodes, the agent's own included | Every test message delivered; a real order processed afterwards |
+| The queue's node stopped for 60 seconds | Delivered 9 seconds after the node was back; liveness unaffected; a real order processed |
+| The queue's node stopped for 7 minutes | Liveness withheld after 3 minutes; delivered 113 seconds after the node was back; no re-registrations |
+| The queue's node killed (SIGKILL) with 5 persistent messages waiting | All 5 delivered after the restart, one of them twice (it was in flight) |
+| The queue's node frozen for 2 minutes (`docker pause`) | Subscribed again within 2 seconds of the node answering; liveness unaffected |
+| The whole cluster stopped for 2 minutes | Delivered 19 seconds after the cluster was back |
+| The agent's RabbitMQ user deleted | Connected as a new user 2 to 4 seconds later |
+| The agent's queue deleted | No recovery until its RabbitMQ user was deleted as well; then within the backoff |
+| Connections closed and the queue deleted and recreated, 15 times at random intervals | Recovered; nothing lost |
+| 10 050 messages published while the agent was stopped | The queue kept 10 000 and refused the other 50 (discarded, no dead-letter queue); all 10 000 handled within 35 seconds of the restart |
+| SIGTERM while waiting in a reconnect backoff | Exited in 1.4 seconds |
+| Twenty consumers whose queues share a node that stops for 90 seconds | All recovered, the last 68 seconds after the node was back; no Waldur API calls |
+
+## Log messages
+
+| Message | Meaning |
+|---|---|
+| `Broker cancelled the subscription to queue …; subscribing again` | The queue was deleted or its node stopped; the agent subscribes again on the same connection |
+| `Subscribed to queue … again` | RabbitMQ confirmed that subscription |
+| `Received an error not_found … no queue …` | The queue does not exist; RabbitMQ closes the connection |
+| `Received an error not_found … process is stopped by supervisor` | The queue exists but its node is down; RabbitMQ closes the connection |
+| `Queue … exists but its node is unavailable; waiting for it …` | The agent waits for the node instead of re-registering the queue |
+| `Received an error Bad CONNECT Access refused for user …` | The broker does not know the agent's RabbitMQ user (any more) |
+| `Registering queue … again: <reason>` | The agent asks Waldur to register the queue again |
+| `Queue … was registered again with a new RabbitMQ user; connecting as it from now on` | Waldur replaced the agent's RabbitMQ user; the agent switched to the new one |
+| `Connection of queue … closed Ns after CONNECTED, reconnecting in Ms` | The broker accepted the login but refused the queue; the agent backs off |
+| `Disconnected from queue …, attempting reconnection` | The connection dropped; the agent reconnects |
+| `Failed to connect to STOMP server (attempt N), retrying in Ms` | A connection attempt failed; at the 10th the listener stops and the watchdog takes over |
+| `STOMP consumer for offering … has no subscription, subscribing again` | The watchdog found a connection without a confirmed subscription |
+| `STOMP recovered for queue …` | The watchdog saw the consumer healthy again |
+| `STOMP has been down for N s (threshold M s); withholding the liveness heartbeat` | Liveness is now failing on purpose |
+
+## Operating the broker
+
+- **Rolling restarts of RabbitMQ are safe.** Agents reconnect on their own; each node restart
+  delays delivery to the agents whose queues live on that node by seconds.
+- **Keep an outage of a queue's node under an hour.** Messages already in the queue survive a
+  restart (they are persistent), but they expire after an hour and are discarded.
+- **Do not delete an agent's queue.** If it happened, delete the agent's RabbitMQ user too (see
+  [below](#the-agents-queue-is-deleted)).
+- **Behind a proxy or load balancer**, give WebSocket connections a long read timeout (the agent
+  sends heartbeats every 10 seconds) and let the proxy try the next node when one refuses the
+  connection.
+- **To force an agent to reconnect**, close its connection in the RabbitMQ management UI; it
+  reconnects and subscribes again within seconds.
+
+## Settings
+
+| Variable | Default | Effect |
+|---|---|---|
+| `WALDUR_SITE_AGENT_STOMP_UNHEALTHY_AFTER_MINUTES` | `15` | How long a consumer may stay down before liveness fails |
+| `WALDUR_SITE_AGENT_STOMP_HANDLER_STUCK_AFTER_MINUTES` | `30` | How long one message handler may run before its queue counts as down |
+| `WALDUR_SITE_AGENT_HEARTBEAT_PATH` | `/tmp/waldur-site-agent-heartbeat` | The heartbeat file the liveness check reads |
+| `WALDUR_SITE_AGENT_RECONCILIATION_PERIOD_MINUTES` | `60` | How often orders, memberships and resources are reconciled with Waldur regardless of events |
 
 ---
 
@@ -44888,6 +45257,8 @@ For operators deploying the agent:
 - [Configuration Validation](docs/configuration-validation.md) - what is checked on load, which errors
   stop the agent, and how to read them
 - [Deployment Guide](docs/deployment.md)
+- [Event Mode: Broker Failures and Recovery](docs/event-mode-broker-failures.md) - what the agent does
+  when RabbitMQ or its queue fails, how long recovery takes, and what it logs
 - [Upgrading Guide](docs/upgrading.md)
 - [Username Management](docs/offering-users.md)
 - [SLURM Usage Reporting Setup](docs/slurm-usage-reporting-setup.md)
@@ -79759,7 +80130,29 @@ uv run tach test --base origin/develop
 # List the dependencies the ORM creates and tach.toml does not declare
 DJANGO_SETTINGS_MODULE=waldur_core.server.base_settings \
     uv run python scripts/orm_coupling_report.py --scope waldur_mastermind.marketplace --details
+
+# The marketplace's architecture metrics, with every counted site
+DJANGO_SETTINGS_MODULE=waldur_core.server.base_settings \
+    uv run python scripts/marketplace_metrics.py --details
 ```
+
+## Architecture metrics
+
+`scripts/marketplace_metrics.py` counts the numbers epic #1486 sets targets
+for: orders built outside `orders.services`, transactions in views and
+serializers, model-signal handlers on `Resource`, `Order` and `Offering`,
+extension mechanisms, imports of marketplace internals from other apps, writes
+to the core models from other apps, cycles between contexts, upward ORM
+reaches, file size, complexity, pyright coverage and `CONTEXT.md` files. Each
+counter's docstring says exactly what it counts.
+
+The baseline is `docs/architecture/marketplace-metrics.json`. The
+`Check marketplace architecture metrics` CI job fails when a number gets
+worse, and also when one gets better without the baseline recording it: run
+`--write` and commit the file in the same merge request, so that the
+improvement cannot be lost again. The script reads the context table below,
+so a new domain package belongs in that table; one that is missing is listed
+under M7.
 
 ## What `tach` does not see
 
@@ -79819,7 +80212,36 @@ flowchart TD
 - A lower layer that needs behaviour from a higher one declares a hook or a
   signal, and the higher layer registers with it from its `AppConfig.ready()`:
   `waldur_core.core.hooks`, `waldur_core.structure.hooks`,
-  `waldur_mastermind.marketplace.hooks`.
+  `waldur_mastermind.marketplace.hooks`. The hook lives in the app that
+  *calls* it: when `invoices` calls back into `promotions` or `policy` (which
+  import `invoices`), the hook is `waldur_mastermind.invoices.hooks`, not a
+  lower layer's registry used as a go-between.
+- A new hook is a `waldur_core.core.slots.Slot` naming the app that fills it
+  (`Slot[InvoicesBillingProvider]("invoices_billing",
+  providing_app="waldur_mastermind.invoices")`). The higher app calls
+  `slot.register(provider)` from `ready()`; registering a different provider
+  twice raises. Callers read `slot.get()` when a fallback applies without the
+  app, or `slot.require()` when the port is mandatory. Tests swap a provider
+  with `with slot.override(...)`, never by patching module globals.
+- A system check (`waldur.marketplace.E001`, `waldur.invoices.E001`) fails
+  when a slot's app is installed but never filled it: a missing provider
+  otherwise falls back silently, which in billing means wrong invoices.
+- Hook or signal: a hook is a query, or a command whose effect the caller
+  depends on (a renewal billed, a discount priced). A fact the lower layer
+  only announces, with no return value and nothing it waits for, is a signal:
+  `invoices.signals.component_usage_billed`,
+  `marketplace.signals.resource_limits_updated` and
+  `resource_grace_period_changed`. The receiver decides whether the fact
+  concerns it (policy, not marketplace, knows that only a downscaled or paused
+  resource needs re-evaluation).
+- A signal an installed app must hear is listed in its sender's
+  `REQUIRED_LISTENERS`, and `waldur.marketplace.E002` / `waldur.invoices.E002`
+  fail when that app is installed but has not connected to it.
+- Type a provider's callbacks with the lower layer's own models (imported
+  under `TYPE_CHECKING`), and give callbacks whose arguments are easy to swap
+  (two dates, a year and a month) a `Protocol` with named parameters, called by
+  keyword. pyright checks each registration against it: keep the hook modules
+  and the modules that fill them in the `Run type checkings` CI job.
 
 ## Public interfaces
 
@@ -79851,19 +80273,21 @@ stay inside: packages of one context may depend on each other, and a dependency
 between contexts runs one way only, from a later row of the table to an
 earlier one.
 
-| # | Context | Packages | Owns |
-|---|---------|----------|------|
-| 1 | Catalog | `catalog` | offerings, plans, components, categories, service providers, and the rules an offering sets for what is ordered from it: options, component limits, spending periods |
-| 2 | Offering features | `slurm_qos`, `software_catalog`, `maintenance` | the feature each is named after, hung off an offering |
-| 3 | Provisioning | `orders`, `resources` | orders and the resources they create, change and terminate: lifecycle, limits, plan periods, end dates, moves, teams |
-| 4 | Provider accounts | `accounts`, `posix`, `resource_projects` | who a user is at a provider: offering users, robot and service accounts, usernames, consent, POSIX ids and groups, the GLAuth directory, sub-projects within a resource |
-| 5 | Metering | `usage` | component usage and quotas, usage and spending limits, usage reports |
-| 6 | API keys | `api_keys`, `s3_browser` | resource API keys, their spending, and the S3 browser that signs with them |
-| 7 | Site agent | `site_agent` | the agent's messages, status and configuration: an adapter over the contexts above |
-| 8 | Operations | `offering_templates`, `offering_merge`, `stats` | building offerings from templates, merging offerings, read-only aggregates: tools that act across the contexts above |
+| # | Context | Packages | Owns | Context doc |
+|---|---------|----------|------|-------------|
+| 1 | Catalog | `catalog` | offerings, plans, components, categories, service providers, and the rules an offering sets for what is ordered from it: options, component limits, spending periods | `src/waldur_mastermind/marketplace/catalog/CONTEXT.md` |
+| 2 | Offering features | `slurm_qos`, `software_catalog`, `maintenance` | the feature each is named after, hung off an offering | `src/waldur_mastermind/marketplace/slurm_qos/CONTEXT.md` |
+| 3 | Provisioning | `orders`, `resources` | orders and the resources they create, change and terminate: lifecycle, limits, plan periods, end dates, moves, teams | `src/waldur_mastermind/marketplace/orders/CONTEXT.md` |
+| 4 | Provider accounts | `accounts`, `posix`, `resource_projects` | who a user is at a provider: offering users, robot and service accounts, usernames, consent, POSIX ids and groups, the GLAuth directory, sub-projects within a resource | `src/waldur_mastermind/marketplace/accounts/CONTEXT.md` |
+| 5 | Metering | `usage` | component usage and quotas, usage and spending limits, usage reports | `src/waldur_mastermind/marketplace/usage/CONTEXT.md` |
+| 6 | API keys | `api_keys`, `s3_browser` | resource API keys, their spending, and the S3 browser that signs with them | `src/waldur_mastermind/marketplace/api_keys/CONTEXT.md` |
+| 7 | Site agent | `site_agent` | the agent's messages, status and configuration: an adapter over the contexts above | `src/waldur_mastermind/marketplace/site_agent/CONTEXT.md` |
+| 8 | Operations | `offering_templates`, `offering_merge`, `stats` | building offerings from templates, merging offerings, read-only aggregates: tools that act across the contexts above | `src/waldur_mastermind/marketplace/offering_templates/CONTEXT.md` |
 
-`shared` (fields, validators, log and permission helpers) and the kernel sit
-under every context.
+`pricing` (`src/waldur_mastermind/marketplace/pricing/CONTEXT.md`), `shared`
+(fields, validators, log and permission helpers) and the kernel sit under every
+context. `pricing` is the ninth context — pure functions over values with no
+models or tables of its own, so it has no row in the data-ownership table above.
 
 What the contexts rest on:
 
@@ -79904,13 +80328,63 @@ when you touch its code.
 reaches between packages that `tach` does not see; the ones between contexts
 count as dependencies against the order too.
 
-Pricing has no context. Plan prices are `catalog`'s, the billing mode is the
-kernel's `billing_mode` and `billing_utils`, cost estimates are on `resources`
-(`CostEstimateMixin`) and `orders` (`cost`, `old_cost`), API key spending is
-`api_keys.cost`, and an offering's price estimate is the `billing` app's. A
-change to how something is priced touches most of them. Gather a pricing rule
-into one module when you change it, rather than adding another place a price is
-computed.
+Pricing rules that turn plan prices, usage amounts, limits and date windows
+into billable quantities live in `pricing` (`pricing.conversion`,
+`pricing.periods`; see `src/waldur_mastermind/marketplace/pricing/CONTEXT.md`),
+shared by pre-order quotes and invoices without ORM access. Plan price rows stay
+in `catalog`, effective billing mode resolution is the kernel's `billing_mode`
+and `billing_utils`, cost estimates sit on `resources` (`CostEstimateMixin`) and
+`orders` (`cost`, `old_cost`), API key spending is `api_keys.cost`, and cached
+scope estimates are the `billing` app's. Put any shared quantity or price
+formula in `pricing` rather than computing it separately on quotes and invoices.
+
+### Neighbouring apps
+
+Apps in `supporting` and `integrations` sit above `layer = "marketplace"` and
+follow three boundary rules when interacting with marketplace contexts:
+
+- **Upstream `models` are Published Language for reads**: downstream apps may
+  import marketplace domain `models` and `enums` to filter, join and annotate
+  `QuerySet`s downward (`PUBLIC_SURFACE` in `scripts/marketplace_metrics.py`).
+- **State changes go exclusively through upstream `services`**: downstream apps
+  do not construct `Order` rows or mutate `Resource` and `Offering` fields
+  directly; they invoke marketplace command entry points (and `orders.callbacks`
+  from provider bridges).
+- **Upstream-to-downstream communication never imports upward**: when a
+  marketplace context needs behaviour, validation or data from `supporting` or
+  `integrations`, it declares a port/guard (`dependents`, `hooks`,
+  `plugins.PluginSpec`), emits a domain event/signal (`signals`), or composes
+  serializer/view fields at the boundary — never an upward import or undeclared
+  ORM reach.
+
+| App | Layer | Relationship to marketplace |
+|-----|-------|-----------------------------|
+| `invoices` | `supporting` | Monthly customer ledger (`Invoice`, `InvoiceItem`, `CustomerCredit`, `ProjectCredit`, `MonthlyCompensation`). Reads `catalog`, `resources`, `orders` and `usage` models, shares pure formulas from `pricing`, and fills `hooks.invoices_billing` and `hooks.invoices_reporting` (`hooks.InvoicesBillingProvider`, `hooks.InvoicesReportingProvider`) so marketplace can check invoice mutability and revenue aggregates without importing `invoices`. |
+| `billing` | `supporting` | Cached `PriceEstimate` rollups per `Project` and `Customer`. Subscribes to marketplace and invoice lifecycle signals and reads `catalog`, `resources` and `invoices`. |
+| `proposal` | `supporting` | Calls for proposals, reviews and resource allocations. Reads `catalog` offerings/plans, registers `dependents.register_provider` and fills `hooks.proposal` (`hooks.ProposalProvider`) to guard offerings/plans used in active calls, and places orders through provisioning entry points. |
+| `policy` | `supporting` | Cost, SLURM periodic and component usage policies (`ProjectEstimatedCostPolicy`, `CustomerEstimatedCostPolicy`, `SlurmPeriodicUsagePolicy`). Subscribes to `signals.resource_creation_validation`, `signals.resource_limits_updated` and `invoices.signals.component_usage_billed`, fills `hooks.policy` (`hooks.PolicyProvider`), and requests pause/downscale/notify actions on resources. |
+| `promotions` | `supporting` | Promotional `Campaign` discounts on offerings and resources. Fills `hooks.active_campaigns_counter` and `invoices.hooks.promotions`, and subscribes to resource activation signals to apply campaign discounts. |
+| `support` | `supporting` | Helpdesk/ticketing (`Issue`, `Comment`) and request-based order fulfilment (`marketplace_support`). Fills `hooks.unresolved_tickets_counter` and links issues to orders and resources. |
+| `chat` | `supporting` | AI assistant tools and streaming responses. Treats marketplace models and filters as read-only query surfaces and delegates actions to validated API/service entry points. |
+| `marketplace_*` (`marketplace_openstack`, `marketplace_rancher`, `marketplace_remote`, `marketplace_script`, `marketplace_site_agent`, `marketplace_support`, `marketplace_vmware`, `marketplace_openportal`) | `integrations` | Anti-corruption bridges between marketplace provisioning/metering and concrete cloud, HPC or remote backends. Each registers a `plugins.PluginSpec` with `orders.processors` subclasses, syncs backend state into `resources` / `usage` / `accounts`, and translates `Order` commands via `orders.callbacks`. |
+
+### Cross-context glossary
+
+Several domain nouns mean different things depending on which context uses them.
+Each context's `CONTEXT.md` defines its own terms in detail; this table
+disambiguates the overloaded ones across boundaries:
+
+| Term | Meaning by context |
+|------|--------------------|
+| `limit` | **`catalog`**: min/max/precision/derived/increase-only rules on an `OfferingComponent` (`catalog.limits`). **`orders` / `resources`**: requested (`Order.limits`) and active (`Resource.limits`) component allocation map (`resources.limits`). **`usage` / `api_keys`**: periodic consumer `spending_limits` on `Resource` (`usage.spending_limits`) or `ResourceApiKey` (`api_keys.key_spending_limits`), and per-user `ComponentUserUsageLimit`. **`policy`**: `limit_cost` budget threshold on `ProjectEstimatedCostPolicy` / `CustomerEstimatedCostPolicy`. |
+| `quota` | **`tenancy` (`quotas`)**: generic counter field (`QuotaField`) on `Customer`, `Project` or `Category`. **`usage`**: `ComponentQuota` — latest provider-reported `(usage, limit)` snapshot for a `(Resource, OfferingComponent)`. **`s3_browser`**: bucket/user object and byte quotas read live from the S3 gateway. |
+| `component` | **`catalog`**: `CategoryComponent` (category rollup definition), `OfferingComponent` (billable/metered dimension of an offering), and `PlanComponent` (per-plan price and fixed amount). **`pricing` / `billing_mode`**: `EffectiveComponent` resolved for built-in vs custom plan modes. **`invoices`**: billed line-item metadata in `InvoiceItem.details` (`billing_utils.get_component_details`). |
+| `period` | **`catalog`**: `LimitPeriods` (`month`, `quarterly`, `annual`, `total`) on `OfferingComponent` and spending-cap reset windows in `catalog.spending_periods`. **`pricing`**: billable interval count (`pricing.periods.get_quantity`) for a `Plan.unit`. **`resources`**: `ResourcePlanPeriod` (`[start, end)` span a resource used a plan). **`usage`**: `ComponentUsage.billing_period` (first day of the usage month). **`invoices`**: `(year, month)` accounting period of an `Invoice`. |
+| `term` | **`catalog`**: `OfferingTermsOfService` legal document version requiring `UserOfferingConsent`. **`pricing` / `orders` / `resources`**: prepaid commitment duration in months (`Order.prepaid_duration`, `pricing.periods.prepaid_term_months`) up to `Resource.end_date`. |
+| `usage` | **`usage`**: provider-reported consumption in `ComponentUsage` (monthly), `ComponentDailyUsage` (daily), `ComponentUserUsage` (per-user), and `Resource.current_usages` (latest snapshot). **`pricing`**: converted billable units (`pricing.conversion.convert_quantity`). **`api_keys`**: per-key `ResourceApiKeyDailyUsage`. **`invoices`**: post-paid `InvoiceItem` quantities synced from `ComponentUsage`. |
+| `credit` | **`invoices`**: `CustomerCredit` (organization pool), `ProjectCredit` (project sub-allocation), and `MonthlyCompensation` (monthly credit draw offsetting invoice items). **`policy`**: live remaining credit deducted from estimated cost in `EstimatedCostPolicyMixin` gates. (Marketplace contexts own no credit models.) |
+| `scope` | **`catalog`**: `Offering.scope` (backend `ServiceSettings`), `AccessSubnetOfferingScope`, and `RoleScope` (`catalog.role_scopes`). **`resources`**: `Resource.scope` (`GenericForeignKey` to the provisioned backend object, e.g. OpenStack `Tenant`). **`accounts` / `posix`**: provider-wide vs offering-level account and `PosixIdPool` sharing scope. **`usage`**: `CategoryComponentUsage.scope` (`Customer` or `Project`). **`permissions` / `policy`**: object on which a `Role` or `Policy` applies. |
+| `offering user` | **`accounts`**: `OfferingUser` row representing a `User`'s account and username on a specific `Offering` (optionally linked to a shared `ServiceProviderAccount`). **`posix`**: POSIX `uidNumber`/`gidNumber` subject rendered into GLAuth LDAP (`posix.glauth`). **`usage`**: subject of `ComponentUserUsage` and `ComponentUserUsageLimit`. **`catalog`**: holder of `UserOfferingConsent` and subject of `OfferingUserAttributeConfig` exposure rules. |
 
 ### When an upstream domain needs a downstream one
 
@@ -79927,7 +80401,7 @@ model.
 |------|-------------|-----------------|
 | `catalog.agent_configuration` | `site_agent.policy` | what an offering's agent configuration may hold, who may change it, what a change sets off |
 | `catalog.provider_accounts` | `accounts.policy` | username conflicts and adoption on shared accounts, who holds an account on an offering, account counts per offering |
-| `catalog.offering_resources` | `resources.offering_resources` | who uses an offering, whether an offering or plan is in use, its scope resource, a project's VPC |
+| `catalog.offering_resources` | `resources.offering_resources` | who uses an offering, how many resources use an offering or plan, its scope resource, a project's VPC |
 | `catalog.role_scopes` | `resources.role_scope`, `resource_projects.role_scope` | where an offering's roles are granted: the objects of an offering and of a resource |
 | `resources.resource_api_keys` | `api_keys.resource_api_keys` | whether a resource has API keys, and how many per state |
 | `api_keys.agent_commands` | `site_agent.api_key_commands` | carrying a command on an API key to the agents, and whether one received it |
@@ -79947,9 +80421,23 @@ the downstream one connects in `ready()`:
   records an agent's request against the offering's integration status and
   tells the agents; the sender names what it served and never whether the
   client is an agent;
+- `signals.resource_limits_updated`, sent inside the transaction that
+  applies a limit update order (`policy` re-evaluates a downscaled or paused
+  resource against its SLURM periodic policies once it commits), and
+  `signals.resource_grace_period_changed`, sent when a grace period window
+  opens, ends or is cancelled (`marketplace_site_agent` pushes the resource to
+  the offering's agent);
+- `dependents.register_provider`, asked before a change of an offering, plan,
+  component or resource option, to refuse it or name what it affects:
+  `resources` refuses deleting an offering that promised its live resources
+  to stay, removing a used component, switching a billing mode or a plan's
+  unit under resources, and unpairing an option resources changed; `proposal`
+  speaks for its calls. `dependents.PREVIEWED` are the changes shown before
+  they are made;
 - `dependents.register_component_renamer` and `register_component_remover`,
   called inside the transaction that renames or removes a component
-  (`resources`, `api_keys`, `site_agent`);
+  (`resources`, `api_keys`, `site_agent`; `invoices` renames the component
+  type in the offering's invoice items);
 - model signals, such as the offering state change `resources` follows to
   update the availability of the offering's scope.
 
@@ -80034,11 +80522,36 @@ on the app shell. A kernel module never imports a domain.
   imports them from `orders.processors`, where they are defined;
 - `task_names`: see Celery tasks below.
 
-The annotations of `plugins`, `billing_mode`, `billing_utils` and
+The annotations of `hooks`, `plugins`, `billing_mode`, `billing_utils` and
 `model_lists` name domain models. Those imports sit under `TYPE_CHECKING` with
 a `# tach-ignore(type-only: ...)` directive. `tach-ignore` is used only for
 such type-only imports: a runtime import is a dependency, and is declared as
 one.
+
+### Standard package anatomy
+
+Each marketplace context package converges on a uniform internal file layout so
+engineers and AI agents can locate models, commands, selectors and HTTP
+adapters in one step without scanning multi-thousand-line modules:
+
+- `CONTEXT.md` (in the context's lead package, `<= 150` lines): what the
+  context owns, its ubiquitous language, public interface, subscribed events
+  and core invariants; verified in CI by `scripts/marketplace_metrics.py` (M12)
+  and `src/waldur_mastermind/marketplace/tests/test_context_docs.py`.
+- `models.py` (or `models/`): ORM models, custom `QuerySet` / manager methods,
+  and local FSM state transitions.
+- `services.py` (or `services/`): transactional, `Request`-free state-changing
+  command functions (consolidating legacy `service.py`, `engine.py`,
+  `callbacks.py` and mutating functions in `utils.py` as packages are touched).
+- `queries.py`: non-trivial read-only selectors and downstream `Protocol` port
+  implementations.
+- `events.py` and `handlers.py`: context domain events and subscribers to
+  upstream events and signals.
+- `permissions.py`: declarative permission predicates (`@access.describes` and
+  `permission_factory` checks).
+- `views/` (or `views.py`), `serializers/` (or `serializers.py`), `filters.py`:
+  thin DRF and OpenAPI HTTP adapters that validate input, delegate mutations to
+  `services.py`, and serialize output.
 
 ### Where code goes
 
@@ -91145,12 +91658,24 @@ Pages and routing are shared as well; don't copy them from another app:
   its `tailwind.css`.
 
 - **`waldur-shell`** holds the plumbing:
+  - `mountMicroApp({ appName, App, queryKey })`, from `waldur-shell/mount`,
+    starts an app from its `main.tsx`: it runs `bootstrapMicroApp()`, sends an expired session to
+    the portal's sign-in page and back, and renders `App` inside a query
+    client and the Redux store `waldur-table` needs. After a successful
+    mutation it refetches the queries under `queryKey` and the tables'
+    pages. Any `bootstrapMicroApp()` option (`requireSession`,
+    `onSessionExpired`, …) can be passed along.
   - `createAppRouter({ appName, parse })` is the History API router. It
     gives `useRoute`, `navigate`, `replace`, and `renderLink` for
-    `LinkProvider`.
-  - `portalUrl(appName, path)` links back into the portal, both under it
-    and on a standalone dev server. Use it for `logoutHref` and the
-    session-expired redirect too.
+    `LinkProvider`, and `href(path, query)` for the URL of one of the
+    app's pages: its base, the path, and a query string of the values
+    that are set.
+  - `createPortalLinks(appName)` links back into the portal, both under it
+    and on a standalone dev server: `page(path)`, `resource(uuid)` (a
+    resource's details page), `logout()` for `AppShell`'s `logoutHref`, and
+    `login(next)`. An app keeps one in its `links.ts`
+    (`export const portal = createPortalLinks('<app>')`). `portalUrl(appName,
+    path)` is what it builds on.
   - `useFormatMoney()` formats amounts in the deployment's currency.
 
 `apps/ai-inference` is the reference for a project-scoped app, and
@@ -91404,10 +91929,11 @@ read every app's name, description and rules, `staffOnly` ones included.
    `<meta name="api-url" content="%VITE_API_URL%">`, same as the root
    app's), `vite.config.ts` (own dev port — check `.claude/launch.json` and
    existing `apps/*` for ports already taken), `tsconfig.json`.
-2. Add `waldur-shell` as a dependency and call its `bootstrapMicroApp()`
-   from your own entry point, and compose `<AppShell>` for the page chrome
-   — see `apps/micro-app-poc/src/main.tsx`/`OrgDashboardMock.tsx` for the
-   reference wiring. Skip this only if the
+2. Add `waldur-shell` as a dependency, start the app with
+   `mountMicroApp()` from `src/main.tsx` (after its CSS imports), and
+   compose `<AppShell>` for the page chrome — see
+   `apps/provider-calls/src/main.tsx` and `App.tsx` for the reference
+   wiring. Skip this only if the
    new app genuinely needs different chrome, not just different nav
    content (`AppShell` already takes nav items/page content as props).
    Add `waldurBootSplash()` from `waldur-boot-splash/vite` to its
@@ -91418,8 +91944,8 @@ read every app's name, description and rules, `staffOnly` ones included.
    (see above).
    `AppShell` also hosts dialogs: page content opens them with `useModal()`
    / `confirm()` from `waldur-ui`, as in the main app (see
-   [modals.md](modals.md)). For `useManagedMutation` from `waldur-shell`,
-   wrap the app in a react-query `QueryClientProvider`.
+   [modals.md](modals.md)). `mountMicroApp()` already provides the query
+   client `useManagedMutation` and the tables need.
 3. It ships in every image; nobody but staff and support can open it until
    an operator offers it or turns on `user.show_micro_apps` (see
    [Every image holds every app](#every-image-holds-every-app)).
@@ -95485,9 +96011,11 @@ in `src/table` is homeport's own layer: `Table.tsx` with `TableNav.tsx`
 generated filters.
 
 A micro-app imports from the package entry point (`import { Table, useTable,
-createFetcher } from 'waldur-table'`), puts `tables: tablesReducer` in its
-Redux store or wraps itself in a `Provider` with `createTablesStore()`, and
-adds `packages/table/src` to its Tailwind `@source` list.
+createFetcher } from 'waldur-table'`), gets the tables' Redux store from
+`mountMicroApp()` (`waldur-shell`; an app that starts itself puts
+`tables: tablesReducer` in its own store or wraps itself in a `Provider`
+with `createTablesStore()`), and adds `packages/table/src` to its Tailwind
+`@source` list.
 
 What the package may import:
 
