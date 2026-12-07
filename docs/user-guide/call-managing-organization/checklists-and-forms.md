@@ -48,6 +48,52 @@ Waldur supports 18 question types for building forms:
 | **Rating** | Numeric rating scale | Configurable min/max (e.g., 1-5) |
 | **Likert** | Agreement scale with labelled ends | 3, 5 or 7 points; optional N/A |
 | **Rich text** | Formatted long text | Optional character limit |
+| **Repeating group** | A block of questions answered once per row | Optional minimum and maximum rows |
+
+## Repeating groups
+
+A repeating group asks a block of questions as many times as the respondent
+needs: one row per code, per previous allocation, per team member. Each row
+answers every question of the group, and the answers of a row stay together.
+
+To build one:
+
+1. Add a question of type **Repeating group**. Set **Minimum rows** and
+   **Maximum rows** if the form needs bounds. **User guidance** appears under
+   the table.
+
+    ![A repeating group question with its row bounds](../img/repeating-group-question-editor.png)
+
+2. Add each question of the block, and choose the group under
+   **Repeating group**. **Question order** orders the columns.
+3. Mark a question **Is required in every row?** when no row may leave it empty.
+
+    ![A question placed in the group, required in every row](../img/repeating-group-child-question.png)
+
+The respondent sees the group as a table, with a column per question. **Add row**
+adds a row and the bin icon removes one.
+
+![An applicant's answer to a repeating group](../img/repeating-group-applicant-form.png)
+
+A draft can hold rows that are still being filled in. A group counts as answered,
+and a required group lets the form be submitted, only once it has at least its
+minimum of rows (at least one) and every row answers each required question. An
+invalid cell, such as a number below its minimum, is marked under the cell. If
+the server refuses it, the message names the row and the question.
+
+A question inside a group takes a plain value: text, number, date, selection,
+yes/no, email, URL, phone number, country or year. Files, ratings and Likert
+scales cannot be placed in a group. Questions inside a group cannot show or hide
+other questions, or be shown or hidden by them, and they trigger no review of
+their own: set a review trigger on the group instead.
+
+The proposal page shows a submitted group as a table:
+
+![A submitted repeating group, read-only](../img/repeating-group-readonly.png)
+
+Reviews, workflow step answers and exports show a group's answer one line per
+row, each cell as *question: answer*. Exporting a call carries its groups and
+their questions with it.
 
 ## File upload configuration
 
