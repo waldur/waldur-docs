@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-07T17:43:12.477734Z
+Generated: 2026-12-07T19:00:50.126023Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -38068,11 +38068,14 @@ With the configuration in Waldur, the file on the agent's host holds only how to
 the RGW admin keys. Everything else is edited in Waldur, and an agent restart applies it (see
 [`configuration_source`](configuration.md#configuration_source)).
 
-Write this block to a file, with your offering UUID and gateway address:
+Write this block to a file, with your offering UUID and gateway address. The import ignores
+`waldur_api_url` and `waldur_offering_uuid`, which stay in the agent's own file (step 5); with them
+the block is also a complete configuration you could run as is, without Waldur holding it:
 
 ```yaml
 offerings:
   - name: "Ceph S3"
+    waldur_api_url: "https://waldur.example.com/api/"
     waldur_offering_uuid: "<offering UUID>"
     backend_type: "ceph_s3"
     order_processing_backend: "ceph_s3"
@@ -39097,6 +39100,7 @@ plugins in this repository):
 | `azure` | `waldur-site-agent-azure` | Azure virtual machines |
 | `digitalocean` | `waldur-site-agent-digitalocean` | DigitalOcean droplets |
 | `harbor` | `waldur-site-agent-harbor` | Harbor registry projects |
+| `gitlab-pipeline` | `waldur-site-agent-gitlab-pipeline` | Any resource a GitLab CI/CD pipeline provisions |
 | `nextcloud` | `waldur-site-agent-nextcloud` | Nextcloud |
 | `ceph_s3`, `croit_usage`, `rgw_usage` | `waldur-site-agent-ceph-s3` | Ceph S3 users and buckets; usage reporting from croit or from RGW itself |
 | `litellm`, `litellm-usage` | `waldur-site-agent-litellm` | LiteLLM virtual keys; usage reporting |
@@ -46057,6 +46061,7 @@ For contributors:
 | [cscs-dwdi](plugins/cscs-dwdi/README.md) | [`waldur-site-agent-cscs-dwdi`](https://pypi.org/project/waldur-site-agent-cscs-dwdi/) | CSCS-DWDI reporting plugin |
 | [digitalocean](plugins/digitalocean/README.md) | [`waldur-site-agent-digitalocean`](https://pypi.org/project/waldur-site-agent-digitalocean/) | DigitalOcean plugin |
 | [envoy-ai-gateway](plugins/envoy-ai-gateway/README.md) | [`waldur-site-agent-envoy-ai-gateway`](https://pypi.org/project/waldur-site-agent-envoy-ai-gateway/) | Envoy AI Gateway (API keys + usage reporting) plugin |
+| [gitlab-pipeline](plugins/gitlab-pipeline/README.md) | [`waldur-site-agent-gitlab-pipeline`](https://pypi.org/project/waldur-site-agent-gitlab-pipeline/) | GitLab CI/CD pipeline plugin (provisions resources by running pipelines) |
 | [harbor](plugins/harbor/README.md) | [`waldur-site-agent-harbor`](https://pypi.org/project/waldur-site-agent-harbor/) | Harbor container registry plugin |
 | [k8s-ut-namespace](plugins/k8s-ut-namespace/README.md) | [`waldur-site-agent-k8s-ut-namespace`](https://pypi.org/project/waldur-site-agent-k8s-ut-namespace/) | Kubernetes ManagedNamespace plugin (backends `k8s-namespace`, `k8s-ut-namespace`) |
 | [keycloak-client](plugins/keycloak-client/README.md) | [`waldur-site-agent-keycloak-client`](https://pypi.org/project/waldur-site-agent-keycloak-client/) | Shared Keycloak client for Waldur Site Agent plugins |
@@ -48776,6 +48781,404 @@ Each backend registers under the same name across three groups (`waldur_site_age
 
 ---
 
+### GitLab pipeline plugin for Waldur Site Agent
+<!-- Source: docs/admin-guide/providers/site-agent/plugins/gitlab-pipeline/README.md -->
+
+# GitLab pipeline plugin for Waldur Site Agent
+
+Provisions Waldur marketplace resources by running GitLab CI/CD pipelines. Each
+order runs the pipeline the offering configures for its operation (create,
+update, terminate), with pipeline variables rendered from the order. The order
+stays `EXECUTING` until the pipeline finishes: success completes it, failure
+errs it with the failed jobs named.
+
+Nothing about the pipelines is hardcoded. An offering maps Waldur data to the
+variables its pipeline expects in the agent configuration, so a new
+pipeline-backed offering needs configuration, not code.
+
+## How an order runs
+
+```mermaid
+sequenceDiagram
+    participant W as Waldur
+    participant A as Site agent
+    participant G as GitLab
+    W->>A: order (PENDING_PROVIDER)
+    A->>A: compute params and backend ID, check rules
+    alt a rule fails
+        A->>W: reject, with the reason
+    else
+        A->>W: approve
+        A->>G: POST /projects/:id/pipeline (variables)
+        A->>G: play the configured manual jobs
+        A->>W: order.backend_id = "<operation>:<pipeline id>"
+        loop each processing cycle
+            A->>G: GET pipeline
+        end
+        G-->>A: success / failed / canceled
+        A->>W: order DONE (results recorded) or ERRED (failed jobs named)
+    end
+```
+
+- **Create** starts the `create` pipeline. The resource's backend ID comes from
+  the `resource_id` template and never changes afterwards.
+- **Update** (limits, plan, or options when Waldur makes an order of the
+  change) starts the `update` pipeline with the resource *as the order leaves
+  it*: new limits, merged options.
+- **Terminate** starts the `terminate` pipeline. A resource that never got a
+  backend ID is terminated without one; an offering without a `terminate`
+  pipeline leaves the infrastructure in place and logs a warning.
+- **Pause and downscale** are not supported; the agent reports them as not
+  done instead of pretending.
+- **Retry.** When Waldur retries an order that erred because its pipeline failed
+  or timed out, the agent runs the operation again. A failed order's backend ID
+  becomes `failed:<operation>:<pipeline id>` for that reason.
+
+Every pipeline is created through the pipelines API, so `CI_PIPELINE_SOURCE` is
+`api`.
+
+### What the token needs
+
+The token needs the `api` scope and a role on the project that GitLab lets:
+
+- **run pipelines on `ref`.** On a protected branch that is the role allowed to
+  push or merge to it. Under GitLab's default protection that is Maintainer, so
+  a Developer token is refused ("You do not have sufficient permission to run a
+  pipeline on 'main'") unless Developers are allowed to merge;
+- **set pipeline variables.** The project's *Minimum role to use pipeline
+  variables* must include the token's role (new projects default to Developer);
+- **read pipeline variables, play manual jobs and download artifacts.** Developer
+  or higher.
+
+A trigger job runs its downstream pipeline as the same user, so the token's
+user must also be allowed to run pipelines in every downstream project.
+
+## Rules checked before anything runs
+
+When the agent evaluates an order in `PENDING_PROVIDER` it computes everything
+the pipeline would get and rejects the order, with the reason shown to the
+consumer, when:
+
+- a `required` param is missing, a value has the wrong `type`, does not match its
+  `pattern`, or is one of its `reserved` values;
+- the backend ID does not match `resource_id_pattern`, or another live resource
+  of the offering already has it (the pipeline would act on *that* resource's
+  infrastructure). This is checked again just before the create pipeline starts:
+  two orders for the same ID can both pass while pending, and the second errs
+  there instead. Only resources of this offering are compared: offerings that
+  run pipelines in one GitLab project need backend IDs that cannot collide, for
+  instance by starting them with a fixed prefix per offering;
+- an update lowers an `int` param with `allow_decrease: false`. The value before
+  the update is computed from the resource as it was, without the order, so a
+  param that must not decrease has to be read from `resource` (`resource.limits`
+  and `resource.options` hold the new values in an update). A param read only
+  from `order` has no earlier value and is not compared;
+- the order is an update and the offering has no `update` pipeline.
+
+The same checks run again when the order executes, for orders Waldur approved
+on its own; there a failed check errs the order instead. A terminate order runs
+the checks too: a backend ID made `reserved` later is not destroyed. There is no
+override for that: when a rule tightened later refuses a resource's stored
+values, its terminate order errs on every retry. Relax the rule in the agent
+configuration, or remove the infrastructure in GitLab by hand and have staff
+finish the resource in Waldur.
+
+## Running pipelines one at a time
+
+`concurrency_key` is a template. While a pipeline started by the agent with the
+same key has not finished, a new order for that key waits (it is retried each
+cycle). Use it when concurrent pipelines conflict.
+
+A pipeline that GitLab shows as `manual` but that has only unplayed manual jobs
+left does not hold the key: its work is done. GitLab keeps such a pipeline at
+`manual` for good, so `manual` pipelines older than `pipeline_timeout_minutes`
+are not looked at at all, whatever they wait for: their order has erred or
+cancelled them by then, and nothing in them runs unless someone plays a job by
+hand. Any other pipeline that holds the key for longer than
+`pipeline_timeout_minutes` belongs to no order any more (its own order erred at
+the timeout), so the waiting order errs instead of waiting for good, naming the
+pipeline to finish or cancel before retrying.
+
+Choose the key by what the pipelines share, not by who ordered them. Pipelines
+that commit to one repository conflict whoever they are for: with a key per
+client, two clients' pipelines still race to push, and one fails. Use a constant
+key (`concurrency_key: state-repo`) for that, or have the pipeline retry its
+push; keep a per-client key for pipelines that only touch that client's
+infrastructure.
+
+The agent also tags each pipeline with `WALDUR_REQUEST` (resource UUID,
+operation and order UUID). If an order is retried while its pipeline still
+runs, for instance after the agent restarted between starting the pipeline and
+recording it, the agent adopts that pipeline instead of starting a second one.
+Another order for the same resource never adopts it: its pipeline would carry
+the earlier order's values. Only unfinished pipelines are adopted: when the
+agent stops after starting a pipeline and before recording it, and the pipeline
+finishes before the agent is back, the retried order starts a second one.
+
+Both rely on reading pipeline variables. GitLab shows a Developer only the
+variables of pipelines it started itself, so pipelines other users start through
+the API are left alone: they hold no key and are never adopted. A token that
+cannot read the variables of its own pipelines makes the agent log a warning,
+skip adoption, and, when `concurrency_key` is set, wait until no API-started
+pipeline runs on `ref`.
+
+## Configuration
+
+```yaml
+offerings:
+  - name: Team Kubernetes Cluster
+    waldur_api_url: https://waldur.example.com/api/
+    waldur_api_token: <agent token, OFFERING.MANAGER on the offering>
+    waldur_offering_uuid: <offering UUID>
+    order_processing_backend: gitlab-pipeline
+    backend_type: gitlab-pipeline
+    backend_settings:
+      gitlab_url: https://gitlab.example.com
+      gitlab_token: <project access token>
+      project: group/provisioning          # path or numeric ID
+      ref: main
+      pipeline_timeout_minutes: 240
+      resource_id: "{{ params.client_id }}/{{ params.team_name }}"
+      params:
+        client_id:
+          value: "{{ resource.customer_slug }}"
+          frozen: true
+          required: true
+          pattern: "[a-z0-9]([a-z0-9-]*[a-z0-9])?"
+        team_name:
+          value: "{{ resource.slug }}"
+          frozen: true
+          required: true
+          pattern: "[a-z0-9]([a-z0-9-]*[a-z0-9])?"
+          reserved: [shared, global, system]
+        worker_count:
+          value: "{{ resource.options.worker_count | default(resource.attributes.worker_count) | default(1) }}"
+          type: int
+          allow_decrease: false
+      concurrency_key: state-repo      # every pipeline commits to one repository
+      operations:
+        create:
+          variables:
+            ACTION: apply
+          play_jobs: [setup]
+        terminate:
+          variables:
+            ACTION: destroy
+```
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `gitlab_url` | — | GitLab base URL |
+| `gitlab_token` | — | Token with `api` scope; see [What the token needs](#what-the-token-needs) |
+| `gitlab_token_type` | `private` | `private` sends `PRIVATE-TOKEN`; `oauth` sends `Authorization: Bearer` |
+| `project` | — | Project path or numeric ID |
+| `ref` | `main` | Branch or tag the pipelines run on |
+| `verify_tls` | `true` | Verify GitLab's certificate |
+| `request_timeout` | `30` | HTTP timeout, seconds |
+| `pipeline_timeout_minutes` | `240` | An unfinished pipeline older than this errs the order |
+| `cancel_on_timeout` | `false` | Also cancel a timed-out *running* pipeline (one waiting for a manual job always is) |
+| `resource_id` | `{{ resource.slug }}` | Template for the backend ID, computed once at creation |
+| `resource_id_pattern` | `[A-Za-z0-9][A-Za-z0-9_./-]*` | The backend ID must match it in full |
+| `params` | `{}` | Named values, see below |
+| `concurrency_key` | unset | Template; one pipeline per key at a time |
+| `common_variables` | `{}` | Variables (templates) on every pipeline |
+| `context_variable` | `WALDUR_CONTEXT` | Variable holding the whole context as JSON; `null` leaves it out |
+| `operations` | — | `create` (required), `update`, `terminate`: `variables` and `play_jobs` |
+| `outputs` | unset | Results to read back, see below |
+
+### Params
+
+Params are named values computed from the order, in the order they are
+declared; each one can use those before it. Every other template sees them as
+`params.<name>`.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `value` | — | Template |
+| `type` | `str` | `str`, `int`, `bool` or `json` |
+| `required` | `false` | Reject the order when the value is missing or empty. Otherwise it is `null` |
+| `frozen` | `false` | Computed once at creation and stored on the resource; see below |
+| `pattern` | unset | Regular expression the value must match in full |
+| `reserved` | `[]` | Refused values, compared case-insensitively |
+| `allow_decrease` | `true` | For `int`: whether an update may lower it; see the rules above |
+
+A frozen param is stored on the resource as `backend_metadata.frozen_params`
+before the create pipeline starts; if it cannot be stored, no pipeline starts.
+Updates and termination reuse the stored value, so renaming the resource or its
+customer cannot point a pipeline at different infrastructure.
+
+A template that refers to something the order does not have yields a missing
+value: use Jinja's `default` filter for fallbacks.
+
+### Naming infrastructure after Waldur's identifiers
+
+Build backend IDs and names from Waldur's own identifiers: `resource.slug`,
+`customer_slug`, `project_slug`, `offering_slug` or a UUID, never from
+`resource.name`. Waldur makes a resource slug unique across all resources, and
+once the create order is executing only staff can change it. Waldur reserves it
+for this purpose: a backend account named after the slug. A name can be changed
+by anyone who manages the resource, and two teams can share it.
+
+How Waldur generates the slug is set on the offering (`plugin_options`):
+
+| Option | Effect |
+|---|---|
+| (none) | The name, slugified and cut to **10 characters**, with `-2`, `-3`, … when taken |
+| `resource_slug_max_length` | The same, cut to this length instead (at most 40) |
+| `resource_slug_template` | A pattern such as `{customer_slug}-{counter_padded}`; see below |
+
+A template can use `{customer_slug}`, `{project_slug}`, `{project_name}`,
+`{offering_slug}`, `{year}`, `{month}`, `{counter}` and `{counter_padded}`.
+
+The default 10 characters is usually too short for a name people recognise:
+set `resource_slug_max_length: 40` on the offering. Slugs stay unique after a
+resource is terminated, so a team re-created under the same name gets a
+suffixed slug. Staff can set a slug when ordering, or change it before the order
+runs.
+
+Mark such params `frozen` anyway: staff can still change a slug later, and a
+customer slug is not locked at all. Give them a `pattern` that starts and ends with a letter or
+digit, as in the example: Waldur slugs a name with neither, such as `!!!`, to a
+bare suffix like `-8375`.
+
+### Template context
+
+Templates are Jinja2, rendered in a sandbox with undefined values as errors.
+Extra filter: `tojson` (no HTML escaping).
+
+| Name | Content |
+|---|---|
+| `operation` | `create`, `update` or `terminate` |
+| `resource` | The Waldur resource as the API returns it (fields below); for an update, as the order leaves it |
+| `previous` | For an update, the resource before it; otherwise `null` |
+| `order` | The order being checked or run, as the API returns it (see below) |
+| `params` | The computed params |
+| `resource_id` | The backend ID |
+| `outputs` | In `outputs.endpoints` templates only: the published outputs |
+
+Resource fields include `uuid`, `name`, `slug`, `backend_id`, `attributes`,
+`limits`, `options`, `plan_uuid`, `plan_name`, `customer_uuid`, `customer_slug`,
+`customer_name`, `project_uuid`, `project_slug`, `project_name`, `offering_uuid`,
+`offering_slug` and `end_date`. For an update, `limits` are the order's new
+limits, `options` the current ones merged with the order's new options, and the
+plan the order's plan.
+
+The agent hands create and terminate orders to the plugin without the order, so
+for those `order` is read from the resource (`creation_order`,
+`order_in_progress`): the same order the checks saw. It is empty when Waldur
+does not show the order to the agent's user.
+
+### Variables on every pipeline
+
+Values are passed literally: the agent escapes `$`, so GitLab does not expand
+`$NAME` in them. Without it, a resource name such as `${DEPLOY_TOKEN}` would
+reach the job as the value of the project's CI variable of that name.
+
+Besides the configured ones, the agent sets:
+
+| Variable | Value |
+|---|---|
+| `WALDUR_OPERATION` | `create`, `update` or `terminate` |
+| `WALDUR_RESOURCE_UUID` | The Waldur resource UUID |
+| `WALDUR_RESOURCE_ID` | The backend ID |
+| `WALDUR_REQUEST` | `<resource UUID>:<operation>:<order UUID>`, used to adopt a pipeline on retry |
+| `WALDUR_CONCURRENCY_KEY` | The concurrency key, when configured |
+| `WALDUR_CONTEXT` | The whole context as JSON (name set by `context_variable`), see below |
+
+`WALDUR_CONTEXT` holds `version` (1), `operation`, `resource_id`, `params`,
+`resource` (the fields listed above), `previous` (`limits`, `options`,
+`plan_uuid`; for an update) and `order_uuid`.
+
+A pipeline written for this plugin can read `WALDUR_CONTEXT` alone and needs no
+per-offering variable mapping in the agent.
+
+### Outputs
+
+```yaml
+      outputs:
+        job: report              # job in the triggered pipeline
+        artifact_path: waldur-outputs.json
+        format: json             # or dotenv
+        endpoints:
+          - name: Kubernetes API
+            url: "https://{{ outputs.api_vip }}:6443"
+```
+
+When a create or update pipeline succeeds, the agent reads the file from the
+job's artifacts (`artifacts:paths`, not `artifacts:reports`), stores it as
+`backend_metadata.outputs` on the resource, and sets the rendered endpoints.
+Endpoint templates see the same context as the pipeline's variables (every
+param; for an update, the resource as the order leaves it) plus `outputs`. A
+missing or unreadable file is logged; the order still completes. Without
+`outputs` the resource records only the last pipeline (`backend_metadata.last_pipeline`).
+
+## Pipeline states
+
+| GitLab status | Order |
+|---|---|
+| `success` | done |
+| `failed`, `canceled`, `skipped` | erred; the message lists the failed jobs and failed downstream pipelines |
+| `manual` | decided from the jobs, see below |
+| anything else | still running; erred after `pipeline_timeout_minutes` |
+
+GitLab reports `manual` whenever a blocking manual job waits, also when it is
+the last job left. The agent then:
+
+- plays the operation's waiting `play_jobs`, and waits;
+- waits while any job is still queued or running;
+- completes the order when only unplayed manual jobs are left, such as a manual
+  `destroy` after `apply`;
+- cancels the pipeline and errs the order, naming the manual jobs, when work
+  waits behind a manual job the operation does not play.
+
+Only the triggered pipeline's status is read. A trigger job must use
+`strategy: depend`, or the pipeline succeeds before its downstream pipeline
+has finished.
+
+## When GitLab refuses the pipeline
+
+The order errs with GitLab's reason when the pipeline cannot be created: a `ref`
+that does not exist, a token whose role may not run pipelines on it or may not
+set variables, or workflow rules that filter the pipeline out. A project GitLab
+answers 404 for (missing, or invisible to the token) is treated as unreachable:
+the agent skips the offering's orders that cycle and logs a warning, so a
+configuration mistake delays orders instead of erring them. Rate limits (429)
+and server errors (5xx) are retried on the next cycle too.
+
+If a `play_jobs` job cannot be played right after the pipeline starts, the order
+still records the pipeline and the agent tries again when it checks it; when
+GitLab refuses to play it then, the agent cancels the pipeline and errs the
+order with GitLab's reason.
+
+## What a pipeline should provide
+
+- Run on `CI_PIPELINE_SOURCE == "api"` without a manual gate in front of the
+  work, or name the gate in `play_jobs`.
+- Use `trigger: strategy: depend` for downstream pipelines.
+- Be idempotent for create and update: a retried order runs the same request
+  again after a failure, and a pipeline that finished while the agent was down
+  is run a second time (see [Running pipelines one at a time](#running-pipelines-one-at-a-time)).
+- Fail when the requested change cannot be made, rather than succeeding with a
+  warning: success is reported to the consumer as done.
+- Optionally, publish results as a JSON or dotenv file in a job's
+  `artifacts:paths`.
+
+## Limitations
+
+- The agent has no inventory of what pipelines built: it does not report usage,
+  sync memberships or detect drift, and it never recreates missing
+  infrastructure.
+- Only one GitLab project per offering; operations differ by variables, not by
+  project.
+
+## Testing
+
+```bash
+cd plugins/gitlab-pipeline && uv run pytest tests/
+```
+
+---
+
 ### Harbor Container Registry Plugin for Waldur Site Agent
 <!-- Source: docs/admin-guide/providers/site-agent/plugins/harbor/README.md -->
 
@@ -50752,7 +51155,7 @@ offerings:
 | `bind_dn` | Yes | -- | DN to bind as (e.g., `cn=admin,dc=example,dc=com`) |
 | `bind_password` | Yes | -- | Password for bind DN |
 | `base_dn` | Yes | -- | Base DN for the directory |
-| `use_starttls` | No | `false` | Use STARTTLS for connection security |
+| `use_starttls` | No | `false` | StartTLS on `ldap://` before the bind, so the password isn't sent in cleartext |
 | `people_ou` | No | `ou=People` | OU for user entries |
 | `groups_ou` | No | `ou=Groups` | OU for personal and access groups; unused without either |
 | `uid_range_start` | No | `10000` | Start of UID allocation range |
@@ -51478,6 +51881,15 @@ Used by:
 
 The connection settings live in each plugin's `ldap:` block; the
 [LDAP plugin README](../ldap/README.md#configuration) describes them.
+
+## Transport security
+
+The client binds with `bind_dn` and `bind_password` on every connection. With
+`use_starttls: true` it upgrades an `ldap://` connection to TLS before the bind,
+so the credentials never cross the network in cleartext, and a failed StartTLS
+aborts the connection without binding. An `ldaps://` connection is encrypted
+from the start, so `use_starttls` has no effect there. For any server that isn't on the local
+host, use either an `ldaps://` URI or `ldap://` with `use_starttls: true`.
 
 ## Tests
 
@@ -62902,6 +63314,7 @@ Conditional visibility logic - questions can depend on other questions' answers 
 - `contains`: Text contains substring
 - `in`: Value exists in list
 - `not_in`: Value does not exist in list
+- `not_empty`: Has any answer; takes no `required_answer_value`
 
 **Dependency Logic Operators:**
 
@@ -63275,6 +63688,14 @@ All conditional logic supports these operators, with specific question type comp
   - **Example**: Check if selected option is not one of `["low", "minimal"]`, or if country is not in `["US", "CA"]`
   - **Note**: For single-select, checks if the selected value is not in the condition list
   - **Note**: For multi-select and multiple files, checks if none of the selected values are in the condition list
+
+- `not_empty` - Has any answer
+  - **Compatible with**: all question types
+  - **Example**: Show a follow-up question once a free-text question has been answered
+  - **Note**: Only for question dependencies, not for review triggers or guidance
+  - **Note**: Takes no `required_answer_value`; one that is given is stored as `[]`
+  - **Note**: Blank or whitespace-only text, an empty selection and an empty file list are no answer; `false`, `0` and `"na"` are answers
+  - **Note**: A required question counts as answered by any saved answer, whitespace-only text included, while `not_empty` does not count that text
 
 ### Question Dependencies (Conditional Visibility)
 
@@ -68867,23 +69288,19 @@ The platform includes several predefined system roles:
 - `PROJECT.MANAGER` - Project management capabilities
 - `PROJECT.MEMBER` - Basic project member access
 
-A project awarded through a call has a team of its own: by default the call's
-role mapping makes the proposal's manager, administrator and member its
+A project awarded through a call gets its team from the call's role mapping:
+by default the proposal's manager, administrator and member become the
+project's `PROJECT.MANAGER`, `PROJECT.ADMIN` and `PROJECT.MEMBER`. A call
+manager can change the mapping per call.
+
 `PROJECT.PRINCIPAL_INVESTIGATOR`, `PROJECT.CO_INVESTIGATOR` and
-`PROJECT.COLLABORATOR`. Each names a template in `permissions.yaml`
-(`PROJECT.MANAGER`, `PROJECT.ADMIN`, `PROJECT.MEMBER`) and is matched as that
-role wherever a role is looked up by name (`get_users`, `has_user`, the
-one-manager rule), so its holders get the same notifications. What they may
-do comes from their own permissions, and none of them changes what the call
-awarded: not the project's or its resources' names and descriptions, nor
-limits, plan, end dates, new orders or change requests. The
-allocation changes only through the call's own workflow (an extension
-request). The principal investigator manages the team.
+`PROJECT.COLLABORATOR` are retired duplicates of those three roles. They are
+inactive in `permissions.yaml` and are no longer granted; existing grants,
+invitations and call mappings were moved to the original roles.
 
 On a project, whoever manages the team through a role on the project itself
-grants no role that allows more than their own: a principal investigator adds
-collaborators, not a `PROJECT.MANAGER`. Staff, and those managing the team
-through the organization, are not narrowed.
+grants no role that allows more than their own. Staff, and those managing the
+team through the organization, are not narrowed.
 
 Changes to dates and limits that a role may not make directly are asked for
 with permissions of their own (`PROJECT.REQUEST_END_DATE_CHANGE`,
@@ -99455,11 +99872,11 @@ of real pages with data that need no local backend.
 
 ## What CI runs
 
-| Job                         | What it catches                                                                                                                                                                          |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Run Storybook tests         | A story that fails to render or whose play function fails (`yarn test:storybook`), including the focus-ring and geometry checks. No pixel comparison; `allow_failure` on merge requests. |
-| `yarn styles:usage compare` | Added or reordered selectors and new unused classes in the legacy stylesheet.                                                                                                            |
-| Trigger integration tests   | The downstream E2E suite, with its `docs/screenshots/` artifacts.                                                                                                                        |
+| Job                         | What it catches                                                                                                                                                                           |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Run Storybook tests         | A story that fails to render or whose play function fails (`yarn test:storybook`), including the focus-ring and geometry checks. No pixel comparison; a failure blocks the merge request. |
+| `yarn styles:usage compare` | Added or reordered selectors and new unused classes in the legacy stylesheet.                                                                                                             |
+| Trigger integration tests   | The downstream E2E suite, with its `docs/screenshots/` artifacts.                                                                                                                         |
 
 `theme-snapshots.mjs` does not run in CI. Run it locally when the change can move pixels and put the
 result in the merge request.
@@ -106839,6 +107256,82 @@ Other points to keep in mind:
 
 ---
 
+### Resource releases
+<!-- Source: docs/user-guide/customer-organization/resource-releases.md -->
+
+# Resource releases
+
+Some offerings publish **releases** of what they deliver, such as versions of
+a platform or a distribution. For such an offering you:
+
+- choose a release when you order;
+- see which release your resource runs;
+- can ask to move the resource to another release.
+
+The offering may give releases its own name, such as *Platform version*. That
+name is used throughout the screens below.
+
+## Choosing a release when ordering
+
+The order form of such an offering has a step named after the offering's label
+for releases. It lists the releases you may order, newest first, and selects
+the newest stable one. Pre-releases are marked with their stability, such as
+*Release candidate*. The changelog of the selected release is shown below the
+list.
+
+[Image: Choosing a release on the order form]
+
+Whether you must choose a release, and whether pre-releases such as release
+candidates are offered, is up to the provider.
+
+## Seeing the release of a resource
+
+The resource page shows the release the resource runs, under the offering
+name. The **Resource metadata** tab shows it too.
+
+[Image: The release on the resource page]
+
+## Changing the release
+
+Use **Actions → Change release** on the resource. The action is named after
+the offering's own label for releases, such as **Change Platform version**. It
+is offered while the resource is in the OK state, unless the offering keeps
+every resource on the release it was ordered with.
+
+The dialog shows your current release and lists the releases you may move to,
+each marked as an *Upgrade* or a *Downgrade*. When you select one, **What
+changes** shows the changelog of every release the move brings in, from just
+after your current release up to the one you chose. If you skip releases, you
+see everything you are getting.
+
+[Image: Choosing the release to move to]
+
+Submitting the dialog creates an update order:
+
+- It goes through the same approvals as other orders.
+- It costs nothing, and does not change the resource's plan or limits.
+- While the order is open, the resource is in the *Updating* state.
+- The resource shows the new release only when the provider reports the
+  change done. If the change fails, the resource keeps its release.
+- Only one release change can be open at a time. While one is pending, the
+  dialog shows it and does not let you submit another.
+
+The provider decides which releases you can move to. Depending on the
+offering, you may be limited to:
+
+- patch releases of your current version;
+- releases within the same major version;
+- newer releases only.
+
+A release the provider has deprecated can no longer be chosen. Resources that
+run it keep running it.
+
+!!! note
+    Who can change a release: the same people who can change the resource's
+    options, and who can create orders in its project.
+
+---
+
 ### Resource buckets
 <!-- Source: docs/user-guide/customer-organization/resource-s3-buckets.md -->
 
@@ -112849,6 +113342,175 @@ Sync indicators are only as fresh as the last agent report. The offering's
 registered services and the last run of each processor — if the last run
 stops advancing, the agent is down or misconfigured and the indicators go
 stale.
+
+---
+
+### Offering releases
+<!-- Source: docs/user-guide/service-provider-organization/offering-releases.md -->
+
+# Offering releases
+
+An offering can publish **releases** of what it delivers, such as the versions
+of a Kubernetes distribution, an appliance or a managed service build. Customers
+then:
+
+- pick a release when they order;
+- see the release their resource runs;
+- ask to move the resource to another release, within rules the provider sets.
+
+Each release has a version and a changelog written in markdown, so customers
+can see what a release contains before they choose it.
+
+Releases are optional and off by default. An offering that does not turn them
+on behaves exactly as before.
+
+## Turning releases on
+
+Open the offering's edit page and go to **Releases**. In **Release settings**:
+
+| Setting | What it does |
+|---------|--------------|
+| **Publish releases** | Releases are shown on the order form and on resources of the offering. The other settings appear once this is on. |
+| **Release label** | What customers see instead of "Release", such as *Platform version*. |
+| **Require a release when ordering** | An order must name a release. |
+| **Release changes** | Which releases a resource may move to: *Any*, *Minor* (same major version), *Patch* (same major.minor version) or *None* (a resource keeps the release it was ordered with). |
+| **Allow moving to an earlier release** | A resource may also move to an earlier release. Off by default. |
+| **Minimum stability** | The least stable release customers may order or move to: *Stable*, *Release candidate*, *Beta* or *Alpha*. |
+
+[Image: Release settings and the release list of an offering]
+
+!!! note "Which offerings can publish releases"
+    Releases need someone to carry a release change out. They are available
+    for offerings whose orders the provider handles in Waldur (*Basic*
+    offerings) and for offerings run by a site agent, as described below.
+    Other integrations complete or forward update orders on their own, so
+    **Publish releases** cannot be turned on for them.
+
+!!! note "Offerings run by a site agent"
+    A site agent completes orders on its own, so an agent that does not know
+    about releases would mark a release change done without making it.
+    **Publish releases** can therefore be turned on for a site-agent offering
+    only when every agent that processes its orders reports the
+    `release_changes` capability. An agent reports it when its backend
+    supports release changes and the offering's agent configuration enables
+    them. If an agent later stops reporting it, customers cannot order a
+    release or change one until it reports the capability again.
+
+## Add a release
+
+Use **Add release** under the release list and fill in:
+
+- **Version**: a [SemVer 2.0.0](https://semver.org/) version, with or without
+  a leading `v`, such as `v1.0.0`, `1.35.3` or `v1.1.0-rc.2`. It cannot be
+  changed later.
+- **Status**: *Available*, or *Deprecated* (see below).
+- **Released at**: when the release was published. Optional.
+- **Minimum version to upgrade from**: if set, only resources that run this
+  version or a later one can move to the release. Use it when a release cannot
+  be reached directly from older ones. Optional.
+- **Changelog**: what the release brings, written in the markdown editor.
+  Customers see it on the order form and when they change a release.
+
+[Image: Adding a release with its changelog]
+
+### How versions are ordered
+
+Releases are ordered by SemVer precedence, newest first. A pre-release sorts
+before the release it leads to:
+
+```text
+v1.0.0-alpha.1 < v1.0.0-beta.1 < v1.0.0-rc.1 < v1.0.0-rc.2 < v1.0.0
+```
+
+A release's **stability** comes from its pre-release part:
+
+- no pre-release part: *Stable*;
+- a part that starts with `rc`: *Release candidate*;
+- `beta`: *Beta*;
+- `alpha`, or anything else: *Alpha*.
+
+Build metadata after a `+` does not take part in the order, so `v1.0.0` and
+`1.0.0+build.5` rank the same, and an offering cannot publish both.
+
+Orders and release changes must name a release exactly as it was published:
+`1.0.0` does not name a release published as `v1.0.0`.
+
+## Retiring a release
+
+Each release in the list has an actions menu with **Edit**, **Deprecate** (or
+**Make available**) and **Delete**. Expand a row to read its changelog.
+
+- **Deprecate** a release to stop new orders and moves to it. Resources that
+  run it keep it and can still move away from it.
+- **Delete** a release only when no active resource runs it and no unfinished
+  order asks for it. Otherwise the deletion is refused, and you can deprecate
+  the release instead.
+
+## Which moves are allowed
+
+A resource can move to a release when all of these hold:
+
+- the release is available, not deprecated;
+- it is at least as stable as the minimum stability;
+- the upgrade policy allows it: *Patch* keeps the major and minor version,
+  *Minor* keeps the major version, and *None* allows no moves at all;
+- it is newer than the current release, or moving to an earlier release is
+  allowed;
+- the resource runs at least the release's minimum version to upgrade from,
+  if one is set.
+
+A resource that has no release yet can move to any release customers may
+order.
+
+On the resource, the actions menu has **Change** followed by the offering's
+release label, such as **Change Platform version**. It appears only for
+offerings that publish releases. It is greyed out, with the reason next to it,
+when the resource cannot move to another release now:
+
+- the upgrade policy is *None*;
+- no release can replace the current one under the rules above;
+- an earlier release change, or an option change, is not finished yet;
+- the resource is not in the OK state;
+- the offering runs through a site agent that does not support release
+  changes, or through another integration that cannot carry them out.
+
+## Carrying out a release change
+
+A change of release is an **update order** on the resource: an option change
+that holds only the release. It goes through the offering's usual approval
+steps. It costs nothing, and it changes neither
+the plan nor the limits.
+
+Waldur does not upgrade anything itself. Once approved, the order stays in
+the **Executing** state until whoever runs the offering reports the result:
+
+- a provider without an agent marks the order **done** when the upgrade is
+  finished, or **erred** if it failed;
+- an offering integrated through the site agent gets the order as it gets
+  other update orders.
+
+The resource records the new release only when the order is done. If the order
+fails, the resource keeps the release it runs.
+
+A release change is an order of the type *Change resource release*. Its
+details show the previous and the requested release.
+
+[Image: A release change order, waiting for the provider]
+
+## Through the API
+
+| What | Endpoint |
+|------|----------|
+| Releases | `/api/marketplace-offering-releases/` (filter with `offering_uuid`) |
+| Settings | `plugin_options` of the offering, through `update_integration`: `releases_enabled`, `release_label`, `release_required`, `release_upgrade_policy`, `release_allow_downgrade`, `release_minimum_stability` |
+| Release of a new order | `attributes.release_version` when creating an order |
+| Release of a resource | `options.release_version` of the resource. A new resource starts with the release its order named. |
+| Allowed moves of a resource | `GET /api/marketplace-resources/{uuid}/release_targets/`. When the resource cannot move now, `change_refusal` says why. |
+| Change a release | `POST /api/marketplace-resources/{uuid}/switch_release/` with `release_version`. It creates an option-change order whose `old_options` and `new_options` hold only `release_version`. When it is done, the resource's `options.release_version` is the new release. |
+
+`release_version` is a reserved name: no order option or resource option of an
+offering can use it. `update_options` cannot change the release, and a release
+change cannot change any other option.
 
 ---
 
@@ -161148,7 +161810,8 @@ waldur-cli team customer create --request-file customer.yaml
 
 `--request`, `--request-file`, and `--generate-skeleton` are mutually exclusive, and exactly
 one is required. For `update`, `--generate-skeleton` works **without** a `<uuid>` — you're
-asking about the schema, not a specific resource.
+asking about the schema, not a specific resource. It doesn't call the API either, so it works
+before `waldur-cli login`, with no API URL or token configured.
 
 ### null means "leave unset"
 
@@ -161844,6 +162507,52 @@ address, or you're not on the same network as its `internal_ips`), there's no wa
 SSH at all; `waldur-cli openstack instance get <uuid> --web` opens its HomePort page, which
 may offer a browser-based console instead.
 
+### Move a floating IP to another instance
+
+A floating IP is attached to a port, not to an instance, so moving it to another VM means
+attaching it to that VM's port. The IP and the port must be in the same tenant, and the
+port's subnet must be connected to a router with an external gateway, as the tenant's
+default network is. Both steps are asynchronous, so `wait` after each:
+
+```bash
+# 1. the floating IP, by its address (--jmespath prints a JSON string; jq unquotes it)
+FIP=$(waldur-cli openstack floating-ip list --filter address=203.0.113.10 \
+  --format json --jmespath '[0].uuid' | jq -r .)
+
+# 2. the port of the instance that should get it
+PORT=$(waldur-cli openstack instance get <target-instance-uuid> --format json \
+  | jq -r '.ports[0].url')
+
+# 3. detach it from the instance that has it, and wait until it's free
+waldur-cli openstack floating-ip detach-from-port "$FIP"
+waldur-cli openstack floating-ip wait "$FIP" --jmespath "port==null && state=='OK'"
+
+# 4. attach it to the target port, and wait until it's there
+waldur-cli openstack floating-ip attach-to-port "$FIP" --request "{\"port\": \"$PORT\"}"
+waldur-cli openstack floating-ip wait "$FIP" --jmespath "port=='$PORT' && state=='OK'"
+```
+
+The address now shows up on the other instance:
+
+```bash
+$ waldur-cli openstack instance list --filter name=web- --fields name,internal_ips,external_ips
+┌───────┬────────────────┬──────────────────┐
+│ name  ┆ internal_ips   ┆ external_ips     │
+╞═══════╪════════════════╪══════════════════╡
+│ web-1 ┆ ["10.0.0.84"]  ┆ []               │
+├╌╌╌╌╌╌╌┼╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┼╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┤
+│ web-2 ┆ ["10.0.0.142"] ┆ ["203.0.113.10"] │
+└───────┴────────────────┴──────────────────┘
+```
+
+The address is unreachable between steps 3 and 4. To shorten that gap, skip step 3:
+`attach-to-port` on an IP that's still attached moves it in one step. Detaching first lets you
+stop in between, for example to check the old instance no longer answers on that address.
+
+If the target instance has more than one port, pick the one on the subnet you want, e.g.
+`jq -r '.ports[] | select(.subnet_name=="app-subnet") | .url'`. `attach-to-port
+--generate-skeleton` prints the request body it expects.
+
 ### Clean up in bulk from a filtered list
 
 `delete` and every bodyless action verb read UUIDs from stdin when none are given as
@@ -162205,35 +162914,46 @@ changes -- see that repo's `.gitlab-ci.yml` (`Generate CLI` job).
 
 ## Cutting a release
 
-Three files change together (`chore: release vX.Y.Z`):
-
-1. `Cargo.toml` -- bump `version`
-2. `Cargo.lock` -- run a plain `cargo build` (not `--locked`) to pick up the new version
-3. `src/schema.rs` -- its embedded `"version"` field. Easiest way: regenerate via
-   `waldur-cli-generator` again (it reads the version straight out of this repo's
-   `Cargo.toml`) -- the diff should be exactly that one field if nothing else changed.
-
-Then tag and push both the commit and the tag to **both** remotes:
+From an up-to-date `main` with a clean working tree:
 
 ```bash
-git tag vX.Y.Z
-git push origin main && git push origin vX.Y.Z
-git push github main && git push github vX.Y.Z
+scripts/release.sh 0.9.0        # or 0.9.0-rc.1 for a pre-release
+git push origin main && git push origin v0.9.0
 ```
 
-### Why two remotes
+`scripts/release.sh` refuses a malformed version, one that isn't newer than the current
+one, an existing tag, and a `main` that is behind `origin/main`. It then changes the three
+version lines a release consists of, and nothing else:
+
+1. `Cargo.toml` -- the package `version`
+2. `Cargo.lock` -- the `waldur-cli` entry (`cargo update --workspace`, no dependency changes)
+3. `src/schema.rs` -- the `"version"` field of the embedded command spec, the same line
+   `waldur-cli-generator` would write from `Cargo.toml`
+
+It runs `cargo build`, `cargo test` and `cargo clippy` (all `--locked`), checks that the built
+binary reports the new version, commits `chore: release vX.Y.Z` and tags `vX.Y.Z`. Pushing
+is left to you, so you can review the commit first. An `X.Y.Z-rc.N` version becomes a GitHub
+pre-release, which the installers and `waldur-cli update` skip.
+
+### Where releases are built
 
 - `origin` (`code.opennodecloud.com`) -- the internal GitLab, used for MR checks and as the
-  push target for `waldur-cli-generator`'s automated regeneration commits.
-- `github` (`github.com/waldur/waldur-cli`) -- public, and the only remote that matters for
-  releases: pushing a `vX.Y.Z` tag there triggers `.github/workflows/release.yml`
+  push target for `waldur-cli-generator`'s automated regeneration commits. It has a push
+  mirror to GitHub covering all branches and tags, so pushing the release commit and tag
+  here is enough.
+- `github.com/waldur/waldur-cli` -- public, and where releases are built: the `vX.Y.Z` tag
+  arriving there triggers `.github/workflows/release.yml`
   ([cargo-dist](https://github.com/axodotdev/cargo-dist)-generated), which builds binaries for
-  every target in `dist-workspace.toml` and publishes them as a GitHub Release. `origin` has
-  no equivalent release pipeline -- pushing the tag there alone does nothing.
+  every target in `dist-workspace.toml` and publishes them as a GitHub Release. GitLab has no
+  release pipeline of its own.
+
+The mirror can take several minutes (about five for v0.9.0). Check that the tag and the release appeared at
+<https://github.com/waldur/waldur-cli/releases>. If the mirror is stuck, push the tag to
+GitHub directly (`git push git@github.com:waldur/waldur-cli.git vX.Y.Z`).
 
 `dist-workspace.toml` pins `ci = "github"` and `hosting = "github"`; migrating release
 distribution to GitLab isn't a small config flip, it's picking a different release tool
-entirely, so this dual-remote setup is intentional rather than a migration in progress.
+entirely, so building releases on GitHub is intentional rather than a migration in progress.
 
 ## `waldur-cli update`
 
@@ -162275,6 +162995,7 @@ One page per command. Generated from the same schema data the CLI itself is buil
 - [create](./personal-access-token-create.md)
 - [delete](./personal-access-token-delete.md)
 - [rotate](./personal-access-token-rotate.md)
+- [set-network-acl](./personal-access-token-set-network-acl.md)
 
 ## ssh-key
 
@@ -162315,7 +163036,7 @@ waldur-cli auth personal-access-token create --generate-skeleton
 Then fill it in and submit:
 
 ```bash
-waldur-cli auth personal-access-token create --request '{"allowed_scopes":null,"expires_at":"","name":"","scopes":[""]}'
+waldur-cli auth personal-access-token create --request '{"allowed_networks":null,"allowed_scopes":null,"expires_at":"","name":"","scopes":[""]}'
 ```
 
 ## Global options
@@ -162469,6 +163190,42 @@ waldur-cli auth personal-access-token rotate <uuid-1> <uuid-2>
 ```
 
 (sends a bodyless POST to `/api/personal-access-tokens/{uuid}/rotate/` for each)
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli auth personal-access-token set-network-acl`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/auth/personal-access-token-set-network-acl.md -->
+
+# `waldur-cli auth personal-access-token set-network-acl`
+
+Set network acl personal access tokens (named, scoped, time-limited api credentials).
+
+## Usage
+
+```bash
+waldur-cli auth personal-access-token set-network-acl <UUID> (--request JSON | --request-file PATH | --generate-skeleton)
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `<UUID>` | positional | Required unless --generate-skeleton (the template doesn't need a specific resource). |
+| `--request JSON` | string | Request body as inline JSON. |
+| `--request-file PATH` | path | Read the request body from a JSON or YAML file. |
+| `--generate-skeleton [FORMAT]` | json|yaml | Print a fillable template and exit. |
+
+## Examples
+
+```bash
+waldur-cli auth personal-access-token set-network-acl --generate-skeleton
+```
+
+```bash
+waldur-cli auth personal-access-token set-network-acl <uuid> --request '{"allowed_networks":[""]}'
+```
 
 ## Global options
 
@@ -162643,6 +163400,14 @@ Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and 
 
 # `waldur-cli marketplace`
 
+## api-key
+
+- [list](./api-key-list.md)
+- [get](./api-key-get.md)
+- [wait](./api-key-wait.md)
+- [reveal](./api-key-reveal.md)
+- [rotate](./api-key-rotate.md)
+
 ## offering
 
 - [list](./offering-list.md)
@@ -162667,7 +163432,194 @@ Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and 
 - [provision](./resource-provision.md)
 - [terminate](./resource-terminate.md)
 - [wait](./resource-wait.md)
+- [estimate-limit-change](./resource-estimate-limit-change.md)
+- [order-period-usage](./resource-order-period-usage.md)
+- [reveal-option-secret](./resource-reveal-option-secret.md)
+- [set-option-secret](./resource-set-option-secret.md)
+- [set-spending-limits](./resource-set-spending-limits.md)
 - [unlink](./resource-unlink.md)
+
+---
+
+### `waldur-cli marketplace api-key get`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/marketplace/api-key-get.md -->
+
+# `waldur-cli marketplace api-key get`
+
+Get resource api keys (credentials issued for a marketplace resource).
+
+## Usage
+
+```bash
+waldur-cli marketplace api-key get <UUID> [OPTIONS]
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `<UUID>` | positional, required | uuid of the resource. |
+| `--format FORMAT` | string | table, json, tsv, toon, or ndjson. |
+
+## Examples
+
+```bash
+waldur-cli marketplace api-key get <uuid> --format json
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli marketplace api-key list`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/marketplace/api-key-list.md -->
+
+# `waldur-cli marketplace api-key list`
+
+List resource api keys (credentials issued for a marketplace resource).
+
+## Usage
+
+```bash
+waldur-cli marketplace api-key list [OPTIONS]
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `customer_uuid` (string), `has_pending_action` (boolean), `modified_before` (string), `offering_uuid` (string), `paused_by_limit` (boolean), `pending_action` (string), `project_uuid` (string), `provider_uuid` (string), `resource_uuid` (string), `state` (string), `user_uuid` (string). |
+| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). |
+| `--order FIELDS` | string | Sort server-side (comma-separated, `-` prefix for descending). Valid: -created, -estimated_cost, -issued_at, -state, created, estimated_cost, issued_at, state. |
+| `--jmespath EXPR` | string | Reshape the already-fetched result client-side (https://jmespath.org). |
+| `--limit N` | integer | Stop after this many items. |
+| `--format FORMAT` | string | table, json, tsv, toon, or ndjson. |
+
+## Examples
+
+```bash
+waldur-cli marketplace api-key list --filter state=OK --fields uuid,client_id --format json
+```
+
+Project just the columns you need, client-side:
+
+```bash
+waldur-cli marketplace api-key list --jmespath '[].[uuid, client_id]'
+```
+
+Smallest/first result matching a filter, sorted server-side:
+
+```bash
+waldur-cli marketplace api-key list --order created --limit 1
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli marketplace api-key reveal`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/marketplace/api-key-reveal.md -->
+
+# `waldur-cli marketplace api-key reveal`
+
+Reveal resource api keys (credentials issued for a marketplace resource). Batch-capable: pass several UUIDs, or omit them and pipe UUIDs in on stdin (one per line -- a bare UUID or a JSON object with a `uuid` field, so `list --format ndjson` composes directly). One failure doesn't stop the rest; the command exits non-zero afterward if any item failed.
+
+## Usage
+
+```bash
+waldur-cli marketplace api-key reveal [UUID]...
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `[UUID]...` | positional, 0 or more | uuid(s) of the resource. Reads from stdin if omitted. |
+
+## Examples
+
+```bash
+waldur-cli marketplace api-key reveal <uuid>
+```
+
+Several at once:
+
+```bash
+waldur-cli marketplace api-key reveal <uuid-1> <uuid-2>
+```
+
+(sends a bodyless POST to `/api/marketplace-resource-api-keys/{uuid}/reveal/` for each)
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli marketplace api-key rotate`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/marketplace/api-key-rotate.md -->
+
+# `waldur-cli marketplace api-key rotate`
+
+Rotate resource api keys (credentials issued for a marketplace resource). Batch-capable: pass several UUIDs, or omit them and pipe UUIDs in on stdin (one per line -- a bare UUID or a JSON object with a `uuid` field, so `list --format ndjson` composes directly). One failure doesn't stop the rest; the command exits non-zero afterward if any item failed.
+
+## Usage
+
+```bash
+waldur-cli marketplace api-key rotate [UUID]...
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `[UUID]...` | positional, 0 or more | uuid(s) of the resource. Reads from stdin if omitted. |
+
+## Examples
+
+```bash
+waldur-cli marketplace api-key rotate <uuid>
+```
+
+Several at once:
+
+```bash
+waldur-cli marketplace api-key rotate <uuid-1> <uuid-2>
+```
+
+(sends a bodyless POST to `/api/marketplace-resource-api-keys/{uuid}/rotate/` for each)
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli marketplace api-key wait`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/marketplace/api-key-wait.md -->
+
+# `waldur-cli marketplace api-key wait`
+
+Poll resource api keys (credentials issued for a marketplace resource) until a `--jmespath` condition against it stops evaluating to `false`/`null`, or error on timeout. Client-side polling -- Waldur's API has no server-side watch/push mechanism.
+
+## Usage
+
+```bash
+waldur-cli marketplace api-key wait <UUID> --jmespath EXPR [OPTIONS]
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `<UUID>` | positional, required | uuid of the resource. |
+| `--jmespath EXPR` | string, required | Condition to poll for, evaluated against the fetched object on every poll. |
+| `--timeout N` | integer | Seconds to wait for the condition before giving up (default 600). |
+| `--interval N` | integer | Seconds between polls (default 3). |
+
+## Examples
+
+```bash
+waldur-cli marketplace api-key wait <uuid> --jmespath "state=='OK'"
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
 
 ---
 
@@ -162716,8 +163668,8 @@ waldur-cli marketplace offering list [OPTIONS]
 
 | Flag | Type | Description |
 | --- | --- | --- |
-| `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `accessible_via_calls` (boolean), `allowed_customer_uuid` (string), `attributes` (string), `billable` (boolean), `can_create_offering_user` (boolean), `category_group_uuid` (string), `category_uuid` (string), `created` (string), `created_before` (string), `customer` (string), `customer_uuid` (string), `description` (string), `has_active_terms_of_service` (boolean), `has_terms_of_service` (boolean), `keyword` (string), `modified` (string), `modified_before` (string), `name` (string), `name_exact` (string), `offering_group_uuid` (string), `organization_group_uuid` (string), `parent_uuid` (string), `project_uuid` (string), `query` (string), `resource_customer_uuid` (string), `resource_project_uuid` (string), `scope_uuid` (string), `service_manager_uuid` (string), `shared` (boolean), `slug` (string), `state` (string), `tag` (string), `tag_name` (string), `tag_names_and` (string), `tags_and` (string), `type` (string), `user_has_consent` (boolean), `user_has_offering_user` (boolean), `uuid_list` (string). |
-| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: access_url, attributes, backend_id, backend_metadata, billable, billing_type_classification, category, category_title, category_uuid, citation_count, compliance_checklist, components, config_drive_default, country, created, customer, customer_name, customer_uuid, datacite_doi, description, documentation_url, effective_available_limits, endpoints, files, full_description, getting_started, google_calendar_is_public, google_calendar_link, has_compliance_requirements, helpdesk_url, image, integration_guide, is_accessible, latitude, longitude, name, offering_group, offering_group_title, offering_group_uuid, options, order_count, organization_groups, parent_description, parent_name, parent_uuid, partitions, paused_reason, plans, plugin_options, privacy_policy_link, profile_name, profile_uuid, project, project_name, project_uuid, promotion_campaigns, quotas, resource_options, scope, scope_error_message, scope_name, scope_state, scope_uuid, screenshots, secret_options, service_attributes, shared, slug, software_catalogs, state, tags, thumbnail, total_cost, total_cost_estimated, total_customers, type, url, user_has_consent, uuid, vendor_details. |
+| `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `accessible` (boolean), `accessible_via_calls` (boolean), `allowed_customer_uuid` (string), `attributes` (string), `billable` (boolean), `can_create_offering_user` (boolean), `category_group_uuid` (string), `category_uuid` (string), `collapse_child_offerings` (boolean), `consumer_customer_uuid` (string), `created` (string), `created_before` (string), `customer` (string), `customer_uuid` (string), `description` (string), `has_active_terms_of_service` (boolean), `has_terms_of_service` (boolean), `keyword` (string), `modified` (string), `modified_before` (string), `name` (string), `name_exact` (string), `offering_group_uuid` (string), `open_for_proposals` (boolean), `organization_group_uuid` (string), `parent_uuid` (string), `project_uuid` (string), `query` (string), `resource_customer_uuid` (string), `resource_project_uuid` (string), `scope_uuid` (string), `service_manager_uuid` (string), `shared` (boolean), `slug` (string), `state` (string), `tag` (string), `tag_name` (string), `tag_names_and` (string), `tags_and` (string), `type` (string), `user_has_consent` (boolean), `user_has_offering_user` (boolean), `uuid_list` (string). |
+| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: access_url, account_settings, agent_configuration, aggregated_offering_count, attributes, backend_id, backend_metadata, billable, billing_mode_components, billing_period_applies, billing_type_classification, can_update_integration, can_update_options, category, category_title, category_uuid, citation_count, compliance_checklist, compliance_checklist_details, components, config_drive_default, country, created, customer, customer_name, customer_uuid, datacite_doi, default_access_subnets, description, documentation_url, effective_available_limits, endpoints, files, full_description, getting_started, has_compliance_requirements, helpdesk_url, image, integration_guide, is_accessible, latitude, longitude, name, offering_group, offering_group_title, offering_group_uuid, open_for_proposals, options, order_count, organization_groups, parent_description, parent_name, parent_uuid, partitions, paused_reason, plans, plugin_options, privacy_policy_link, profile_name, profile_uuid, project, project_name, project_uuid, promotion_campaigns, qos_profiles, quotas, resource_options, scope, scope_error_message, scope_name, scope_resource, scope_resource_name, scope_resource_uuid, scope_state, scope_uuid, screenshots, secret_options, service_attributes, shared, slug, software_catalogs, state, supplier_details, tags, thumbnail, total_cost, total_cost_estimated, total_customers, type, url, user_has_consent, user_has_offering_user, uuid, vendor_details. |
 | `--order FIELDS` | string | Sort server-side (comma-separated, `-` prefix for descending). Valid: -created, -name, -state, -total_cost, -total_cost_estimated, -total_customers, -type, created, name, state, total_cost, total_cost_estimated, total_customers, type. |
 | `--jmespath EXPR` | string | Reshape the already-fetched result client-side (https://jmespath.org). |
 | `--limit N` | integer | Stop after this many items. |
@@ -163075,6 +164027,42 @@ Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and 
 
 ---
 
+### `waldur-cli marketplace resource estimate-limit-change`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/marketplace/resource-estimate-limit-change.md -->
+
+# `waldur-cli marketplace resource estimate-limit-change`
+
+Estimate limit change marketplace resources (provision/terminate any offering).
+
+## Usage
+
+```bash
+waldur-cli marketplace resource estimate-limit-change <UUID> (--request JSON | --request-file PATH | --generate-skeleton)
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `<UUID>` | positional | Required unless --generate-skeleton (the template doesn't need a specific resource). |
+| `--request JSON` | string | Request body as inline JSON. |
+| `--request-file PATH` | path | Read the request body from a JSON or YAML file. |
+| `--generate-skeleton [FORMAT]` | json|yaml | Print a fillable template and exit. |
+
+## Examples
+
+```bash
+waldur-cli marketplace resource estimate-limit-change --generate-skeleton
+```
+
+```bash
+waldur-cli marketplace resource estimate-limit-change <uuid> --request '{"limits":{}}'
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
 ### `waldur-cli marketplace resource get`
 <!-- Source: docs/integrator-guide/waldur-cli/docs/reference/marketplace/resource-get.md -->
 
@@ -163127,9 +164115,9 @@ waldur-cli marketplace resource list [OPTIONS]
 
 | Flag | Type | Description |
 | --- | --- | --- |
-| `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `backend_id` (string), `category_uuid` (string), `created` (string), `created_before` (string), `customer` (string), `customer_uuid` (string), `downscaled` (boolean), `flavor_name` (string), `has_terminate_date` (boolean), `image_name` (string), `is_attached` (boolean), `lexis_links_supported` (boolean), `limit_based` (boolean), `modified` (string), `modified_before` (string), `name` (string), `name_exact` (string), `offering` (string), `offering_billable` (boolean), `offering_shared` (boolean), `offering_slug` (string), `offering_type` (string), `offering_uuid` (string), `only_limit_based` (boolean), `only_usage_based` (boolean), `order_state` (string), `parent_offering_uuid` (string), `paused` (boolean), `plan_uuid` (string), `project_name` (string), `project_uuid` (string), `provider_uuid` (string), `query` (string), `resource_attributes` (string), `restrict_member_access` (boolean), `runtime_state` (string), `scope` (string), `service_manager_uuid` (string), `slug` (string), `state` (string), `usage_based` (boolean), `visible_to_providers` (boolean), `visible_to_username` (string). |
-| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: attributes, available_actions, backend_id, backend_metadata, can_terminate, category_icon, category_title, category_uuid, created, creation_order, current_usages, customer_name, customer_slug, customer_uuid, description, downscaled, effective_id, end_date, end_date_requested_by, end_date_updated_at, endpoints, error_message, error_traceback, is_limit_based, is_usage_based, last_sync, limit_usage, limits, modified, name, offering, offering_backend_id, offering_billable, offering_components, offering_description, offering_image, offering_name, offering_plugin_options, offering_shared, offering_slug, offering_state, offering_thumbnail, offering_type, offering_uuid, options, order_in_progress, parent_name, parent_offering_name, parent_offering_slug, parent_offering_uuid, parent_uuid, paused, plan, plan_description, plan_name, plan_unit, plan_uuid, project, project_description, project_effective_end_date, project_end_date, project_end_date_requested_by, project_is_in_grace_period, project_name, project_slug, project_uuid, provider_description, provider_name, provider_slug, provider_uuid, renewal_date, report, resource_type, resource_uuid, restrict_member_access, scope, service_settings_uuid, slug, state, url, user_requires_reconsent, username, uuid. |
-| `--order FIELDS` | string | Sort server-side (comma-separated, `-` prefix for descending). Valid: -created, -end_date, -name, -project_name, -state, created, end_date, name, project_name, state. |
+| `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `backend_id` (string), `category_uuid` (string), `created` (string), `created_before` (string), `customer` (string), `customer_uuid` (string), `downscaled` (boolean), `flavor_name` (string), `has_terminate_date` (boolean), `image_name` (string), `is_attached` (boolean), `is_in_grace_period` (boolean), `lexis_links_supported` (boolean), `limit_based` (boolean), `modified` (string), `modified_before` (string), `name` (string), `name_exact` (string), `offering` (string), `offering_billable` (boolean), `offering_shared` (boolean), `offering_slug` (string), `offering_type` (string), `offering_uuid` (string), `only_limit_based` (boolean), `only_usage_based` (boolean), `order_state` (string), `parent_offering_uuid` (string), `paused` (boolean), `plan_uuid` (string), `project_name` (string), `project_uuid` (string), `provider_uuid` (string), `query` (string), `resource_attributes` (string), `restrict_member_access` (boolean), `runtime_state` (string), `scope` (string), `service_manager_uuid` (string), `slug` (string), `state` (string), `usage_based` (boolean), `visible_to_providers` (boolean), `visible_to_username` (string). |
+| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: api_key_counts, attributes, available_actions, backend_id, backend_metadata, can_terminate, category_icon, category_title, category_uuid, created, creation_order, current_usages, customer_abbreviation, customer_name, customer_slug, customer_uuid, description, display_limits, downscaled, effective_id, end_date, end_date_requested_by, end_date_updated_at, endpoints, error_message, error_traceback, grace_period_end_date, has_api_keys, is_in_grace_period, is_limit_based, is_usage_based, last_sync, limit_usage, limits, modified, name, offering, offering_account_settings, offering_backend_id, offering_billable, offering_components, offering_description, offering_image, offering_name, offering_plugin_options, offering_shared, offering_slug, offering_state, offering_thumbnail, offering_type, offering_uuid, option_secrets, options, order_in_progress, parent_name, parent_offering_name, parent_offering_slug, parent_offering_uuid, parent_uuid, paused, plan, plan_description, plan_name, plan_unit, plan_uuid, prepaid_total_component_types, project, project_description, project_effective_end_date, project_end_date, project_end_date_requested_by, project_is_in_grace_period, project_name, project_slug, project_start_date, project_uuid, provider_description, provider_name, provider_slug, provider_uuid, renewal_date, report, resource_effective_end_date, resource_type, resource_uuid, restrict_member_access, scope, service_settings_uuid, slug, spending_limit_status, spending_limits, state, terminated_at, url, usage_limit_restriction, usage_limit_resumes_at, user_requires_reconsent, username, uuid. |
+| `--order FIELDS` | string | Sort server-side (comma-separated, `-` prefix for descending). Valid: -backend_id, -created, -customer_name, -end_date, -name, -offering_name, -plan_name, -project_name, -state, backend_id, created, customer_name, end_date, name, offering_name, plan_name, project_name, state. |
 | `--jmespath EXPR` | string | Reshape the already-fetched result client-side (https://jmespath.org). |
 | `--limit N` | integer | Stop after this many items. |
 | `--format FORMAT` | string | table, json, tsv, toon, or ndjson. |
@@ -163149,8 +164137,45 @@ waldur-cli marketplace resource list --jmespath '[].[uuid, name]'
 Smallest/first result matching a filter, sorted server-side:
 
 ```bash
-waldur-cli marketplace resource list --order created --limit 1
+waldur-cli marketplace resource list --order backend_id --limit 1
 ```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli marketplace resource order-period-usage`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/marketplace/resource-order-period-usage.md -->
+
+# `waldur-cli marketplace resource order-period-usage`
+
+Order period usage marketplace resources (provision/terminate any offering). Batch-capable: pass several UUIDs, or omit them and pipe UUIDs in on stdin (one per line -- a bare UUID or a JSON object with a `uuid` field, so `list --format ndjson` composes directly). One failure doesn't stop the rest; the command exits non-zero afterward if any item failed.
+
+## Usage
+
+```bash
+waldur-cli marketplace resource order-period-usage [UUID]...
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `[UUID]...` | positional, 0 or more | uuid(s) of the resource. Reads from stdin if omitted. |
+
+## Examples
+
+```bash
+waldur-cli marketplace resource order-period-usage <uuid>
+```
+
+Several at once:
+
+```bash
+waldur-cli marketplace resource order-period-usage <uuid-1> <uuid-2>
+```
+
+(sends a bodyless GET to `/api/marketplace-resources/{uuid}/order_period_usage/` for each)
 
 ## Global options
 
@@ -163191,13 +164216,121 @@ waldur-cli marketplace resource provision --generate-skeleton
 Then fill it in and submit:
 
 ```bash
-waldur-cli marketplace resource provision --request '{"accepting_terms_of_service":true,"attributes":{"description":null,"name":null},"callback_url":null,"limits":null,"offering":"","plan":null,"project":"","request_comment":null,"slug":null,"start_date":null,"type":null}'
+waldur-cli marketplace resource provision --request '{"accepting_terms_of_service":true,"attributes":{"description":null,"name":null},"callback_url":null,"limits":null,"offering":"","plan":null,"project":"","request_comment":null,"slug":null,"spending_limits":null,"start_date":null}'
 ```
 
 Fire-and-forget, checking on it later from the printed order UUID:
 
 ```bash
 waldur-cli marketplace resource provision --request-file order.yaml --no-wait --format json
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli marketplace resource reveal-option-secret`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/marketplace/resource-reveal-option-secret.md -->
+
+# `waldur-cli marketplace resource reveal-option-secret`
+
+Reveal option secret marketplace resources (provision/terminate any offering).
+
+## Usage
+
+```bash
+waldur-cli marketplace resource reveal-option-secret <UUID> (--request JSON | --request-file PATH | --generate-skeleton)
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `<UUID>` | positional | Required unless --generate-skeleton (the template doesn't need a specific resource). |
+| `--request JSON` | string | Request body as inline JSON. |
+| `--request-file PATH` | path | Read the request body from a JSON or YAML file. |
+| `--generate-skeleton [FORMAT]` | json|yaml | Print a fillable template and exit. |
+
+## Examples
+
+```bash
+waldur-cli marketplace resource reveal-option-secret --generate-skeleton
+```
+
+```bash
+waldur-cli marketplace resource reveal-option-secret <uuid> --request '{"option_name":""}'
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli marketplace resource set-option-secret`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/marketplace/resource-set-option-secret.md -->
+
+# `waldur-cli marketplace resource set-option-secret`
+
+Set option secret marketplace resources (provision/terminate any offering).
+
+## Usage
+
+```bash
+waldur-cli marketplace resource set-option-secret <UUID> (--request JSON | --request-file PATH | --generate-skeleton)
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `<UUID>` | positional | Required unless --generate-skeleton (the template doesn't need a specific resource). |
+| `--request JSON` | string | Request body as inline JSON. |
+| `--request-file PATH` | path | Read the request body from a JSON or YAML file. |
+| `--generate-skeleton [FORMAT]` | json|yaml | Print a fillable template and exit. |
+
+## Examples
+
+```bash
+waldur-cli marketplace resource set-option-secret --generate-skeleton
+```
+
+```bash
+waldur-cli marketplace resource set-option-secret <uuid> --request '{"option_name":"","value":""}'
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli marketplace resource set-spending-limits`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/marketplace/resource-set-spending-limits.md -->
+
+# `waldur-cli marketplace resource set-spending-limits`
+
+Set spending limits marketplace resources (provision/terminate any offering).
+
+## Usage
+
+```bash
+waldur-cli marketplace resource set-spending-limits <UUID> (--request JSON | --request-file PATH | --generate-skeleton)
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `<UUID>` | positional | Required unless --generate-skeleton (the template doesn't need a specific resource). |
+| `--request JSON` | string | Request body as inline JSON. |
+| `--request-file PATH` | path | Read the request body from a JSON or YAML file. |
+| `--generate-skeleton [FORMAT]` | json|yaml | Print a fillable template and exit. |
+
+## Examples
+
+```bash
+waldur-cli marketplace resource set-spending-limits --generate-skeleton
+```
+
+```bash
+waldur-cli marketplace resource set-spending-limits <uuid> --request '{"spending_limits":{}}'
 ```
 
 ## Global options
@@ -163329,6 +164462,8 @@ Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and 
 - [list](./floating-ip-list.md)
 - [get](./floating-ip-get.md)
 - [delete](./floating-ip-delete.md)
+- [wait](./floating-ip-wait.md)
+- [attach-to-port](./floating-ip-attach-to-port.md)
 - [detach-from-port](./floating-ip-detach-from-port.md)
 - [set-ok](./floating-ip-set-ok.md)
 - [unlink](./floating-ip-unlink.md)
@@ -163346,7 +164481,9 @@ Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and 
 - [provision](./instance-provision.md)
 - [terminate](./instance-terminate.md)
 - [wait](./instance-wait.md)
+- [hard-reboot](./instance-hard-reboot.md)
 - [restart](./instance-restart.md)
+- [set-metadata](./instance-set-metadata.md)
 - [set-ok](./instance-set-ok.md)
 - [start](./instance-start.md)
 - [stop](./instance-stop.md)
@@ -163359,6 +164496,43 @@ Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and 
 - [get](./network-get.md)
 - [update](./network-update.md)
 - [delete](./network-delete.md)
+- [wait](./network-wait.md)
+- [create-subnet](./network-create-subnet.md)
+- [set-mtu](./network-set-mtu.md)
+- [set-ok](./network-set-ok.md)
+- [unlink](./network-unlink.md)
+
+## port
+
+- [list](./port-list.md)
+- [get](./port-get.md)
+- [create](./port-create.md)
+- [update](./port-update.md)
+- [delete](./port-delete.md)
+- [wait](./port-wait.md)
+- [disable-port](./port-disable-port.md)
+- [disable-port-security](./port-disable-port-security.md)
+- [enable-port](./port-enable-port.md)
+- [enable-port-security](./port-enable-port-security.md)
+- [set-allowed-address-pairs](./port-set-allowed-address-pairs.md)
+- [set-ok](./port-set-ok.md)
+- [unlink](./port-unlink.md)
+- [update-port-ip](./port-update-port-ip.md)
+- [update-security-groups](./port-update-security-groups.md)
+
+## router
+
+- [list](./router-list.md)
+- [get](./router-get.md)
+- [create](./router-create.md)
+- [delete](./router-delete.md)
+- [wait](./router-wait.md)
+- [add-router-interface](./router-add-router-interface.md)
+- [remove-external-gateway](./router-remove-external-gateway.md)
+- [remove-router-interface](./router-remove-router-interface.md)
+- [set-external-gateway](./router-set-external-gateway.md)
+- [set-ok](./router-set-ok.md)
+- [set-routes](./router-set-routes.md)
 
 ## security-group
 
@@ -163366,6 +164540,10 @@ Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and 
 - [get](./security-group-get.md)
 - [update](./security-group-update.md)
 - [delete](./security-group-delete.md)
+- [wait](./security-group-wait.md)
+- [set-ok](./security-group-set-ok.md)
+- [set-rules](./security-group-set-rules.md)
+- [unlink](./security-group-unlink.md)
 
 ## subnet
 
@@ -163373,6 +164551,11 @@ Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and 
 - [get](./subnet-get.md)
 - [update](./subnet-update.md)
 - [delete](./subnet-delete.md)
+- [wait](./subnet-wait.md)
+- [connect](./subnet-connect.md)
+- [disconnect](./subnet-disconnect.md)
+- [set-ok](./subnet-set-ok.md)
+- [unlink](./subnet-unlink.md)
 
 ## tenant
 
@@ -163382,6 +164565,12 @@ Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and 
 - [provision](./tenant-provision.md)
 - [terminate](./tenant-terminate.md)
 - [wait](./tenant-wait.md)
+- [create-floating-ip](./tenant-create-floating-ip.md)
+- [create-network](./tenant-create-network.md)
+- [create-security-group](./tenant-create-security-group.md)
+- [create-server-group](./tenant-create-server-group.md)
+- [set-ok](./tenant-set-ok.md)
+- [unlink](./tenant-unlink.md)
 
 ## volume
 
@@ -163465,6 +164654,42 @@ Smallest/first result matching a filter, sorted server-side:
 
 ```bash
 waldur-cli openstack flavor list --order cores --limit 1
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack floating-ip attach-to-port`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/floating-ip-attach-to-port.md -->
+
+# `waldur-cli openstack floating-ip attach-to-port`
+
+Attach to port openstack floating ips.
+
+## Usage
+
+```bash
+waldur-cli openstack floating-ip attach-to-port <UUID> (--request JSON | --request-file PATH | --generate-skeleton)
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `<UUID>` | positional | Required unless --generate-skeleton (the template doesn't need a specific resource). |
+| `--request JSON` | string | Request body as inline JSON. |
+| `--request-file PATH` | path | Read the request body from a JSON or YAML file. |
+| `--generate-skeleton [FORMAT]` | json|yaml | Print a fillable template and exit. |
+
+## Examples
+
+```bash
+waldur-cli openstack floating-ip attach-to-port --generate-skeleton
+```
+
+```bash
+waldur-cli openstack floating-ip attach-to-port <uuid> --request '{"port":""}'
 ```
 
 ## Global options
@@ -163602,7 +164827,7 @@ waldur-cli openstack floating-ip list [OPTIONS]
 
 | Flag | Type | Description |
 | --- | --- | --- |
-| `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `address` (string), `backend_id` (string), `can_manage` (boolean), `customer` (string), `customer_abbreviation` (string), `customer_name` (string), `customer_native_name` (string), `customer_uuid` (string), `description` (string), `external_ip` (string), `free` (boolean), `name` (string), `name_exact` (string), `project` (string), `project_name` (string), `project_uuid` (string), `runtime_state` (string), `service_settings_name` (string), `service_settings_uuid` (string), `state` (string), `tenant` (string), `tenant_uuid` (string). |
+| `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `address` (string), `backend_id` (string), `can_manage` (boolean), `customer` (string), `customer_abbreviation` (string), `customer_name` (string), `customer_native_name` (string), `customer_uuid` (string), `description` (string), `external_ip` (string), `free` (boolean), `name` (string), `name_exact` (string), `project` (string), `project_name` (string), `project_uuid` (string), `query` (string), `runtime_state` (string), `service_settings_name` (string), `service_settings_uuid` (string), `state` (string), `tenant` (string), `tenant_uuid` (string). |
 | `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: access_url, address, backend_id, backend_network_id, created, customer, customer_abbreviation, customer_name, customer_native_name, customer_uuid, description, error_message, error_traceback, external_address, instance_name, instance_url, instance_uuid, is_limit_based, is_usage_based, marketplace_category_name, marketplace_category_uuid, marketplace_offering_name, marketplace_offering_plugin_options, marketplace_offering_type, marketplace_offering_uuid, marketplace_plan_uuid, marketplace_resource_state, marketplace_resource_uuid, modified, name, port, port_fixed_ips, project, project_name, project_uuid, resource_type, router, runtime_state, service_name, service_settings, service_settings_error_message, service_settings_state, service_settings_uuid, state, tenant, tenant_name, tenant_uuid, url, uuid. |
 | `--jmespath EXPR` | string | Reshape the already-fetched result client-side (https://jmespath.org). |
 | `--limit N` | integer | Stop after this many items. |
@@ -163693,6 +164918,38 @@ waldur-cli openstack floating-ip unlink <uuid-1> <uuid-2>
 ```
 
 (sends a bodyless POST to `/api/openstack-floating-ips/{uuid}/unlink/` for each)
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack floating-ip wait`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/floating-ip-wait.md -->
+
+# `waldur-cli openstack floating-ip wait`
+
+Poll openstack floating ips until a `--jmespath` condition against it stops evaluating to `false`/`null`, or error on timeout. Client-side polling -- Waldur's API has no server-side watch/push mechanism.
+
+## Usage
+
+```bash
+waldur-cli openstack floating-ip wait <UUID> --jmespath EXPR [OPTIONS]
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `<UUID>` | positional, required | uuid of the resource. |
+| `--jmespath EXPR` | string, required | Condition to poll for, evaluated against the fetched object on every poll. |
+| `--timeout N` | integer | Seconds to wait for the condition before giving up (default 600). |
+| `--interval N` | integer | Seconds between polls (default 3). |
+
+## Examples
+
+```bash
+waldur-cli openstack floating-ip wait <uuid> --jmespath "state=='OK'"
+```
 
 ## Global options
 
@@ -163806,6 +165063,43 @@ Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and 
 
 ---
 
+### `waldur-cli openstack instance hard-reboot`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/instance-hard-reboot.md -->
+
+# `waldur-cli openstack instance hard-reboot`
+
+Hard reboot openstack instances (vms). Batch-capable: pass several UUIDs, or omit them and pipe UUIDs in on stdin (one per line -- a bare UUID or a JSON object with a `uuid` field, so `list --format ndjson` composes directly). One failure doesn't stop the rest; the command exits non-zero afterward if any item failed.
+
+## Usage
+
+```bash
+waldur-cli openstack instance hard-reboot [UUID]...
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `[UUID]...` | positional, 0 or more | uuid(s) of the resource. Reads from stdin if omitted. |
+
+## Examples
+
+```bash
+waldur-cli openstack instance hard-reboot <uuid>
+```
+
+Several at once:
+
+```bash
+waldur-cli openstack instance hard-reboot <uuid-1> <uuid-2>
+```
+
+(sends a bodyless POST to `/api/openstack-instances/{uuid}/hard_reboot/` for each)
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
 ### `waldur-cli openstack instance list`
 <!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/instance-list.md -->
 
@@ -163821,8 +165115,8 @@ waldur-cli openstack instance list [OPTIONS]
 
 | Flag | Type | Description |
 | --- | --- | --- |
-| `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `attach_volume_uuid` (string), `availability_zone_name` (string), `backend_id` (string), `can_manage` (boolean), `customer` (string), `customer_abbreviation` (string), `customer_name` (string), `customer_native_name` (string), `customer_uuid` (string), `description` (string), `external_ip` (string), `name` (string), `name_exact` (string), `project` (string), `project_name` (string), `project_uuid` (string), `query` (string), `runtime_state` (string), `service_settings_name` (string), `service_settings_uuid` (string), `state` (string), `tenant` (string), `tenant_uuid` (string). |
-| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: access_url, action, action_details, availability_zone, availability_zone_name, backend_id, config_drive, connect_directly_to_external_network, cores, created, customer, customer_abbreviation, customer_name, customer_native_name, customer_uuid, description, disk, error_message, error_traceback, external_address, external_ips, flavor_disk, flavor_name, floating_ips, hypervisor_hostname, image_name, internal_ips, is_limit_based, is_usage_based, key_fingerprint, key_name, latitude, longitude, marketplace_category_name, marketplace_category_uuid, marketplace_offering_name, marketplace_offering_plugin_options, marketplace_offering_type, marketplace_offering_uuid, marketplace_plan_uuid, marketplace_resource_state, marketplace_resource_uuid, min_disk, min_ram, modified, name, ports, project, project_name, project_uuid, ram, rancher_cluster, resource_type, runtime_state, security_groups, server_group, service_name, service_settings, service_settings_error_message, service_settings_state, service_settings_uuid, ssh_public_key, start_time, state, tenant, tenant_uuid, url, user_data, uuid, volumes. |
+| `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `attach_volume_uuid` (string), `availability_zone_name` (string), `backend_id` (string), `can_manage` (boolean), `customer` (string), `customer_abbreviation` (string), `customer_name` (string), `customer_native_name` (string), `customer_uuid` (string), `description` (string), `external_ip` (string), `name` (string), `name_exact` (string), `project` (string), `project_name` (string), `project_uuid` (string), `query` (string), `runtime_state` (string), `security_group` (string), `security_group_uuid` (string), `service_settings_name` (string), `service_settings_uuid` (string), `state` (string), `tenant` (string), `tenant_uuid` (string). |
+| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: access_url, action, action_details, availability_zone, availability_zone_name, backend_id, config_drive, connect_directly_to_external_network, cores, created, customer, customer_abbreviation, customer_name, customer_native_name, customer_uuid, description, disk, error_message, error_traceback, external_address, external_ips, flavor_disk, flavor_name, floating_ips, hypervisor_hostname, image_name, internal_ips, is_limit_based, is_usage_based, key_fingerprint, key_name, latitude, longitude, marketplace_category_name, marketplace_category_uuid, marketplace_offering_name, marketplace_offering_plugin_options, marketplace_offering_type, marketplace_offering_uuid, marketplace_plan_uuid, marketplace_resource_state, marketplace_resource_uuid, metadata, min_disk, min_ram, modified, name, ports, project, project_name, project_uuid, ram, rancher_cluster, resource_type, runtime_state, security_groups, server_group, service_name, service_settings, service_settings_error_message, service_settings_state, service_settings_uuid, ssh_public_key, start_time, state, tenant, tenant_uuid, url, user_data, uuid, volumes. |
 | `--order FIELDS` | string | Sort server-side (comma-separated, `-` prefix for descending). |
 | `--jmespath EXPR` | string | Reshape the already-fetched result client-side (https://jmespath.org). |
 | `--limit N` | integer | Stop after this many items. |
@@ -163885,7 +165179,7 @@ waldur-cli openstack instance provision --generate-skeleton
 Then fill it in and submit:
 
 ```bash
-waldur-cli openstack instance provision --request '{"accepting_terms_of_service":true,"attributes":{"availability_zone":null,"config_drive":null,"connect_directly_to_external_network":null,"data_volume_size":null,"data_volume_type":null,"data_volumes":null,"description":null,"flavor":"","floating_ips":null,"image":"","name":"","ports":[{"fixed_ips":null,"port":null,"port_security_enabled":null,"subnet":null}],"security_groups":null,"server_group":null,"ssh_public_key":null,"system_volume_size":0,"system_volume_type":null,"user_data":null},"callback_url":null,"limits":null,"offering":"","plan":null,"project":"","request_comment":null,"slug":null,"start_date":null,"type":null}'
+waldur-cli openstack instance provision --request '{"accepting_terms_of_service":true,"attributes":{"availability_zone":null,"config_drive":null,"connect_directly_to_external_network":null,"data_volume_size":null,"data_volume_type":null,"data_volumes":null,"description":null,"flavor":"","floating_ips":null,"image":"","metadata":null,"name":"","ports":[{"fixed_ips":null,"port":null,"port_security_enabled":null,"subnet":null}],"security_groups":null,"server_group":null,"ssh_public_key":null,"system_volume_size":0,"system_volume_type":null,"user_data":null},"callback_url":null,"limits":null,"offering":"","plan":null,"project":"","request_comment":null,"slug":null,"spending_limits":null,"start_date":null}'
 ```
 
 Fire-and-forget, checking on it later from the printed order UUID:
@@ -163930,6 +165224,42 @@ waldur-cli openstack instance restart <uuid-1> <uuid-2>
 ```
 
 (sends a bodyless POST to `/api/openstack-instances/{uuid}/restart/` for each)
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack instance set-metadata`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/instance-set-metadata.md -->
+
+# `waldur-cli openstack instance set-metadata`
+
+Set metadata openstack instances (vms).
+
+## Usage
+
+```bash
+waldur-cli openstack instance set-metadata <UUID> (--request JSON | --request-file PATH | --generate-skeleton)
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `<UUID>` | positional | Required unless --generate-skeleton (the template doesn't need a specific resource). |
+| `--request JSON` | string | Request body as inline JSON. |
+| `--request-file PATH` | path | Read the request body from a JSON or YAML file. |
+| `--generate-skeleton [FORMAT]` | json|yaml | Print a fillable template and exit. |
+
+## Examples
+
+```bash
+waldur-cli openstack instance set-metadata --generate-skeleton
+```
+
+```bash
+waldur-cli openstack instance set-metadata <uuid> --request '{"metadata":{}}'
+```
 
 ## Global options
 
@@ -164233,6 +165563,42 @@ Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and 
 
 ---
 
+### `waldur-cli openstack network create-subnet`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/network-create-subnet.md -->
+
+# `waldur-cli openstack network create-subnet`
+
+Create subnet openstack networks.
+
+## Usage
+
+```bash
+waldur-cli openstack network create-subnet <UUID> (--request JSON | --request-file PATH | --generate-skeleton)
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `<UUID>` | positional | Required unless --generate-skeleton (the template doesn't need a specific resource). |
+| `--request JSON` | string | Request body as inline JSON. |
+| `--request-file PATH` | path | Read the request body from a JSON or YAML file. |
+| `--generate-skeleton [FORMAT]` | json|yaml | Print a fillable template and exit. |
+
+## Examples
+
+```bash
+waldur-cli openstack network create-subnet --generate-skeleton
+```
+
+```bash
+waldur-cli openstack network create-subnet <uuid> --request '{"allocation_pools":null,"cidr":null,"description":null,"disable_gateway":null,"dns_nameservers":null,"gateway_ip":null,"host_routes":null,"ipv6_address_mode":null,"ipv6_ra_mode":null,"name":"","router":null,"skip_router_connection":null}'
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
 ### `waldur-cli openstack network delete`
 <!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/network-delete.md -->
 
@@ -164326,7 +165692,7 @@ waldur-cli openstack network list [OPTIONS]
 | Flag | Type | Description |
 | --- | --- | --- |
 | `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `backend_id` (string), `can_manage` (boolean), `customer` (string), `customer_abbreviation` (string), `customer_name` (string), `customer_native_name` (string), `customer_uuid` (string), `description` (string), `direct_only` (boolean), `external_ip` (string), `is_external` (boolean), `name` (string), `name_exact` (string), `project` (string), `project_name` (string), `project_uuid` (string), `rbac_only` (boolean), `service_settings_name` (string), `service_settings_uuid` (string), `state` (string), `tenant` (string), `tenant_uuid` (string), `type` (string). |
-| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: access_url, backend_id, created, customer, customer_abbreviation, customer_name, customer_native_name, customer_uuid, description, error_message, error_traceback, is_external, is_limit_based, is_usage_based, marketplace_category_name, marketplace_category_uuid, marketplace_offering_name, marketplace_offering_plugin_options, marketplace_offering_type, marketplace_offering_uuid, marketplace_plan_uuid, marketplace_resource_state, marketplace_resource_uuid, modified, mtu, name, port_security_enabled, project, project_name, project_uuid, rbac_policies, resource_type, segmentation_id, service_name, service_settings, service_settings_error_message, service_settings_state, service_settings_uuid, state, subnets, tenant, tenant_name, tenant_uuid, type, url, uuid. |
+| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: access_url, backend_id, created, customer, customer_abbreviation, customer_name, customer_native_name, customer_uuid, description, error_message, error_traceback, is_external, is_limit_based, is_usage_based, marketplace_category_name, marketplace_category_uuid, marketplace_offering_name, marketplace_offering_plugin_options, marketplace_offering_type, marketplace_offering_uuid, marketplace_plan_uuid, marketplace_resource_state, marketplace_resource_uuid, modified, mtu, name, port_security_enabled, project, project_name, project_uuid, rbac_policies, resource_type, segmentation_id, service_name, service_settings, service_settings_error_message, service_settings_state, service_settings_uuid, state, subnets, tenant, tenant_is_managed, tenant_name, tenant_uuid, type, url, uuid. |
 | `--jmespath EXPR` | string | Reshape the already-fetched result client-side (https://jmespath.org). |
 | `--limit N` | integer | Stop after this many items. |
 | `--format FORMAT` | string | table, json, tsv, toon, or ndjson. |
@@ -164342,6 +165708,116 @@ Project just the columns you need, client-side:
 ```bash
 waldur-cli openstack network list --jmespath '[].[uuid, name]'
 ```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack network set-mtu`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/network-set-mtu.md -->
+
+# `waldur-cli openstack network set-mtu`
+
+Set mtu openstack networks.
+
+## Usage
+
+```bash
+waldur-cli openstack network set-mtu <UUID> (--request JSON | --request-file PATH | --generate-skeleton)
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `<UUID>` | positional | Required unless --generate-skeleton (the template doesn't need a specific resource). |
+| `--request JSON` | string | Request body as inline JSON. |
+| `--request-file PATH` | path | Read the request body from a JSON or YAML file. |
+| `--generate-skeleton [FORMAT]` | json|yaml | Print a fillable template and exit. |
+
+## Examples
+
+```bash
+waldur-cli openstack network set-mtu --generate-skeleton
+```
+
+```bash
+waldur-cli openstack network set-mtu <uuid> --request '{"mtu":0}'
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack network set-ok`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/network-set-ok.md -->
+
+# `waldur-cli openstack network set-ok`
+
+Set ok openstack networks. Batch-capable: pass several UUIDs, or omit them and pipe UUIDs in on stdin (one per line -- a bare UUID or a JSON object with a `uuid` field, so `list --format ndjson` composes directly). One failure doesn't stop the rest; the command exits non-zero afterward if any item failed.
+
+## Usage
+
+```bash
+waldur-cli openstack network set-ok [UUID]...
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `[UUID]...` | positional, 0 or more | uuid(s) of the resource. Reads from stdin if omitted. |
+
+## Examples
+
+```bash
+waldur-cli openstack network set-ok <uuid>
+```
+
+Several at once:
+
+```bash
+waldur-cli openstack network set-ok <uuid-1> <uuid-2>
+```
+
+(sends a bodyless POST to `/api/openstack-networks/{uuid}/set_ok/` for each)
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack network unlink`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/network-unlink.md -->
+
+# `waldur-cli openstack network unlink`
+
+Unlink openstack networks. Batch-capable: pass several UUIDs, or omit them and pipe UUIDs in on stdin (one per line -- a bare UUID or a JSON object with a `uuid` field, so `list --format ndjson` composes directly). One failure doesn't stop the rest; the command exits non-zero afterward if any item failed.
+
+## Usage
+
+```bash
+waldur-cli openstack network unlink [UUID]...
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `[UUID]...` | positional, 0 or more | uuid(s) of the resource. Reads from stdin if omitted. |
+
+## Examples
+
+```bash
+waldur-cli openstack network unlink <uuid>
+```
+
+Several at once:
+
+```bash
+waldur-cli openstack network unlink <uuid-1> <uuid-2>
+```
+
+(sends a bodyless POST to `/api/openstack-networks/{uuid}/unlink/` for each)
 
 ## Global options
 
@@ -164381,6 +165857,1007 @@ Then fill it in and submit (only the fields you're changing need a value -- `nul
 
 ```bash
 waldur-cli openstack network update <uuid> --request '{"description":null,"name":""}'
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack network wait`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/network-wait.md -->
+
+# `waldur-cli openstack network wait`
+
+Poll openstack networks until a `--jmespath` condition against it stops evaluating to `false`/`null`, or error on timeout. Client-side polling -- Waldur's API has no server-side watch/push mechanism.
+
+## Usage
+
+```bash
+waldur-cli openstack network wait <UUID> --jmespath EXPR [OPTIONS]
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `<UUID>` | positional, required | uuid of the resource. |
+| `--jmespath EXPR` | string, required | Condition to poll for, evaluated against the fetched object on every poll. |
+| `--timeout N` | integer | Seconds to wait for the condition before giving up (default 600). |
+| `--interval N` | integer | Seconds between polls (default 3). |
+
+## Examples
+
+```bash
+waldur-cli openstack network wait <uuid> --jmespath "state=='OK'"
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack port create`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/port-create.md -->
+
+# `waldur-cli openstack port create`
+
+Create openstack ports.
+
+## Usage
+
+```bash
+waldur-cli openstack port create (--request JSON | --request-file PATH | --generate-skeleton)
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `--request JSON` | string | Request body as inline JSON. |
+| `--request-file PATH` | path | Read the request body from a JSON or YAML file. |
+| `--generate-skeleton [FORMAT]` | json|yaml | Print a fillable template and exit, instead of sending a request. |
+
+## Examples
+
+See the fillable template first:
+
+```bash
+waldur-cli openstack port create --generate-skeleton
+```
+
+Then fill it in and submit:
+
+```bash
+waldur-cli openstack port create --request '{"description":null,"fixed_ips":null,"mac_address":null,"name":"","network":null,"port_security_enabled":null,"security_groups":null,"target_tenant":null}'
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack port delete`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/port-delete.md -->
+
+# `waldur-cli openstack port delete`
+
+Delete openstack ports. Batch-capable: pass several UUIDs, or omit them and pipe UUIDs in on stdin (one per line -- a bare UUID or a JSON object with a `uuid` field, so `list --format ndjson` composes directly). One failure doesn't stop the rest; the command exits non-zero afterward if any item failed.
+
+## Usage
+
+```bash
+waldur-cli openstack port delete [UUID]...
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `[UUID]...` | positional, 0 or more | uuid(s) of the resource. Reads from stdin if omitted. |
+
+## Examples
+
+```bash
+waldur-cli openstack port delete <uuid>
+```
+
+Several at once:
+
+```bash
+waldur-cli openstack port delete <uuid-1> <uuid-2>
+```
+
+From a filtered list, without an intermediate `jq`:
+
+```bash
+waldur-cli openstack port list --format ndjson --filter name_exact=example | waldur-cli openstack port delete
+```
+
+Preview without deleting:
+
+```bash
+waldur-cli openstack port delete <uuid> --dry-run
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack port disable-port-security`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/port-disable-port-security.md -->
+
+# `waldur-cli openstack port disable-port-security`
+
+Disable port security openstack ports. Batch-capable: pass several UUIDs, or omit them and pipe UUIDs in on stdin (one per line -- a bare UUID or a JSON object with a `uuid` field, so `list --format ndjson` composes directly). One failure doesn't stop the rest; the command exits non-zero afterward if any item failed.
+
+## Usage
+
+```bash
+waldur-cli openstack port disable-port-security [UUID]...
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `[UUID]...` | positional, 0 or more | uuid(s) of the resource. Reads from stdin if omitted. |
+
+## Examples
+
+```bash
+waldur-cli openstack port disable-port-security <uuid>
+```
+
+Several at once:
+
+```bash
+waldur-cli openstack port disable-port-security <uuid-1> <uuid-2>
+```
+
+(sends a bodyless POST to `/api/openstack-ports/{uuid}/disable_port_security/` for each)
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack port disable-port`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/port-disable-port.md -->
+
+# `waldur-cli openstack port disable-port`
+
+Disable port openstack ports. Batch-capable: pass several UUIDs, or omit them and pipe UUIDs in on stdin (one per line -- a bare UUID or a JSON object with a `uuid` field, so `list --format ndjson` composes directly). One failure doesn't stop the rest; the command exits non-zero afterward if any item failed.
+
+## Usage
+
+```bash
+waldur-cli openstack port disable-port [UUID]...
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `[UUID]...` | positional, 0 or more | uuid(s) of the resource. Reads from stdin if omitted. |
+
+## Examples
+
+```bash
+waldur-cli openstack port disable-port <uuid>
+```
+
+Several at once:
+
+```bash
+waldur-cli openstack port disable-port <uuid-1> <uuid-2>
+```
+
+(sends a bodyless POST to `/api/openstack-ports/{uuid}/disable_port/` for each)
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack port enable-port-security`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/port-enable-port-security.md -->
+
+# `waldur-cli openstack port enable-port-security`
+
+Enable port security openstack ports. Batch-capable: pass several UUIDs, or omit them and pipe UUIDs in on stdin (one per line -- a bare UUID or a JSON object with a `uuid` field, so `list --format ndjson` composes directly). One failure doesn't stop the rest; the command exits non-zero afterward if any item failed.
+
+## Usage
+
+```bash
+waldur-cli openstack port enable-port-security [UUID]...
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `[UUID]...` | positional, 0 or more | uuid(s) of the resource. Reads from stdin if omitted. |
+
+## Examples
+
+```bash
+waldur-cli openstack port enable-port-security <uuid>
+```
+
+Several at once:
+
+```bash
+waldur-cli openstack port enable-port-security <uuid-1> <uuid-2>
+```
+
+(sends a bodyless POST to `/api/openstack-ports/{uuid}/enable_port_security/` for each)
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack port enable-port`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/port-enable-port.md -->
+
+# `waldur-cli openstack port enable-port`
+
+Enable port openstack ports. Batch-capable: pass several UUIDs, or omit them and pipe UUIDs in on stdin (one per line -- a bare UUID or a JSON object with a `uuid` field, so `list --format ndjson` composes directly). One failure doesn't stop the rest; the command exits non-zero afterward if any item failed.
+
+## Usage
+
+```bash
+waldur-cli openstack port enable-port [UUID]...
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `[UUID]...` | positional, 0 or more | uuid(s) of the resource. Reads from stdin if omitted. |
+
+## Examples
+
+```bash
+waldur-cli openstack port enable-port <uuid>
+```
+
+Several at once:
+
+```bash
+waldur-cli openstack port enable-port <uuid-1> <uuid-2>
+```
+
+(sends a bodyless POST to `/api/openstack-ports/{uuid}/enable_port/` for each)
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack port get`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/port-get.md -->
+
+# `waldur-cli openstack port get`
+
+Get openstack ports.
+
+## Usage
+
+```bash
+waldur-cli openstack port get <UUID> [OPTIONS]
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `<UUID>` | positional, required | uuid of the resource. |
+| `--format FORMAT` | string | table, json, tsv, toon, or ndjson. |
+
+## Examples
+
+```bash
+waldur-cli openstack port get <uuid> --format json
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack port list`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/port-list.md -->
+
+# `waldur-cli openstack port list`
+
+List openstack ports.
+
+## Usage
+
+```bash
+waldur-cli openstack port list [OPTIONS]
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `admin_state_up` (boolean), `backend_id` (string), `device_id` (string), `device_owner` (string), `exclude_subnet_uuids` (string), `fixed_ips` (string), `has_device_owner` (boolean), `mac_address` (string), `name` (string), `name_exact` (string), `network_name` (string), `network_uuid` (string), `query` (string), `status` (string), `tenant` (string), `tenant_uuid` (string). |
+| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: access_url, admin_state_up, allowed_address_pairs, backend_id, created, customer, customer_abbreviation, customer_name, customer_native_name, customer_uuid, description, device_id, device_owner, error_message, error_traceback, fixed_ips, floating_ip_addresses, floating_ips, is_limit_based, is_usage_based, mac_address, marketplace_category_name, marketplace_category_uuid, marketplace_offering_name, marketplace_offering_plugin_options, marketplace_offering_type, marketplace_offering_uuid, marketplace_plan_uuid, marketplace_resource_state, marketplace_resource_uuid, modified, name, network, network_name, network_uuid, port_security_enabled, project, project_name, project_uuid, resource_type, security_groups, service_name, service_settings, service_settings_error_message, service_settings_state, service_settings_uuid, state, status, target_tenant, tenant, tenant_name, tenant_uuid, url, uuid. |
+| `--order FIELDS` | string | Sort server-side (comma-separated, `-` prefix for descending). Valid: -admin_state_up, -created, -device_owner, -instance_name, -mac_address, -name, -network_name, -status, -subnet_name, admin_state_up, created, device_owner, instance_name, mac_address, name, network_name, status, subnet_name. |
+| `--jmespath EXPR` | string | Reshape the already-fetched result client-side (https://jmespath.org). |
+| `--limit N` | integer | Stop after this many items. |
+| `--format FORMAT` | string | table, json, tsv, toon, or ndjson. |
+
+## Examples
+
+```bash
+waldur-cli openstack port list --filter name_exact=example --fields uuid,name --format json
+```
+
+Project just the columns you need, client-side:
+
+```bash
+waldur-cli openstack port list --jmespath '[].[uuid, name]'
+```
+
+Smallest/first result matching a filter, sorted server-side:
+
+```bash
+waldur-cli openstack port list --order admin_state_up --limit 1
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack port set-allowed-address-pairs`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/port-set-allowed-address-pairs.md -->
+
+# `waldur-cli openstack port set-allowed-address-pairs`
+
+Set allowed address pairs openstack ports.
+
+## Usage
+
+```bash
+waldur-cli openstack port set-allowed-address-pairs <UUID> (--request JSON | --request-file PATH | --generate-skeleton)
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `<UUID>` | positional | Required unless --generate-skeleton (the template doesn't need a specific resource). |
+| `--request JSON` | string | Request body as inline JSON. |
+| `--request-file PATH` | path | Read the request body from a JSON or YAML file. |
+| `--generate-skeleton [FORMAT]` | json|yaml | Print a fillable template and exit. |
+
+## Examples
+
+```bash
+waldur-cli openstack port set-allowed-address-pairs --generate-skeleton
+```
+
+```bash
+waldur-cli openstack port set-allowed-address-pairs <uuid> --request '{"allowed_address_pairs":[{"ip_address":"","mac_address":null}]}'
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack port set-ok`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/port-set-ok.md -->
+
+# `waldur-cli openstack port set-ok`
+
+Set ok openstack ports. Batch-capable: pass several UUIDs, or omit them and pipe UUIDs in on stdin (one per line -- a bare UUID or a JSON object with a `uuid` field, so `list --format ndjson` composes directly). One failure doesn't stop the rest; the command exits non-zero afterward if any item failed.
+
+## Usage
+
+```bash
+waldur-cli openstack port set-ok [UUID]...
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `[UUID]...` | positional, 0 or more | uuid(s) of the resource. Reads from stdin if omitted. |
+
+## Examples
+
+```bash
+waldur-cli openstack port set-ok <uuid>
+```
+
+Several at once:
+
+```bash
+waldur-cli openstack port set-ok <uuid-1> <uuid-2>
+```
+
+(sends a bodyless POST to `/api/openstack-ports/{uuid}/set_ok/` for each)
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack port unlink`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/port-unlink.md -->
+
+# `waldur-cli openstack port unlink`
+
+Unlink openstack ports. Batch-capable: pass several UUIDs, or omit them and pipe UUIDs in on stdin (one per line -- a bare UUID or a JSON object with a `uuid` field, so `list --format ndjson` composes directly). One failure doesn't stop the rest; the command exits non-zero afterward if any item failed.
+
+## Usage
+
+```bash
+waldur-cli openstack port unlink [UUID]...
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `[UUID]...` | positional, 0 or more | uuid(s) of the resource. Reads from stdin if omitted. |
+
+## Examples
+
+```bash
+waldur-cli openstack port unlink <uuid>
+```
+
+Several at once:
+
+```bash
+waldur-cli openstack port unlink <uuid-1> <uuid-2>
+```
+
+(sends a bodyless POST to `/api/openstack-ports/{uuid}/unlink/` for each)
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack port update-port-ip`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/port-update-port-ip.md -->
+
+# `waldur-cli openstack port update-port-ip`
+
+Update port ip openstack ports.
+
+## Usage
+
+```bash
+waldur-cli openstack port update-port-ip <UUID> (--request JSON | --request-file PATH | --generate-skeleton)
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `<UUID>` | positional | Required unless --generate-skeleton (the template doesn't need a specific resource). |
+| `--request JSON` | string | Request body as inline JSON. |
+| `--request-file PATH` | path | Read the request body from a JSON or YAML file. |
+| `--generate-skeleton [FORMAT]` | json|yaml | Print a fillable template and exit. |
+
+## Examples
+
+```bash
+waldur-cli openstack port update-port-ip --generate-skeleton
+```
+
+```bash
+waldur-cli openstack port update-port-ip <uuid> --request '{"ip_address":"","subnet":""}'
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack port update-security-groups`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/port-update-security-groups.md -->
+
+# `waldur-cli openstack port update-security-groups`
+
+Update security groups openstack ports.
+
+## Usage
+
+```bash
+waldur-cli openstack port update-security-groups <UUID> (--request JSON | --request-file PATH | --generate-skeleton)
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `<UUID>` | positional | Required unless --generate-skeleton (the template doesn't need a specific resource). |
+| `--request JSON` | string | Request body as inline JSON. |
+| `--request-file PATH` | path | Read the request body from a JSON or YAML file. |
+| `--generate-skeleton [FORMAT]` | json|yaml | Print a fillable template and exit. |
+
+## Examples
+
+```bash
+waldur-cli openstack port update-security-groups --generate-skeleton
+```
+
+```bash
+waldur-cli openstack port update-security-groups <uuid> --request '{"security_groups":[""]}'
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack port update`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/port-update.md -->
+
+# `waldur-cli openstack port update`
+
+Update openstack ports.
+
+## Usage
+
+```bash
+waldur-cli openstack port update <UUID> (--request JSON | --request-file PATH | --generate-skeleton)
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `<UUID>` | positional | Required unless --generate-skeleton (the template doesn't need a specific resource). |
+| `--request JSON` | string | Request body as inline JSON. |
+| `--request-file PATH` | path | Read the request body from a JSON or YAML file. |
+| `--generate-skeleton [FORMAT]` | json|yaml | Print a fillable template and exit, instead of sending a request. |
+
+## Examples
+
+See the fillable template first:
+
+```bash
+waldur-cli openstack port update --generate-skeleton
+```
+
+Then fill it in and submit (only the fields you're changing need a value -- `null` fields in the template are omitted, not sent literally):
+
+```bash
+waldur-cli openstack port update <uuid> --request '{"description":null,"fixed_ips":null,"mac_address":null,"name":"","network":null,"port_security_enabled":null,"security_groups":null,"target_tenant":null}'
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack port wait`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/port-wait.md -->
+
+# `waldur-cli openstack port wait`
+
+Poll openstack ports until a `--jmespath` condition against it stops evaluating to `false`/`null`, or error on timeout. Client-side polling -- Waldur's API has no server-side watch/push mechanism.
+
+## Usage
+
+```bash
+waldur-cli openstack port wait <UUID> --jmespath EXPR [OPTIONS]
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `<UUID>` | positional, required | uuid of the resource. |
+| `--jmespath EXPR` | string, required | Condition to poll for, evaluated against the fetched object on every poll. |
+| `--timeout N` | integer | Seconds to wait for the condition before giving up (default 600). |
+| `--interval N` | integer | Seconds between polls (default 3). |
+
+## Examples
+
+```bash
+waldur-cli openstack port wait <uuid> --jmespath "state=='OK'"
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack router add-router-interface`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/router-add-router-interface.md -->
+
+# `waldur-cli openstack router add-router-interface`
+
+Add router interface openstack routers.
+
+## Usage
+
+```bash
+waldur-cli openstack router add-router-interface <UUID> (--request JSON | --request-file PATH | --generate-skeleton)
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `<UUID>` | positional | Required unless --generate-skeleton (the template doesn't need a specific resource). |
+| `--request JSON` | string | Request body as inline JSON. |
+| `--request-file PATH` | path | Read the request body from a JSON or YAML file. |
+| `--generate-skeleton [FORMAT]` | json|yaml | Print a fillable template and exit. |
+
+## Examples
+
+```bash
+waldur-cli openstack router add-router-interface --generate-skeleton
+```
+
+```bash
+waldur-cli openstack router add-router-interface <uuid> --request '{"port":null,"subnet":null}'
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack router create`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/router-create.md -->
+
+# `waldur-cli openstack router create`
+
+Create openstack routers.
+
+## Usage
+
+```bash
+waldur-cli openstack router create (--request JSON | --request-file PATH | --generate-skeleton)
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `--request JSON` | string | Request body as inline JSON. |
+| `--request-file PATH` | path | Read the request body from a JSON or YAML file. |
+| `--generate-skeleton [FORMAT]` | json|yaml | Print a fillable template and exit, instead of sending a request. |
+
+## Examples
+
+See the fillable template first:
+
+```bash
+waldur-cli openstack router create --generate-skeleton
+```
+
+Then fill it in and submit:
+
+```bash
+waldur-cli openstack router create --request '{"name":"","tenant":""}'
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack router delete`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/router-delete.md -->
+
+# `waldur-cli openstack router delete`
+
+Delete openstack routers. Batch-capable: pass several UUIDs, or omit them and pipe UUIDs in on stdin (one per line -- a bare UUID or a JSON object with a `uuid` field, so `list --format ndjson` composes directly). One failure doesn't stop the rest; the command exits non-zero afterward if any item failed.
+
+## Usage
+
+```bash
+waldur-cli openstack router delete [UUID]...
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `[UUID]...` | positional, 0 or more | uuid(s) of the resource. Reads from stdin if omitted. |
+
+## Examples
+
+```bash
+waldur-cli openstack router delete <uuid>
+```
+
+Several at once:
+
+```bash
+waldur-cli openstack router delete <uuid-1> <uuid-2>
+```
+
+From a filtered list, without an intermediate `jq`:
+
+```bash
+waldur-cli openstack router list --format ndjson --filter state=OK | waldur-cli openstack router delete
+```
+
+Preview without deleting:
+
+```bash
+waldur-cli openstack router delete <uuid> --dry-run
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack router get`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/router-get.md -->
+
+# `waldur-cli openstack router get`
+
+Get openstack routers.
+
+## Usage
+
+```bash
+waldur-cli openstack router get <UUID> [OPTIONS]
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `<UUID>` | positional, required | uuid of the resource. |
+| `--format FORMAT` | string | table, json, tsv, toon, or ndjson. |
+
+## Examples
+
+```bash
+waldur-cli openstack router get <uuid> --format json
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack router list`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/router-list.md -->
+
+# `waldur-cli openstack router list`
+
+List openstack routers.
+
+## Usage
+
+```bash
+waldur-cli openstack router list [OPTIONS]
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `name` (string), `name_exact` (string), `state` (string), `tenant` (string), `tenant_uuid` (string). |
+| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: access_url, backend_id, created, customer, customer_abbreviation, customer_name, customer_native_name, customer_uuid, description, enable_snat, error_message, error_traceback, external_fixed_ips, external_network_id, external_network_name, external_network_uuid, fixed_ips, has_external_gateway, is_limit_based, is_usage_based, marketplace_category_name, marketplace_category_uuid, marketplace_offering_name, marketplace_offering_plugin_options, marketplace_offering_type, marketplace_offering_uuid, marketplace_plan_uuid, marketplace_resource_state, marketplace_resource_uuid, modified, name, offering_external_ips, ports, project, project_name, project_uuid, resource_type, routes, service_name, service_settings, service_settings_error_message, service_settings_state, service_settings_uuid, state, tenant, tenant_name, tenant_uuid, url, uuid. |
+| `--jmespath EXPR` | string | Reshape the already-fetched result client-side (https://jmespath.org). |
+| `--limit N` | integer | Stop after this many items. |
+| `--format FORMAT` | string | table, json, tsv, toon, or ndjson. |
+
+## Examples
+
+```bash
+waldur-cli openstack router list --filter state=OK --fields uuid,name --format json
+```
+
+Project just the columns you need, client-side:
+
+```bash
+waldur-cli openstack router list --jmespath '[].[uuid, name]'
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack router remove-external-gateway`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/router-remove-external-gateway.md -->
+
+# `waldur-cli openstack router remove-external-gateway`
+
+Remove external gateway openstack routers. Batch-capable: pass several UUIDs, or omit them and pipe UUIDs in on stdin (one per line -- a bare UUID or a JSON object with a `uuid` field, so `list --format ndjson` composes directly). One failure doesn't stop the rest; the command exits non-zero afterward if any item failed.
+
+## Usage
+
+```bash
+waldur-cli openstack router remove-external-gateway [UUID]...
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `[UUID]...` | positional, 0 or more | uuid(s) of the resource. Reads from stdin if omitted. |
+
+## Examples
+
+```bash
+waldur-cli openstack router remove-external-gateway <uuid>
+```
+
+Several at once:
+
+```bash
+waldur-cli openstack router remove-external-gateway <uuid-1> <uuid-2>
+```
+
+(sends a bodyless POST to `/api/openstack-routers/{uuid}/remove_external_gateway/` for each)
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack router remove-router-interface`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/router-remove-router-interface.md -->
+
+# `waldur-cli openstack router remove-router-interface`
+
+Remove router interface openstack routers.
+
+## Usage
+
+```bash
+waldur-cli openstack router remove-router-interface <UUID> (--request JSON | --request-file PATH | --generate-skeleton)
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `<UUID>` | positional | Required unless --generate-skeleton (the template doesn't need a specific resource). |
+| `--request JSON` | string | Request body as inline JSON. |
+| `--request-file PATH` | path | Read the request body from a JSON or YAML file. |
+| `--generate-skeleton [FORMAT]` | json|yaml | Print a fillable template and exit. |
+
+## Examples
+
+```bash
+waldur-cli openstack router remove-router-interface --generate-skeleton
+```
+
+```bash
+waldur-cli openstack router remove-router-interface <uuid> --request '{"port":null,"subnet":null}'
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack router set-external-gateway`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/router-set-external-gateway.md -->
+
+# `waldur-cli openstack router set-external-gateway`
+
+Set external gateway openstack routers.
+
+## Usage
+
+```bash
+waldur-cli openstack router set-external-gateway <UUID> (--request JSON | --request-file PATH | --generate-skeleton)
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `<UUID>` | positional | Required unless --generate-skeleton (the template doesn't need a specific resource). |
+| `--request JSON` | string | Request body as inline JSON. |
+| `--request-file PATH` | path | Read the request body from a JSON or YAML file. |
+| `--generate-skeleton [FORMAT]` | json|yaml | Print a fillable template and exit. |
+
+## Examples
+
+```bash
+waldur-cli openstack router set-external-gateway --generate-skeleton
+```
+
+```bash
+waldur-cli openstack router set-external-gateway <uuid> --request '{"enable_snat":null,"external_fixed_ips":null,"external_network_id":""}'
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack router set-ok`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/router-set-ok.md -->
+
+# `waldur-cli openstack router set-ok`
+
+Set ok openstack routers. Batch-capable: pass several UUIDs, or omit them and pipe UUIDs in on stdin (one per line -- a bare UUID or a JSON object with a `uuid` field, so `list --format ndjson` composes directly). One failure doesn't stop the rest; the command exits non-zero afterward if any item failed.
+
+## Usage
+
+```bash
+waldur-cli openstack router set-ok [UUID]...
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `[UUID]...` | positional, 0 or more | uuid(s) of the resource. Reads from stdin if omitted. |
+
+## Examples
+
+```bash
+waldur-cli openstack router set-ok <uuid>
+```
+
+Several at once:
+
+```bash
+waldur-cli openstack router set-ok <uuid-1> <uuid-2>
+```
+
+(sends a bodyless POST to `/api/openstack-routers/{uuid}/set_ok/` for each)
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack router set-routes`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/router-set-routes.md -->
+
+# `waldur-cli openstack router set-routes`
+
+Set routes openstack routers.
+
+## Usage
+
+```bash
+waldur-cli openstack router set-routes <UUID> (--request JSON | --request-file PATH | --generate-skeleton)
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `<UUID>` | positional | Required unless --generate-skeleton (the template doesn't need a specific resource). |
+| `--request JSON` | string | Request body as inline JSON. |
+| `--request-file PATH` | path | Read the request body from a JSON or YAML file. |
+| `--generate-skeleton [FORMAT]` | json|yaml | Print a fillable template and exit. |
+
+## Examples
+
+```bash
+waldur-cli openstack router set-routes --generate-skeleton
+```
+
+```bash
+waldur-cli openstack router set-routes <uuid> --request '{"routes":[{"destination":"","nexthop":""}]}'
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack router wait`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/router-wait.md -->
+
+# `waldur-cli openstack router wait`
+
+Poll openstack routers until a `--jmespath` condition against it stops evaluating to `false`/`null`, or error on timeout. Client-side polling -- Waldur's API has no server-side watch/push mechanism.
+
+## Usage
+
+```bash
+waldur-cli openstack router wait <UUID> --jmespath EXPR [OPTIONS]
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `<UUID>` | positional, required | uuid of the resource. |
+| `--jmespath EXPR` | string, required | Condition to poll for, evaluated against the fetched object on every poll. |
+| `--timeout N` | integer | Seconds to wait for the condition before giving up (default 600). |
+| `--interval N` | integer | Seconds between polls (default 3). |
+
+## Examples
+
+```bash
+waldur-cli openstack router wait <uuid> --jmespath "state=='OK'"
 ```
 
 ## Global options
@@ -164482,7 +166959,7 @@ waldur-cli openstack security-group list [OPTIONS]
 | Flag | Type | Description |
 | --- | --- | --- |
 | `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `backend_id` (string), `can_manage` (boolean), `customer` (string), `customer_abbreviation` (string), `customer_name` (string), `customer_native_name` (string), `customer_uuid` (string), `description` (string), `external_ip` (string), `name` (string), `name_exact` (string), `project` (string), `project_name` (string), `project_uuid` (string), `query` (string), `service_settings_name` (string), `service_settings_uuid` (string), `state` (string), `tenant` (string), `tenant_uuid` (string). |
-| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: access_url, backend_id, created, customer, customer_abbreviation, customer_name, customer_native_name, customer_uuid, description, error_message, error_traceback, is_limit_based, is_usage_based, marketplace_category_name, marketplace_category_uuid, marketplace_offering_name, marketplace_offering_plugin_options, marketplace_offering_type, marketplace_offering_uuid, marketplace_plan_uuid, marketplace_resource_state, marketplace_resource_uuid, modified, name, project, project_name, project_uuid, resource_type, rules, service_name, service_settings, service_settings_error_message, service_settings_state, service_settings_uuid, state, tenant, tenant_name, tenant_uuid, url, uuid. |
+| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: access_url, backend_id, created, customer, customer_abbreviation, customer_name, customer_native_name, customer_uuid, description, error_message, error_traceback, instance_count, is_limit_based, is_usage_based, marketplace_category_name, marketplace_category_uuid, marketplace_offering_name, marketplace_offering_plugin_options, marketplace_offering_type, marketplace_offering_uuid, marketplace_plan_uuid, marketplace_resource_state, marketplace_resource_uuid, modified, name, project, project_name, project_uuid, resource_type, rules, service_name, service_settings, service_settings_error_message, service_settings_state, service_settings_uuid, state, tenant, tenant_name, tenant_uuid, url, uuid. |
 | `--jmespath EXPR` | string | Reshape the already-fetched result client-side (https://jmespath.org). |
 | `--limit N` | integer | Stop after this many items. |
 | `--format FORMAT` | string | table, json, tsv, toon, or ndjson. |
@@ -164498,6 +166975,116 @@ Project just the columns you need, client-side:
 ```bash
 waldur-cli openstack security-group list --jmespath '[].[uuid, name]'
 ```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack security-group set-ok`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/security-group-set-ok.md -->
+
+# `waldur-cli openstack security-group set-ok`
+
+Set ok openstack security groups. Batch-capable: pass several UUIDs, or omit them and pipe UUIDs in on stdin (one per line -- a bare UUID or a JSON object with a `uuid` field, so `list --format ndjson` composes directly). One failure doesn't stop the rest; the command exits non-zero afterward if any item failed.
+
+## Usage
+
+```bash
+waldur-cli openstack security-group set-ok [UUID]...
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `[UUID]...` | positional, 0 or more | uuid(s) of the resource. Reads from stdin if omitted. |
+
+## Examples
+
+```bash
+waldur-cli openstack security-group set-ok <uuid>
+```
+
+Several at once:
+
+```bash
+waldur-cli openstack security-group set-ok <uuid-1> <uuid-2>
+```
+
+(sends a bodyless POST to `/api/openstack-security-groups/{uuid}/set_ok/` for each)
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack security-group set-rules`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/security-group-set-rules.md -->
+
+# `waldur-cli openstack security-group set-rules`
+
+Set rules openstack security groups.
+
+## Usage
+
+```bash
+waldur-cli openstack security-group set-rules <UUID> (--request JSON | --request-file PATH | --generate-skeleton)
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `<UUID>` | positional | Required unless --generate-skeleton (the template doesn't need a specific resource). |
+| `--request JSON` | string | Request body as inline JSON. |
+| `--request-file PATH` | path | Read the request body from a JSON or YAML file. |
+| `--generate-skeleton [FORMAT]` | json|yaml | Print a fillable template and exit. |
+
+## Examples
+
+```bash
+waldur-cli openstack security-group set-rules --generate-skeleton
+```
+
+```bash
+waldur-cli openstack security-group set-rules <uuid> --request '[{"cidr":null,"description":null,"direction":null,"ethertype":null,"from_port":null,"protocol":null,"remote_group":null,"to_port":null}]'
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack security-group unlink`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/security-group-unlink.md -->
+
+# `waldur-cli openstack security-group unlink`
+
+Unlink openstack security groups. Batch-capable: pass several UUIDs, or omit them and pipe UUIDs in on stdin (one per line -- a bare UUID or a JSON object with a `uuid` field, so `list --format ndjson` composes directly). One failure doesn't stop the rest; the command exits non-zero afterward if any item failed.
+
+## Usage
+
+```bash
+waldur-cli openstack security-group unlink [UUID]...
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `[UUID]...` | positional, 0 or more | uuid(s) of the resource. Reads from stdin if omitted. |
+
+## Examples
+
+```bash
+waldur-cli openstack security-group unlink <uuid>
+```
+
+Several at once:
+
+```bash
+waldur-cli openstack security-group unlink <uuid-1> <uuid-2>
+```
+
+(sends a bodyless POST to `/api/openstack-security-groups/{uuid}/unlink/` for each)
 
 ## Global options
 
@@ -164538,6 +167125,75 @@ Then fill it in and submit (only the fields you're changing need a value -- `nul
 ```bash
 waldur-cli openstack security-group update <uuid> --request '{"description":null,"name":""}'
 ```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack security-group wait`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/security-group-wait.md -->
+
+# `waldur-cli openstack security-group wait`
+
+Poll openstack security groups until a `--jmespath` condition against it stops evaluating to `false`/`null`, or error on timeout. Client-side polling -- Waldur's API has no server-side watch/push mechanism.
+
+## Usage
+
+```bash
+waldur-cli openstack security-group wait <UUID> --jmespath EXPR [OPTIONS]
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `<UUID>` | positional, required | uuid of the resource. |
+| `--jmespath EXPR` | string, required | Condition to poll for, evaluated against the fetched object on every poll. |
+| `--timeout N` | integer | Seconds to wait for the condition before giving up (default 600). |
+| `--interval N` | integer | Seconds between polls (default 3). |
+
+## Examples
+
+```bash
+waldur-cli openstack security-group wait <uuid> --jmespath "state=='OK'"
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack subnet connect`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/subnet-connect.md -->
+
+# `waldur-cli openstack subnet connect`
+
+Connect openstack subnets. Batch-capable: pass several UUIDs, or omit them and pipe UUIDs in on stdin (one per line -- a bare UUID or a JSON object with a `uuid` field, so `list --format ndjson` composes directly). One failure doesn't stop the rest; the command exits non-zero afterward if any item failed.
+
+## Usage
+
+```bash
+waldur-cli openstack subnet connect [UUID]...
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `[UUID]...` | positional, 0 or more | uuid(s) of the resource. Reads from stdin if omitted. |
+
+## Examples
+
+```bash
+waldur-cli openstack subnet connect <uuid>
+```
+
+Several at once:
+
+```bash
+waldur-cli openstack subnet connect <uuid-1> <uuid-2>
+```
+
+(sends a bodyless POST to `/api/openstack-subnets/{uuid}/connect/` for each)
 
 ## Global options
 
@@ -164592,6 +167248,43 @@ Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and 
 
 ---
 
+### `waldur-cli openstack subnet disconnect`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/subnet-disconnect.md -->
+
+# `waldur-cli openstack subnet disconnect`
+
+Disconnect openstack subnets. Batch-capable: pass several UUIDs, or omit them and pipe UUIDs in on stdin (one per line -- a bare UUID or a JSON object with a `uuid` field, so `list --format ndjson` composes directly). One failure doesn't stop the rest; the command exits non-zero afterward if any item failed.
+
+## Usage
+
+```bash
+waldur-cli openstack subnet disconnect [UUID]...
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `[UUID]...` | positional, 0 or more | uuid(s) of the resource. Reads from stdin if omitted. |
+
+## Examples
+
+```bash
+waldur-cli openstack subnet disconnect <uuid>
+```
+
+Several at once:
+
+```bash
+waldur-cli openstack subnet disconnect <uuid-1> <uuid-2>
+```
+
+(sends a bodyless POST to `/api/openstack-subnets/{uuid}/disconnect/` for each)
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
 ### `waldur-cli openstack subnet get`
 <!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/subnet-get.md -->
 
@@ -164638,7 +167331,7 @@ waldur-cli openstack subnet list [OPTIONS]
 | Flag | Type | Description |
 | --- | --- | --- |
 | `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `backend_id` (string), `can_manage` (boolean), `customer` (string), `customer_abbreviation` (string), `customer_name` (string), `customer_native_name` (string), `customer_uuid` (string), `description` (string), `direct_only` (boolean), `enable_dhcp` (boolean), `external_ip` (string), `ip_version` (integer), `name` (string), `name_exact` (string), `network` (string), `network_uuid` (string), `project` (string), `project_name` (string), `project_uuid` (string), `rbac_only` (boolean), `service_settings_name` (string), `service_settings_uuid` (string), `state` (string), `tenant` (string), `tenant_uuid` (string). |
-| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: access_url, allocation_pools, backend_id, cidr, created, customer, customer_abbreviation, customer_name, customer_native_name, customer_uuid, description, disable_gateway, dns_nameservers, enable_dhcp, error_message, error_traceback, gateway_ip, host_routes, ip_version, is_connected, is_limit_based, is_usage_based, marketplace_category_name, marketplace_category_uuid, marketplace_offering_name, marketplace_offering_plugin_options, marketplace_offering_type, marketplace_offering_uuid, marketplace_plan_uuid, marketplace_resource_state, marketplace_resource_uuid, modified, name, network, network_name, port_security_enabled, project, project_name, project_uuid, resource_type, service_name, service_settings, service_settings_error_message, service_settings_state, service_settings_uuid, state, tenant, tenant_name, url, uuid. |
+| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: access_url, allocation_pools, backend_id, cidr, created, customer, customer_abbreviation, customer_name, customer_native_name, customer_uuid, description, disable_gateway, dns_nameservers, enable_dhcp, error_message, error_traceback, gateway_ip, host_routes, ip_version, ipv6_address_mode, ipv6_ra_mode, is_connected, is_limit_based, is_usage_based, marketplace_category_name, marketplace_category_uuid, marketplace_offering_name, marketplace_offering_plugin_options, marketplace_offering_type, marketplace_offering_uuid, marketplace_plan_uuid, marketplace_resource_state, marketplace_resource_uuid, modified, name, network, network_name, port_security_enabled, project, project_name, project_uuid, resource_type, router, router_name, router_uuid, service_name, service_settings, service_settings_error_message, service_settings_state, service_settings_uuid, skip_router_connection, state, tenant, tenant_is_managed, tenant_name, url, uuid. |
 | `--jmespath EXPR` | string | Reshape the already-fetched result client-side (https://jmespath.org). |
 | `--limit N` | integer | Stop after this many items. |
 | `--format FORMAT` | string | table, json, tsv, toon, or ndjson. |
@@ -164654,6 +167347,80 @@ Project just the columns you need, client-side:
 ```bash
 waldur-cli openstack subnet list --jmespath '[].[uuid, name]'
 ```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack subnet set-ok`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/subnet-set-ok.md -->
+
+# `waldur-cli openstack subnet set-ok`
+
+Set ok openstack subnets. Batch-capable: pass several UUIDs, or omit them and pipe UUIDs in on stdin (one per line -- a bare UUID or a JSON object with a `uuid` field, so `list --format ndjson` composes directly). One failure doesn't stop the rest; the command exits non-zero afterward if any item failed.
+
+## Usage
+
+```bash
+waldur-cli openstack subnet set-ok [UUID]...
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `[UUID]...` | positional, 0 or more | uuid(s) of the resource. Reads from stdin if omitted. |
+
+## Examples
+
+```bash
+waldur-cli openstack subnet set-ok <uuid>
+```
+
+Several at once:
+
+```bash
+waldur-cli openstack subnet set-ok <uuid-1> <uuid-2>
+```
+
+(sends a bodyless POST to `/api/openstack-subnets/{uuid}/set_ok/` for each)
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack subnet unlink`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/subnet-unlink.md -->
+
+# `waldur-cli openstack subnet unlink`
+
+Unlink openstack subnets. Batch-capable: pass several UUIDs, or omit them and pipe UUIDs in on stdin (one per line -- a bare UUID or a JSON object with a `uuid` field, so `list --format ndjson` composes directly). One failure doesn't stop the rest; the command exits non-zero afterward if any item failed.
+
+## Usage
+
+```bash
+waldur-cli openstack subnet unlink [UUID]...
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `[UUID]...` | positional, 0 or more | uuid(s) of the resource. Reads from stdin if omitted. |
+
+## Examples
+
+```bash
+waldur-cli openstack subnet unlink <uuid>
+```
+
+Several at once:
+
+```bash
+waldur-cli openstack subnet unlink <uuid-1> <uuid-2>
+```
+
+(sends a bodyless POST to `/api/openstack-subnets/{uuid}/unlink/` for each)
 
 ## Global options
 
@@ -164692,7 +167459,183 @@ waldur-cli openstack subnet update --generate-skeleton
 Then fill it in and submit (only the fields you're changing need a value -- `null` fields in the template are omitted, not sent literally):
 
 ```bash
-waldur-cli openstack subnet update <uuid> --request '{"allocation_pools":null,"cidr":null,"description":null,"disable_gateway":null,"dns_nameservers":null,"gateway_ip":null,"host_routes":null,"name":""}'
+waldur-cli openstack subnet update <uuid> --request '{"allocation_pools":null,"cidr":null,"description":null,"disable_gateway":null,"dns_nameservers":null,"gateway_ip":null,"host_routes":null,"ipv6_address_mode":null,"ipv6_ra_mode":null,"name":"","router":null,"skip_router_connection":null}'
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack subnet wait`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/subnet-wait.md -->
+
+# `waldur-cli openstack subnet wait`
+
+Poll openstack subnets until a `--jmespath` condition against it stops evaluating to `false`/`null`, or error on timeout. Client-side polling -- Waldur's API has no server-side watch/push mechanism.
+
+## Usage
+
+```bash
+waldur-cli openstack subnet wait <UUID> --jmespath EXPR [OPTIONS]
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `<UUID>` | positional, required | uuid of the resource. |
+| `--jmespath EXPR` | string, required | Condition to poll for, evaluated against the fetched object on every poll. |
+| `--timeout N` | integer | Seconds to wait for the condition before giving up (default 600). |
+| `--interval N` | integer | Seconds between polls (default 3). |
+
+## Examples
+
+```bash
+waldur-cli openstack subnet wait <uuid> --jmespath "state=='OK'"
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack tenant create-floating-ip`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/tenant-create-floating-ip.md -->
+
+# `waldur-cli openstack tenant create-floating-ip`
+
+Create floating ip openstack tenants.
+
+## Usage
+
+```bash
+waldur-cli openstack tenant create-floating-ip <UUID> (--request JSON | --request-file PATH | --generate-skeleton)
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `<UUID>` | positional | Required unless --generate-skeleton (the template doesn't need a specific resource). |
+| `--request JSON` | string | Request body as inline JSON. |
+| `--request-file PATH` | path | Read the request body from a JSON or YAML file. |
+| `--generate-skeleton [FORMAT]` | json|yaml | Print a fillable template and exit. |
+
+## Examples
+
+```bash
+waldur-cli openstack tenant create-floating-ip --generate-skeleton
+```
+
+```bash
+waldur-cli openstack tenant create-floating-ip <uuid> --request '{"router":null}'
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack tenant create-network`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/tenant-create-network.md -->
+
+# `waldur-cli openstack tenant create-network`
+
+Create network openstack tenants.
+
+## Usage
+
+```bash
+waldur-cli openstack tenant create-network <UUID> (--request JSON | --request-file PATH | --generate-skeleton)
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `<UUID>` | positional | Required unless --generate-skeleton (the template doesn't need a specific resource). |
+| `--request JSON` | string | Request body as inline JSON. |
+| `--request-file PATH` | path | Read the request body from a JSON or YAML file. |
+| `--generate-skeleton [FORMAT]` | json|yaml | Print a fillable template and exit. |
+
+## Examples
+
+```bash
+waldur-cli openstack tenant create-network --generate-skeleton
+```
+
+```bash
+waldur-cli openstack tenant create-network <uuid> --request '{"description":null,"name":""}'
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack tenant create-security-group`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/tenant-create-security-group.md -->
+
+# `waldur-cli openstack tenant create-security-group`
+
+Create security group openstack tenants.
+
+## Usage
+
+```bash
+waldur-cli openstack tenant create-security-group <UUID> (--request JSON | --request-file PATH | --generate-skeleton)
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `<UUID>` | positional | Required unless --generate-skeleton (the template doesn't need a specific resource). |
+| `--request JSON` | string | Request body as inline JSON. |
+| `--request-file PATH` | path | Read the request body from a JSON or YAML file. |
+| `--generate-skeleton [FORMAT]` | json|yaml | Print a fillable template and exit. |
+
+## Examples
+
+```bash
+waldur-cli openstack tenant create-security-group --generate-skeleton
+```
+
+```bash
+waldur-cli openstack tenant create-security-group <uuid> --request '{"description":null,"name":"","rules":[{"cidr":null,"description":null,"direction":null,"ethertype":null,"from_port":null,"protocol":null,"remote_group":null,"to_port":null}]}'
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack tenant create-server-group`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/tenant-create-server-group.md -->
+
+# `waldur-cli openstack tenant create-server-group`
+
+Create server group openstack tenants.
+
+## Usage
+
+```bash
+waldur-cli openstack tenant create-server-group <UUID> (--request JSON | --request-file PATH | --generate-skeleton)
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `<UUID>` | positional | Required unless --generate-skeleton (the template doesn't need a specific resource). |
+| `--request JSON` | string | Request body as inline JSON. |
+| `--request-file PATH` | path | Read the request body from a JSON or YAML file. |
+| `--generate-skeleton [FORMAT]` | json|yaml | Print a fillable template and exit. |
+
+## Examples
+
+```bash
+waldur-cli openstack tenant create-server-group --generate-skeleton
+```
+
+```bash
+waldur-cli openstack tenant create-server-group <uuid> --request '{"description":null,"name":"","policy":null}'
 ```
 
 ## Global options
@@ -164754,7 +167697,7 @@ waldur-cli openstack tenant list [OPTIONS]
 | Flag | Type | Description |
 | --- | --- | --- |
 | `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `backend_id` (string), `can_manage` (boolean), `customer` (string), `customer_abbreviation` (string), `customer_name` (string), `customer_native_name` (string), `customer_uuid` (string), `description` (string), `external_ip` (string), `name` (string), `name_exact` (string), `project` (string), `project_name` (string), `project_uuid` (string), `service_settings_name` (string), `service_settings_uuid` (string), `state` (string). |
-| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: availability_zone, backend_id, created, customer, customer_abbreviation, customer_name, customer_native_name, customer_uuid, default_volume_type_name, description, error_message, error_traceback, external_network_id, external_network_ref_name, external_network_ref_uuid, internal_network_id, is_limit_based, is_usage_based, marketplace_category_name, marketplace_category_uuid, marketplace_offering_name, marketplace_offering_plugin_options, marketplace_offering_type, marketplace_offering_uuid, marketplace_plan_uuid, marketplace_resource_state, marketplace_resource_uuid, modified, name, project, project_name, project_uuid, quotas, resource_type, security_groups, service_name, service_settings, service_settings_error_message, service_settings_state, service_settings_uuid, skip_creation_of_default_router, skip_creation_of_default_subnet, state, subnet_cidr, url, uuid. |
+| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: availability_zone, backend_id, created, customer, customer_abbreviation, customer_name, customer_native_name, customer_uuid, default_external_network_id, default_external_network_source, default_volume_type_name, description, error_message, error_traceback, external_network_id, external_network_ref_name, external_network_ref_uuid, internal_network_id, is_limit_based, is_managed, is_usage_based, marketplace_category_name, marketplace_category_uuid, marketplace_offering_name, marketplace_offering_plugin_options, marketplace_offering_type, marketplace_offering_uuid, marketplace_plan_uuid, marketplace_resource_state, marketplace_resource_uuid, modified, name, project, project_name, project_uuid, quotas, resource_type, security_groups, service_name, service_settings, service_settings_error_message, service_settings_state, service_settings_uuid, skip_creation_of_default_router, skip_creation_of_default_subnet, state, subnet_cidr, url, uuid. |
 | `--jmespath EXPR` | string | Reshape the already-fetched result client-side (https://jmespath.org). |
 | `--limit N` | integer | Stop after this many items. |
 | `--format FORMAT` | string | table, json, tsv, toon, or ndjson. |
@@ -164810,7 +167753,7 @@ waldur-cli openstack tenant provision --generate-skeleton
 Then fill it in and submit:
 
 ```bash
-waldur-cli openstack tenant provision --request '{"accepting_terms_of_service":true,"attributes":{"availability_zone":null,"description":null,"name":"","security_groups":null,"skip_connection_extnet":null,"skip_creation_of_default_router":null,"skip_creation_of_default_subnet":null,"subnet_cidr":null},"callback_url":null,"limits":null,"offering":"","plan":null,"project":"","request_comment":null,"slug":null,"start_date":null,"type":null}'
+waldur-cli openstack tenant provision --request '{"accepting_terms_of_service":true,"attributes":{"availability_zone":null,"description":null,"name":"","security_groups":null,"skip_connection_extnet":null,"skip_creation_of_default_router":null,"skip_creation_of_default_subnet":null,"subnet_cidr":null},"callback_url":null,"limits":null,"offering":"","plan":null,"project":"","request_comment":null,"slug":null,"spending_limits":null,"start_date":null}'
 ```
 
 Fire-and-forget, checking on it later from the printed order UUID:
@@ -164818,6 +167761,43 @@ Fire-and-forget, checking on it later from the printed order UUID:
 ```bash
 waldur-cli openstack tenant provision --request-file order.yaml --no-wait --format json
 ```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack tenant set-ok`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/tenant-set-ok.md -->
+
+# `waldur-cli openstack tenant set-ok`
+
+Set ok openstack tenants. Batch-capable: pass several UUIDs, or omit them and pipe UUIDs in on stdin (one per line -- a bare UUID or a JSON object with a `uuid` field, so `list --format ndjson` composes directly). One failure doesn't stop the rest; the command exits non-zero afterward if any item failed.
+
+## Usage
+
+```bash
+waldur-cli openstack tenant set-ok [UUID]...
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `[UUID]...` | positional, 0 or more | uuid(s) of the resource. Reads from stdin if omitted. |
+
+## Examples
+
+```bash
+waldur-cli openstack tenant set-ok <uuid>
+```
+
+Several at once:
+
+```bash
+waldur-cli openstack tenant set-ok <uuid-1> <uuid-2>
+```
+
+(sends a bodyless POST to `/api/openstack-tenants/{uuid}/set_ok/` for each)
 
 ## Global options
 
@@ -164857,6 +167837,43 @@ With termination attributes:
 ```bash
 waldur-cli openstack tenant terminate <marketplace-resource-uuid> --request '{"delete_volumes": true}'
 ```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli openstack tenant unlink`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/openstack/tenant-unlink.md -->
+
+# `waldur-cli openstack tenant unlink`
+
+Unlink openstack tenants. Batch-capable: pass several UUIDs, or omit them and pipe UUIDs in on stdin (one per line -- a bare UUID or a JSON object with a `uuid` field, so `list --format ndjson` composes directly). One failure doesn't stop the rest; the command exits non-zero afterward if any item failed.
+
+## Usage
+
+```bash
+waldur-cli openstack tenant unlink [UUID]...
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `[UUID]...` | positional, 0 or more | uuid(s) of the resource. Reads from stdin if omitted. |
+
+## Examples
+
+```bash
+waldur-cli openstack tenant unlink <uuid>
+```
+
+Several at once:
+
+```bash
+waldur-cli openstack tenant unlink <uuid-1> <uuid-2>
+```
+
+(sends a bodyless POST to `/api/openstack-tenants/{uuid}/unlink/` for each)
 
 ## Global options
 
@@ -165082,7 +168099,7 @@ waldur-cli openstack volume provision --generate-skeleton
 Then fill it in and submit:
 
 ```bash
-waldur-cli openstack volume provision --request '{"accepting_terms_of_service":true,"attributes":{"availability_zone":null,"description":null,"image":null,"name":"","size":null,"type":null},"callback_url":null,"limits":null,"offering":"","plan":null,"project":"","request_comment":null,"slug":null,"start_date":null,"type":null}'
+waldur-cli openstack volume provision --request '{"accepting_terms_of_service":true,"attributes":{"availability_zone":null,"description":null,"image":null,"name":"","size":null,"type":null},"callback_url":null,"limits":null,"offering":"","plan":null,"project":"","request_comment":null,"slug":null,"spending_limits":null,"start_date":null}'
 ```
 
 Fire-and-forget, checking on it later from the printed order UUID:
@@ -165351,7 +168368,7 @@ waldur-cli team customer create --generate-skeleton
 Then fill it in and submit:
 
 ```bash
-waldur-cli team customer create --request '{"abbreviation":null,"access_subnets":null,"accounting_start_date":null,"address":null,"agreement_number":null,"apartment_nr":null,"archived":null,"backend_id":null,"bank_account":null,"bank_name":null,"blocked":null,"city":null,"contact_details":null,"country":null,"default_tax_percent":null,"description":null,"display_billing_info_in_projects":null,"domain":null,"email":null,"grace_period_days":null,"homepage":null,"house_nr":null,"household":null,"image":null,"latitude":null,"longitude":null,"max_service_accounts":null,"name":"","native_name":null,"notification_emails":null,"parish":null,"phone_number":null,"postal":null,"project_metadata_checklist":null,"project_slug_template":null,"registration_code":null,"slug":null,"sponsor_number":null,"state":null,"street":null,"user_affiliations":null,"user_email_patterns":null,"user_identity_sources":null,"vat_code":null}'
+waldur-cli team customer create --request '{"abbreviation":null,"access_subnets":null,"accounting_start_date":null,"address":null,"agreement_number":null,"apartment_nr":null,"archived":null,"backend_id":null,"bank_account":null,"bank_name":null,"blocked":null,"city":null,"contact_details":null,"country":null,"default_tax_percent":null,"description":null,"display_billing_info_in_projects":null,"domain":null,"email":null,"grace_period_days":null,"homepage":null,"house_nr":null,"household":null,"image":null,"invoice_emails":null,"is_private_person":null,"latitude":null,"longitude":null,"max_service_accounts":null,"name":"","native_name":null,"notification_emails":null,"parish":null,"phone_number":null,"postal":null,"project_metadata_checklist":null,"project_slug_template":null,"registration_code":null,"slug":null,"sponsor_number":null,"state":null,"street":null,"user_affiliations":null,"user_assurance_levels":null,"user_email_patterns":null,"user_identity_sources":null,"user_nationalities":null,"user_organization_types":null,"vat_code":null}'
 ```
 
 ## Global options
@@ -165459,8 +168476,8 @@ waldur-cli team customer list [OPTIONS]
 
 | Flag | Type | Description |
 | --- | --- | --- |
-| `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `abbreviation` (string), `accounting_is_running` (boolean), `agreement_number` (string), `archived` (boolean), `backend_id` (string), `contact_details` (string), `current_user_has_project_create_permission` (boolean), `has_resources` (string), `is_call_managing_organization` (boolean), `is_service_provider` (boolean), `name` (string), `name_exact` (string), `native_name` (string), `organization_group_name` (string), `organization_group_uuid` (string), `owned_by_current_user` (boolean), `query` (string), `registration_code` (string), `service_provider_uuid` (string), `slug` (string), `user_uuid` (string). |
-| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: abbreviation, access_subnets, accounting_start_date, address, agreement_number, apartment_nr, archived, backend_id, bank_account, bank_name, billing_price_estimate, blocked, call_managing_organization_uuid, city, contact_details, country, country_name, created, customer_credit, customer_unallocated_credit, default_affiliations, default_tax_percent, description, display_billing_info_in_projects, display_name, domain, email, grace_period_days, homepage, house_nr, household, image, is_service_provider, latitude, longitude, max_service_accounts, name, native_name, notification_emails, organization_groups, parish, payment_profiles, phone_number, postal, project_metadata_checklist, project_slug_template, projects_count, registration_code, service_provider, service_provider_uuid, slug, sponsor_number, state, street, url, user_affiliations, user_email_patterns, user_identity_sources, users_count, uuid, vat_code. |
+| `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `abbreviation` (string), `accounting_is_running` (boolean), `agreement_number` (string), `archived` (boolean), `backend_id` (string), `contact_details` (string), `current_user_has_project_create_permission` (boolean), `current_user_has_role` (string), `has_resources` (string), `is_call_managing_organization` (boolean), `is_service_provider` (boolean), `name` (string), `name_exact` (string), `native_name` (string), `organization_group_name` (string), `organization_group_uuid` (string), `owned_by_current_user` (boolean), `query` (string), `registration_code` (string), `service_provider_uuid` (string), `slug` (string), `user_uuid` (string). |
+| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: abbreviation, access_subnets, accounting_start_date, address, agreement_number, apartment_nr, archived, backend_id, bank_account, bank_name, billing_price_estimate, blocked, call_managing_organization_uuid, city, contact_details, country, country_name, created, customer_credit, customer_unallocated_credit, default_affiliations, default_tax_percent, description, display_billing_info_in_projects, display_name, domain, email, grace_period_days, has_active_helpdesk, has_affiliate_links, homepage, house_nr, household, image, invoice_emails, is_private_person, is_service_provider, is_service_provider_manager_only, latitude, longitude, max_service_accounts, name, native_name, notification_emails, organization_groups, parish, payment_profiles, phone_number, postal, project_metadata_checklist, project_slug_template, projects_count, registration_code, service_provider, service_provider_uuid, slug, sponsor_number, state, street, url, user_affiliations, user_assurance_levels, user_email_patterns, user_identity_sources, user_nationalities, user_organization_types, users_count, uuid, vat_code, vat_code_verified, vat_percent, vat_rule. |
 | `--order FIELDS` | string | Sort server-side (comma-separated, `-` prefix for descending). |
 | `--jmespath EXPR` | string | Reshape the already-fetched result client-side (https://jmespath.org). |
 | `--limit N` | integer | Stop after this many items. |
@@ -165521,7 +168538,7 @@ waldur-cli team customer update --generate-skeleton
 Then fill it in and submit (only the fields you're changing need a value -- `null` fields in the template are omitted, not sent literally):
 
 ```bash
-waldur-cli team customer update <uuid> --request '{"abbreviation":null,"access_subnets":null,"accounting_start_date":null,"address":null,"agreement_number":null,"apartment_nr":null,"archived":null,"backend_id":null,"bank_account":null,"bank_name":null,"blocked":null,"city":null,"contact_details":null,"country":null,"default_tax_percent":null,"description":null,"display_billing_info_in_projects":null,"domain":null,"email":null,"grace_period_days":null,"homepage":null,"house_nr":null,"household":null,"image":null,"latitude":null,"longitude":null,"max_service_accounts":null,"name":"","native_name":null,"notification_emails":null,"parish":null,"phone_number":null,"postal":null,"project_metadata_checklist":null,"project_slug_template":null,"registration_code":null,"slug":null,"sponsor_number":null,"state":null,"street":null,"user_affiliations":null,"user_email_patterns":null,"user_identity_sources":null,"vat_code":null}'
+waldur-cli team customer update <uuid> --request '{"abbreviation":null,"access_subnets":null,"accounting_start_date":null,"address":null,"agreement_number":null,"apartment_nr":null,"archived":null,"backend_id":null,"bank_account":null,"bank_name":null,"blocked":null,"city":null,"contact_details":null,"country":null,"default_tax_percent":null,"description":null,"display_billing_info_in_projects":null,"domain":null,"email":null,"grace_period_days":null,"homepage":null,"house_nr":null,"household":null,"image":null,"invoice_emails":null,"is_private_person":null,"latitude":null,"longitude":null,"max_service_accounts":null,"name":"","native_name":null,"notification_emails":null,"parish":null,"phone_number":null,"postal":null,"project_metadata_checklist":null,"project_slug_template":null,"registration_code":null,"slug":null,"sponsor_number":null,"state":null,"street":null,"user_affiliations":null,"user_assurance_levels":null,"user_email_patterns":null,"user_identity_sources":null,"user_nationalities":null,"user_organization_types":null,"vat_code":null}'
 ```
 
 ## Global options
@@ -165560,7 +168577,7 @@ waldur-cli team project create --generate-skeleton
 Then fill it in and submit:
 
 ```bash
-waldur-cli team project create --request '{"affiliation_uuid":null,"backend_id":null,"customer":"","description":null,"end_date":null,"grace_period_days":null,"image":null,"is_industry":null,"kind":null,"name":"","oecd_fos_2007_code":null,"science_sub_domain":null,"slug":null,"staff_notes":null,"start_date":null,"type":null,"user_affiliations":null,"user_email_patterns":null,"user_identity_sources":null}'
+waldur-cli team project create --request '{"affiliation_uuid":null,"backend_id":null,"customer":"","description":null,"end_date":null,"grace_period_days":null,"image":null,"is_industry":null,"kind":null,"name":"","oecd_fos_2007_code":null,"science_sub_domain":null,"slug":null,"staff_notes":null,"start_date":null,"type":null,"user_affiliations":null,"user_assurance_levels":null,"user_email_patterns":null,"user_identity_sources":null,"user_nationalities":null,"user_organization_types":null}'
 ```
 
 ## Global options
@@ -165668,8 +168685,8 @@ waldur-cli team project list [OPTIONS]
 
 | Flag | Type | Description |
 | --- | --- | --- |
-| `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `accounting_is_running` (boolean), `affiliation_name` (string), `affiliation_uuid` (string), `backend_id` (string), `can_admin` (boolean), `can_manage` (boolean), `conceal_finished_projects` (boolean), `created` (string), `created_before` (string), `customer` (string), `customer_abbreviation` (string), `customer_name` (string), `customer_native_name` (string), `description` (string), `has_affiliation` (boolean), `include_terminated` (boolean), `is_removed` (boolean), `modified` (string), `modified_before` (string), `name` (string), `name_exact` (string), `query` (string), `science_domain_uuid` (string), `science_sub_domain_uuid` (string), `slug` (string), `user_uuid` (string), `user_uuid_with_active_role` (string). |
-| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: affiliation, affiliation_code, affiliation_name, affiliation_uuid, backend_id, billing_price_estimate, created, customer, customer_abbreviation, customer_display_billing_info_in_projects, customer_grace_period_days, customer_name, customer_native_name, customer_slug, customer_uuid, description, effective_end_date, end_date, end_date_requested_by, end_date_updated_at, grace_period_days, image, is_in_grace_period, is_industry, is_removed, kind, marketplace_resource_count, max_service_accounts, name, oecd_fos_2007_code, oecd_fos_2007_label, project_credit, project_metadata, resources_count, science_domain_code, science_domain_name, science_domain_uuid, science_sub_domain, science_sub_domain_code, science_sub_domain_name, slug, staff_notes, start_date, termination_metadata, type, type_name, type_uuid, url, user_affiliations, user_email_patterns, user_identity_sources, uuid. |
+| `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `accounting_is_running` (boolean), `active_during` (string), `affiliation_name` (string), `affiliation_uuid` (string), `backend_id` (string), `can_admin` (boolean), `can_manage` (boolean), `conceal_finished_projects` (boolean), `created` (string), `created_before` (string), `current_user_has_role` (string), `customer` (string), `customer_abbreviation` (string), `customer_name` (string), `customer_native_name` (string), `description` (string), `end_date_after` (string), `end_date_before` (string), `ended` (boolean), `has_affiliation` (boolean), `in_grace` (boolean), `include_terminated` (boolean), `is_removed` (boolean), `modified` (string), `modified_before` (string), `name` (string), `name_exact` (string), `query` (string), `science_domain_uuid` (string), `science_sub_domain_uuid` (string), `slug` (string), `start_date_after` (string), `start_date_before` (string), `started` (boolean), `user_role` (string), `user_uuid` (string), `user_uuid_with_active_role` (string). |
+| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: affiliation, affiliation_code, affiliation_name, affiliation_uuid, awarded_proposal, backend_id, billing_price_estimate, created, customer, customer_abbreviation, customer_display_billing_info_in_projects, customer_grace_period_days, customer_name, customer_native_name, customer_slug, customer_uuid, description, effective_end_date, end_date, end_date_requested_by, end_date_updated_at, grace_period_days, has_metrics, image, is_in_grace_period, is_industry, is_removed, kind, marketplace_resource_count, max_service_accounts, name, oecd_fos_2007_code, oecd_fos_2007_label, project_credit, project_metadata, resources_count, science_domain_code, science_domain_name, science_domain_uuid, science_sub_domain, science_sub_domain_code, science_sub_domain_name, slug, staff_notes, start_date, termination_metadata, type, type_name, type_uuid, url, user_affiliations, user_assurance_levels, user_email_patterns, user_identity_sources, user_nationalities, user_organization_types, uuid. |
 | `--order FIELDS` | string | Sort server-side (comma-separated, `-` prefix for descending). Valid: -created, -customer_abbreviation, -customer_name, -customer_native_name, -end_date, -estimated_cost, -name, -start_date, created, customer_abbreviation, customer_name, customer_native_name, end_date, estimated_cost, name, start_date. |
 | `--jmespath EXPR` | string | Reshape the already-fetched result client-side (https://jmespath.org). |
 | `--limit N` | integer | Stop after this many items. |
@@ -165730,7 +168747,7 @@ waldur-cli team project update --generate-skeleton
 Then fill it in and submit (only the fields you're changing need a value -- `null` fields in the template are omitted, not sent literally):
 
 ```bash
-waldur-cli team project update <uuid> --request '{"affiliation_uuid":null,"backend_id":null,"customer":"","description":null,"end_date":null,"grace_period_days":null,"image":null,"is_industry":null,"kind":null,"name":"","oecd_fos_2007_code":null,"science_sub_domain":null,"slug":null,"staff_notes":null,"start_date":null,"type":null,"user_affiliations":null,"user_email_patterns":null,"user_identity_sources":null}'
+waldur-cli team project update <uuid> --request '{"affiliation_uuid":null,"backend_id":null,"customer":"","description":null,"end_date":null,"grace_period_days":null,"image":null,"is_industry":null,"kind":null,"name":"","oecd_fos_2007_code":null,"science_sub_domain":null,"slug":null,"staff_notes":null,"start_date":null,"type":null,"user_affiliations":null,"user_assurance_levels":null,"user_email_patterns":null,"user_identity_sources":null,"user_nationalities":null,"user_organization_types":null}'
 ```
 
 ## Global options
@@ -165769,7 +168786,7 @@ waldur-cli team role create --generate-skeleton
 Then fill it in and submit:
 
 ```bash
-waldur-cli team role create --request '{"content_type":"","description":null,"description_ar":null,"description_cs":null,"description_da":null,"description_de":null,"description_en":null,"description_es":null,"description_et":null,"description_fr":null,"description_it":null,"description_lt":null,"description_lv":null,"description_nb":null,"description_ru":null,"description_sv":null,"is_active":null,"name":"","permissions":{}}'
+waldur-cli team role create --request '{"content_type":"","description":null,"description_ar":null,"description_bg":null,"description_cs":null,"description_da":null,"description_de":null,"description_el":null,"description_en":null,"description_en_gb":null,"description_es":null,"description_et":null,"description_fr":null,"description_hr":null,"description_it":null,"description_km":null,"description_lt":null,"description_lv":null,"description_mk":null,"description_nb":null,"description_ru":null,"description_sl":null,"description_sq":null,"description_sv":null,"is_active":null,"name":"","permissions":{}}'
 ```
 
 ## Global options
@@ -165870,8 +168887,9 @@ waldur-cli team role list [OPTIONS]
 
 | Flag | Type | Description |
 | --- | --- | --- |
-| `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `description` (string), `is_active` (boolean), `name` (string). |
-| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: content_type, description, description_ar, description_cs, description_da, description_de, description_en, description_es, description_et, description_fr, description_it, description_lt, description_lv, description_nb, description_ru, description_sv, is_active, is_system_role, name, permissions, users_count, uuid. |
+| `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `available_for_customer` (string), `content_type` (string), `description` (string), `include_concealed` (boolean), `is_active` (boolean), `is_system_role` (boolean), `name` (string), `query` (string). |
+| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: content_type, customer_name, customer_uuid, description, description_ar, description_bg, description_cs, description_da, description_de, description_el, description_en, description_en_gb, description_es, description_et, description_fr, description_hr, description_it, description_km, description_lt, description_lv, description_mk, description_nb, description_ru, description_sl, description_sq, description_sv, is_active, is_system_role, name, permissions, template_name, template_uuid, users_count, uuid. |
+| `--order FIELDS` | string | Sort server-side (comma-separated, `-` prefix for descending). Valid: -is_active, -name, -origin, -scope, -users_count, is_active, name, origin, scope, users_count. |
 | `--jmespath EXPR` | string | Reshape the already-fetched result client-side (https://jmespath.org). |
 | `--limit N` | integer | Stop after this many items. |
 | `--format FORMAT` | string | table, json, tsv, toon, or ndjson. |
@@ -165886,6 +168904,12 @@ Project just the columns you need, client-side:
 
 ```bash
 waldur-cli team role list --jmespath '[].[uuid, name]'
+```
+
+Smallest/first result matching a filter, sorted server-side:
+
+```bash
+waldur-cli team role list --order is_active --limit 1
 ```
 
 ## Global options
@@ -165925,7 +168949,7 @@ waldur-cli team role update --generate-skeleton
 Then fill it in and submit (only the fields you're changing need a value -- `null` fields in the template are omitted, not sent literally):
 
 ```bash
-waldur-cli team role update <uuid> --request '{"content_type":"","description":null,"description_ar":null,"description_cs":null,"description_da":null,"description_de":null,"description_en":null,"description_es":null,"description_et":null,"description_fr":null,"description_it":null,"description_lt":null,"description_lv":null,"description_nb":null,"description_ru":null,"description_sv":null,"is_active":null,"name":"","permissions":{}}'
+waldur-cli team role update <uuid> --request '{"content_type":"","description":null,"description_ar":null,"description_bg":null,"description_cs":null,"description_da":null,"description_de":null,"description_el":null,"description_en":null,"description_en_gb":null,"description_es":null,"description_et":null,"description_fr":null,"description_hr":null,"description_it":null,"description_km":null,"description_lt":null,"description_lv":null,"description_mk":null,"description_nb":null,"description_ru":null,"description_sl":null,"description_sq":null,"description_sv":null,"is_active":null,"name":"","permissions":{}}'
 ```
 
 ## Global options
@@ -165964,7 +168988,7 @@ waldur-cli team user create --generate-skeleton
 Then fill it in and submit:
 
 ```bash
-waldur-cli team user create --request '{"active_isds":null,"address":null,"affiliations":null,"agree_with_policy":null,"birth_date":null,"can_use_personal_access_tokens":null,"country_of_residence":null,"deactivation_reason":null,"description":null,"eduperson_assurance":null,"email":"","first_name":null,"gender":null,"image":null,"is_active":null,"is_identity_manager":null,"is_staff":null,"is_support":null,"job_title":null,"last_name":null,"managed_isds":null,"nationalities":null,"nationality":null,"native_name":null,"notifications_enabled":null,"organization":null,"organization_country":null,"organization_registry_code":null,"organization_type":null,"personal_title":null,"phone_number":null,"place_of_birth":null,"preferred_language":null,"slug":null,"token_lifetime":null,"username":""}'
+waldur-cli team user create --request '{"active_isds":null,"address":null,"affiliations":null,"agree_with_policy":null,"birth_date":null,"can_use_personal_access_tokens":null,"country_of_residence":null,"deactivation_reason":null,"description":null,"eduperson_assurance":null,"email":"","first_name":null,"gender":null,"image":null,"is_active":null,"is_identity_manager":null,"is_staff":null,"is_support":null,"job_title":null,"last_name":null,"managed_isds":null,"nationalities":null,"nationality":null,"native_name":null,"notifications_enabled":null,"organization":null,"organization_address":null,"organization_country":null,"organization_registry_code":null,"organization_type":null,"organization_vat_code":null,"personal_title":null,"phone_number":null,"place_of_birth":null,"preferred_language":null,"slug":null,"token_lifetime":null,"username":""}'
 ```
 
 ## Global options
@@ -166066,7 +169090,7 @@ waldur-cli team user list [OPTIONS]
 | Flag | Type | Description |
 | --- | --- | --- |
 | `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `agreement_date` (string), `civil_number` (string), `customer_uuid` (string), `date_joined` (string), `description` (string), `email` (string), `full_name` (string), `is_active` (boolean), `is_staff` (boolean), `is_support` (boolean), `job_title` (string), `modified` (string), `native_name` (string), `organization` (string), `organization_roles` (string), `phone_number` (string), `project_roles` (string), `project_uuid` (string), `query` (string), `registration_method` (string), `user_keyword` (string), `username` (string), `username_list` (string). |
-| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: active_isds, address, affiliations, agree_with_policy, agreement_date, attribute_sources, birth_date, can_use_personal_access_tokens, civil_number, country_of_residence, date_joined, deactivation_reason, description, eduperson_assurance, email, first_name, full_name, gender, has_active_session, has_usable_password, identity_provider_fields, identity_provider_label, identity_provider_management_url, identity_provider_name, identity_source, image, ip_address, is_active, is_admin_deactivated, is_identity_manager, is_staff, is_support, job_title, last_name, managed_isds, nationalities, nationality, native_name, notifications_enabled, organization, organization_country, organization_registry_code, organization_type, permissions, personal_title, phone_number, place_of_birth, preferred_language, registration_method, requested_email, should_protect_user_details, slug, token, token_expires_at, token_lifetime, url, username, uuid. |
+| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: active_isds, address, affiliations, agree_with_policy, agreement_date, attribute_sources, birth_date, can_use_personal_access_tokens, civil_number, country_of_residence, date_joined, deactivation_reason, description, details, eduperson_assurance, email, first_name, full_name, gender, has_active_session, has_passkey, has_usable_password, identity_provider_fields, identity_provider_label, identity_provider_management_url, identity_provider_name, identity_source, image, ip_address, is_active, is_admin_deactivated, is_identity_manager, is_service_account, is_staff, is_support, job_title, last_name, managed_isds, nationalities, nationality, native_name, notifications_enabled, organization, organization_address, organization_country, organization_registry_code, organization_type, organization_vat_code, passkey_count, permissions, personal_title, phone_number, place_of_birth, preferred_language, primary_gid, registration_method, requested_email, should_protect_user_details, slug, token, token_expires_at, token_lifetime, uid_number, url, username, uuid. |
 | `--order FIELDS` | string | Sort server-side (comma-separated, `-` prefix for descending). Valid: -description, -email, -full_name, -is_active, -is_staff, -is_support, -job_title, -native_name, -organization, -phone_number, -registration_method, -username, description, email, full_name, is_active, is_staff, is_support, job_title, native_name, organization, phone_number, registration_method, username. |
 | `--jmespath EXPR` | string | Reshape the already-fetched result client-side (https://jmespath.org). |
 | `--limit N` | integer | Stop after this many items. |
@@ -166127,7 +169151,7 @@ waldur-cli team user update --generate-skeleton
 Then fill it in and submit (only the fields you're changing need a value -- `null` fields in the template are omitted, not sent literally):
 
 ```bash
-waldur-cli team user update <uuid> --request '{"active_isds":null,"address":null,"affiliations":null,"agree_with_policy":null,"birth_date":null,"can_use_personal_access_tokens":null,"country_of_residence":null,"deactivation_reason":null,"description":null,"eduperson_assurance":null,"email":"","first_name":null,"gender":null,"image":null,"is_active":null,"is_identity_manager":null,"is_staff":null,"is_support":null,"job_title":null,"last_name":null,"managed_isds":null,"nationalities":null,"nationality":null,"native_name":null,"notifications_enabled":null,"organization":null,"organization_country":null,"organization_registry_code":null,"organization_type":null,"personal_title":null,"phone_number":null,"place_of_birth":null,"preferred_language":null,"slug":null,"token_lifetime":null,"username":""}'
+waldur-cli team user update <uuid> --request '{"active_isds":null,"address":null,"affiliations":null,"agree_with_policy":null,"birth_date":null,"can_use_personal_access_tokens":null,"country_of_residence":null,"deactivation_reason":null,"description":null,"eduperson_assurance":null,"email":"","first_name":null,"gender":null,"image":null,"is_active":null,"is_identity_manager":null,"is_staff":null,"is_support":null,"job_title":null,"last_name":null,"managed_isds":null,"nationalities":null,"nationality":null,"native_name":null,"notifications_enabled":null,"organization":null,"organization_address":null,"organization_country":null,"organization_registry_code":null,"organization_type":null,"organization_vat_code":null,"personal_title":null,"phone_number":null,"place_of_birth":null,"preferred_language":null,"slug":null,"token_lifetime":null,"username":""}'
 ```
 
 ## Global options
