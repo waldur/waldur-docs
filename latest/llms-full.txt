@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-06T14:19:01.009088Z
+Generated: 2026-12-07T03:03:58.775434Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -13736,6 +13736,14 @@ If True, users must have active consent to access offerings that have active Ter
 **Type:** bool
 
 If True, service providers only see offering users whose profiles have all exposed attributes filled (per OfferingUserAttributeConfig).
+
+#### OFFERING_USER_STUCK_AFTER_HOURS
+
+**Type:** <class 'int'>
+
+**Default value:** 24
+
+Hours after which service providers are warned about an offering user that is still waiting to be created, validated or deleted, and about a site agent resource that has not been synced.
 
 #### ALLOW_SERVICE_PROVIDER_OFFERING_MANAGEMENT
 
@@ -80144,9 +80152,12 @@ docstring says exactly what it counts.
 M13 walks every top-level symbol of a context's `views*`, `*serializers*` and
 `filters*` modules through the symbols that reference it, across `src/`. A
 symbol reached by the context's own urls, tasks, handlers or other non-HTTP
-modules, by a module-level registration, by the app shell or by another app is
-in place. One that only other contexts reach is misplaced: move it to the one
-context that uses it, or to `shared` when several do. One that nothing in
+modules, by a module-level registration, by the app shell, or by a URLconf or
+`waldur_core.server` (which route it) is in place. One that only other contexts
+reach is misplaced: move it to the one context that uses it, or to `shared`
+when several do. An app outside the marketplace using it as well does not
+change that, since the app can import it from where it belongs; one that only
+such apps use counts as published API and stays. One that nothing in
 production reaches is dead: delete it, with its tests.
 
 The baseline is `docs/architecture/marketplace-metrics.json`. The
@@ -80425,6 +80436,13 @@ model.
 **Signals and registries** in the kernel. The upstream domain fires them and
 the downstream one connects in `ready()`:
 
+- `resources.events.resource_lifecycle_event`, sent by `Resource.save`
+  inside the transaction of the save with what `resources.lifecycle`
+  decided the save was: activated, terminated, plan or limits changed.
+  `invoices` bills from it and `resources` keeps plan periods by it, so a
+  receiver that raises undoes the change; receivers with external effects
+  wrap them in `transaction.on_commit`. Receive these instead of reading
+  `Resource.tracker` for those moments;
 - `signals.offering_moved` and `signals.resource_moved`, sent inside the
   transaction that moves the offering or resource (`posix` ensures project
   groups);
@@ -91978,6 +91996,51 @@ handle a user it has nothing for, and the backend still decides what the user
 may do. The
 registry itself is public, like the apps: anyone, signed in or not, can
 read every app's name, description and rules, `staffOnly` ones included.
+
+## App settings
+
+An app declares what the operator may set for it under `waldur.settings` in
+its `package.json`: which offerings it works with, which sections it shows.
+Each setting has a `key`, a `type`, a `label`, an optional `description` and
+a `default`:
+
+```json
+"settings": [
+  {
+    "key": "offering_types",
+    "type": "offering_type_list",
+    "label": "Offering types",
+    "description": "The types of offering an inference service is ordered from.",
+    "default": ["Marketplace.SiteAgent"]
+  }
+]
+```
+
+The types are `boolean`, `string`, `number`, and three lists of text:
+`string_list` (free values), `offering_list` (offering uuids, picked by name)
+and `offering_type_list` (offering types). The registry carries the
+declarations, so the admin page (Administration → Micro-apps → Edit
+settings) offers a form for them. The backend refuses a key the deployed app
+does not declare, or a value of the wrong type.
+
+The operator's values are kept on the app's `MicroAppSetting` (`config`),
+which holds only the settings changed from their defaults, so a later
+release can change a default. An app reads them through
+`/users/me/` (`micro_app_config`, for the apps the user may open), merged
+with the defaults by waldur-shell's `useMicroAppConfig(appName, declared)`,
+inside `AppShell`. Importing the app's own `package.json` gives the
+declarations, so the defaults live in one place:
+
+```ts
+import manifest from '../package.json';
+
+const DECLARED = manifest.waldur.settings as MicroAppSettingDeclaration[];
+const config = useMicroAppConfig('ai-inference', DECLARED);
+```
+
+Settings are edited once the app has an operator setting: choose who gets
+the app first. The labels are shown as declared, untranslated: they are for
+the operator.
 
 ## Adding a new micro-app
 
