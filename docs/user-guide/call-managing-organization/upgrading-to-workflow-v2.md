@@ -70,8 +70,9 @@ threshold.
   answer at one step no longer changes it at the other.
 - **Step order.** Steps are shown in the order proposals go through them. A display order set in v1
   is no longer used. Proposals follow the same path as before.
-- **Review scores** run from 1 to 5. Scores above 5 given in v1 are kept as they were, unless your
-  operator rescaled them with you.
+- **Review scores** run from 1 to 5, the default scale of a call. A call can set its own scale
+  before any of its reviews is scored (see [Creating a call](creating-a-call.md)). Scores above 5
+  given in v1 are kept as they were, unless your operator rescaled them with you.
 - **Reviewer statistics** are worked out from the reviews in Waldur. Figures imported from another
   system are no longer shown.
 - **Active proposals per applicant.** Staff can now cap how many proposals one applicant may have

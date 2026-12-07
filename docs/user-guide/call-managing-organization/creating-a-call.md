@@ -115,6 +115,13 @@ On the **Evaluation** tab:
 
 - **Evaluation starts**: **On submission** or **At the round cut-off** — when a submitted proposal's evaluation starts. It cannot be changed while the call has submitted or in-review proposals. See [When evaluation starts](call-rounds.md#when-evaluation-starts).
 - **Target days from cut-off to decision**: how long the evaluation is planned to take after a round's cut-off. A round with an allocation date uses that date instead. The [workflow check](call-activation.md#checking-the-workflow-before-activation) warns when the step durations up to the decision take longer.
+- **Review score scale**: the scores reviewers give, from a **Lowest score** to a **Highest score** in steps of **Step** — 1 to 5 in whole points by default. A scale from 0 to 5 in steps of 0.5 allows half points; 0 to 100 in steps of 1 is a percentage. The highest score is at most 100, and the step must divide the range. The dialog previews the scores reviewers will choose from. See [Scoring criteria](workflow-configuration.md#scoring-criteria).
+
+    ![Review score scale dialog set to 0 to 5 in steps of 0.5, with the scores reviewers choose from](../img/call-review-score-scale-dialog.png)
+
+    Once a review of the call is scored, the scale can no longer be changed, so that every score of the call is on the same scale. The pencil is then disabled and says why.
+
+    ![Review score scale of a call with scored reviews, no longer editable](../img/call-review-score-scale-locked.png)
 
 On the **Decisions and rounds** tab:
 

@@ -56,6 +56,12 @@ configure. Filter them by call, round and dates, and switch between:
 | **Rounds** | How long each round takes from its cut-off to publishing results, and whether results came after the allocation date |
 | **Budgets** | What each resource pool offers, what proposals ask for, and what has been awarded |
 
+Mean scores are in points of the calls' review score scale. Where the reviews
+counted come from calls on different scales — a reviewer's reviews across
+calls, or the totals over several calls — the mean is shown instead as the
+mean place of each score on its own call's scale, for example *84% of scale*,
+where 0% is the lowest score and 100% the highest.
+
 Staff and support find the same reports across every organisation under **Reporting →
 Proposals**, filtered additionally by organisation.
 
