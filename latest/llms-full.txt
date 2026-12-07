@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-07T03:03:58.775434Z
+Generated: 2026-12-07T07:26:41.477073Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -24624,7 +24624,7 @@ td:nth-child(4) {
 | `waldur-chat-reset-weekly-token-usage` | `waldur_mastermind.chat.reset_weekly_token_usage` | Cron: `0 0 * * 1 (m/h/dM/MY/d)` | Reset quotas where last reset was in a previous calendar week (Monday start). |
 | `waldur-cleanup-stale-oauth-tokens` | `waldur_auth_social.cleanup_stale_oauth_tokens` | 1 day | No description available |
 | `waldur-create-invoices` | `invoices.create_monthly_invoices` | Monthly (1st day of month at midnight) | - For every customer change state of the invoices for previous months from "pending" to "billed"<br> and freeze their items (or transition to "pending_finalization" if grace period is configured).<br>- Create new invoice for every customer in current month if not created yet. |
-| `waldur-create-offering-users-for-site-agent-offerings` | `waldur_mastermind.marketplace_site_agent.sync_offering_users` | 3 hours | Create or restore the missing offering users of every eligible offering.<br><br>The safety net of the role and resource event tasks: an account whose event<br>task failed, or that no event asked for, is created here. It covers every<br>offering type with offering users, not only site-agent ones: the task's<br>Celery name and beat entry keep their site-agent names, because beat, Sentry<br>cron monitors and the agent task statistics refer to them. |
+| `waldur-create-offering-users-for-site-agent-offerings` | `waldur_mastermind.marketplace_site_agent.sync_offering_users` | 3 hours | Create or restore the missing offering users of every eligible offering.<br><br>The safety net of the role and resource event tasks: an account whose event<br>task failed, or that no event asked for, is created here. It covers every<br>offering type with offering users, not only site-agent ones: the task's<br>Celery name and beat entry keep their site-agent names, because beat, Sentry<br>cron monitors and the agent task statistics refer to them.<br><br>Offerings whose usernames the provider sets (the ``service_provider``<br>policy) are left out. The policy is resolved the way every other caller<br>resolves it: the offering's own value, else its provider's, else the<br>default. Filtering on the stored key instead dropped every offering that<br>does not carry the key (a missing JSON key compares as NULL), so an<br>offering inheriting a Waldur-generated policy from its provider was never<br>synced. |
 | `waldur-finalize-invoices` | `invoices.finalize_previous_invoices` | Cron: `0 * 1-3 * * (m/h/dM/MY/d)` | Finalize invoices that are in PENDING_FINALIZATION state.<br><br>Runs hourly on the 1st-3rd of each month. Checks whether the configured<br>grace period has elapsed since midnight on the 1st before finalizing.<br>No-op when there are no PENDING_FINALIZATION invoices or when the<br>grace period has not yet elapsed. |
 | `waldur-freeipa-sync-groups` | `waldur_freeipa.sync_groups` | 10 minutes | This task is used by Celery beat in order to periodically<br>schedule FreeIPA group synchronization. |
 | `waldur-freeipa-sync-names` | `waldur_freeipa.sync_names` | 1 day | Synchronize user names between Waldur and FreeIPA backend. |
@@ -35834,6 +35834,114 @@ Waldur's records are removed — the network stays in the cloud.
 !!! note
     `access_as_external` policies, wildcard or targeted at single projects, are not imported this
     way. External networks are configured on the offering instead (see above).
+
+## Project members' own access to tenants
+
+When Waldur and OpenStack sign users in through the same identity provider, for example
+Keycloak, Waldur can give the members of a project their own access to the project's tenants.
+They then use the tenants with their own identity in Horizon or the OpenStack CLI, and nobody
+has to share the tenant's credentials. Waldur keeps their Keystone roles in step with their
+project roles, but it never creates Keystone users: Keystone has to know the users already.
+
+### What members get
+
+| Waldur project role | Keystone roles on the tenant |
+|---------------------|------------------------------|
+| Member | the member role (`member` by default) |
+| Administrator, manager | the member role and the admin role (`manager` by default) |
+
+Custom project roles cloned from one of these roles get the same access; other custom roles
+get none. Customer roles grant nothing. Removing a user from the project, or deactivating
+them in Waldur, revokes the roles.
+
+The admin role is granted in addition to the member role because Nova, Neutron, Cinder and
+Octavia check `role:member` itself, and `manager` implies `member` only on clouds bootstrapped
+with OpenStack 2023.2 or later. A role that does not exist in Keystone, such as `manager` on an
+older cloud, is skipped with a warning. Do not use `admin` as the admin role: most OpenStack
+services treat it as administration of the whole cloud.
+
+### Prepare Keystone
+
+Keystone has to hold the identity provider's users in one domain. Pick how Waldur finds them
+there:
+
+- **Keystone user ID**: a domain-specific identity driver that uses the identity provider's
+  subject, without dashes, as the Keystone user ID, such as the third-party
+  [keystone-keycloak-backend](https://github.com/vexxhost/keystone-keycloak-backend). Use it
+  with the default **Username** field, which holds the subject for users who signed up through
+  the identity provider.
+- **Keystone user name**: a domain-specific driver that names users by their username or email.
+  Choose the Waldur user field that holds the same value, such as **Email** or **Preferred
+  username**. A value that matches no user in the domain, or more than one, is skipped.
+- **Keystone federation**: standard Keystone federation (`OS-FEDERATION`, for example OpenID
+  Connect through the `mapped` plugin and Horizon single sign-on). Keystone creates a user the
+  first time someone signs in to OpenStack, and Waldur finds that user by identity provider,
+  protocol and the user's federated identity. The mapping has to:
+    - set the user's `id` (or, if it sets none, `name`) to the same value as the Waldur user
+      field you choose: the subject (`sub`) for **Username**, the email claim for **Email**;
+    - put the users in the domain you configure as the federated user domain, either through
+      the mapping's `domain` or as the identity provider's domain.
+
+Waldur's service account needs to list the users of that domain and to grant and revoke roles
+on the tenants. The admin credentials of the offering already allow it.
+
+### Configure the offering
+
+Open the OpenStack offering's **Integration** tab, go to **Provisioning configuration** and
+open the **Federated access** tab:
+
+| Field | Default | Set it to |
+|-------|---------|-----------|
+| Federated user domain | empty: disabled | the name of the Keystone domain that holds the identity provider's users |
+| Federated member role | `member` | the Keystone role for every project member |
+| Federated admin role | `manager` | the Keystone role for administrators and managers; `member` gives them no more than members |
+| Federated user field | Username | the Waldur user field that identifies the user: Username, Email, Civil number or Preferred username |
+| Federated user match | Keystone user ID | how Keystone holds the users, see [Prepare Keystone](#prepare-keystone) |
+| Federated registration method | empty: every member | the identity provider's name, for example `keycloak`, so local accounts are not looked up in Keystone |
+| Federated identity provider ID | empty | the Keystone identity provider ID; required for Keystone federation |
+| Federated protocol ID | `openid` | the Keystone federation protocol of that identity provider |
+
+**Preferred username** is a claim of the identity provider, not a Waldur field. Add it to the
+identity provider's extra fields in Waldur, so it is saved when the user signs in.
+
+Saving the fields grants the roles on every tenant of the offering straight away. Clearing the
+federated user domain switches the feature off and revokes the two roles from every user of that
+domain on the offering's tenants, including assignments made outside Waldur. Changing the domain
+does the same for the old domain, and renaming a role revokes the old role.
+
+### When roles change
+
+Waldur updates a user's roles when their project role is granted, changed or revoked, when they
+are deactivated or reactivated, and when they sign in through the identity provider (except
+with the Username field, which does not change). A new tenant gets its members' roles once it
+has been created, and a tenant moved to another project gets the new project's members. An hourly job reconciles every tenant, and revokes roles left
+behind, for example by a user deleted at the identity provider.
+
+Every role granted or revoked is recorded as an event on the tenant, its project and its
+organization (`openstack_tenant_federated_role_granted` and
+`openstack_tenant_federated_role_revoked`).
+
+### Limitations
+
+- **First sign-in with Keystone federation.** Keystone only knows a federated user after their
+  first OpenStack sign-in, so a new member sees no projects in Horizon the first time. Waldur
+  grants the roles at the next hourly run, and the projects show when the user signs in again.
+  With a Keystone user ID driver, a user Keystone has not listed or looked up yet is skipped
+  the same way.
+- **Waldur owns the two configured roles for the domain's users.** On the tenants it syncs,
+  Waldur revokes the member and admin roles from any user of the federated user domain who is
+  not entitled to them in Waldur, including roles granted by hand in Horizon or the CLI. Give
+  such a user access by adding them to the Waldur project instead. Other roles, users of other
+  domains, the tenant's own user and Waldur's service user are left alone.
+- **Federation mappings that assign projects.** With mapping schema 3.0 (Keystone 2026.1), a
+  mapping that assigns projects removes, at every sign-in, the direct project roles it does not
+  list, including those Waldur grants. Do not let such a mapping assign projects to the same
+  users.
+- **Group access.** Access through Keystone groups, for example groups assigned by a mapping, is
+  not visible to Waldur, and removing the user from the Waldur project does not take it away.
+
+For the full behaviour, see the
+[OpenStack plugin reference](../../developer-guide/plugins/openstack.md).
 
 ---
 
@@ -63534,6 +63642,13 @@ Resource periodic limits events are published when SLURM periodic usage policies
 }
 ```
 
+**Limit keys:** the settings carry one limit key, chosen by the policy's
+`limit_type`: `grp_tres_mins` for `GrpTRESMins`, `max_tres_mins` for
+`MaxTRESMins` and `grp_tres` for `GrpTRES`. With `limit_type: "none"` there is
+no limit key, and the site agent writes no TRES limit for the account. A limit
+the site agent wrote when the resource was created or its limits changed stays
+on the account.
+
 **Event Triggers:**
 
 - **Policy Application**: When a SLURM periodic usage policy calculates new allocation limits and sends them to the site agent
@@ -82280,7 +82395,11 @@ offerings:
 ### SLURM-Specific Parameters
 
 - **`period`**: Billing period length — `MONTH_1` (monthly, default), `MONTH_3` (quarterly), `MONTH_12` (annual), or `TOTAL` (cumulative, never resets). Controls how `_get_current_period()` computes the billing window for usage calculations and carryover. Note: if the offering's components have a `limit_period` set, it takes precedence over this field.
-- **`limit_type`**: `"GrpTRESMins"`, `"MaxTRESMins"`, or `"GrpTRES"`
+- **`limit_type`**: SLURM field the periodic sync writes the allocation to:
+    - `"GrpTRESMins"` (default) — cumulative budget for the whole account; SLURM stops starting new jobs once it is reached
+    - `"MaxTRESMins"` — cap on the size of a single job
+    - `"GrpTRES"` — cap on resources in use at the same time
+    - `"none"` — the periodic sync writes no TRES limit. The policy still tracks usage, applies carryover, sets fairshare, resets raw usage at period boundaries and runs its actions (notifications, slowdown and blocked QoS), which lag behind usage reporting. The site agent still writes `GrpTRESMins` when a resource is created or its limits change, set to the plain allocation without grace or carryover, and SLURM keeps enforcing it: with accounting enforcement on, jobs stop at 100% of the allocation, before the policy's grace band. A limit the periodic sync wrote earlier, with grace, stays as it was. Remove either by hand when SLURM should not stop jobs at all (`sacctmgr modify account <account> set GrpTRESMins=<tres>=-1`).
 - **`tres_billing_enabled`**: Use TRES billing units vs raw values
 - **`tres_billing_weights`**: Weight configuration for billing units
 - **`grace_ratio`**: Grace period ratio (0.2 = 20% overconsumption). The pause threshold is `(1 + grace_ratio) * 100`%. For example, `grace_ratio=0.2` means resources are paused at 120% usage.
@@ -110017,7 +110136,7 @@ creating an offering is through a HomePort.
 
 The **Integration** → **Provisioning configuration** card groups options that change how instances and volumes are provisioned on the OpenStack backend. Most operators only need to touch a few of these; defaults are sensible.
 
-The card is split into tabs — Filtering, Console access, Network, **Operations**, Limits, IP mapping.
+The card is split into tabs — Filtering, Console access, Network, **Operations**, Limits, **Federated access**, IP mapping.
 
 #### Config drive
 
@@ -110029,6 +110148,14 @@ The **Operations** tab includes a **Config drive enabled by default** toggle. A 
 - Leave it off when the metadata service is reachable, which is the usual case.
 
 The toggle sets the **provider-wide default**. Users can override it per instance at order time (see [Config drive](../customer-organization/resource_management.md#config-drive) in the customer guide).
+
+#### Federated access
+
+The **Federated access** tab gives the members of a project their own access to the project's
+tenants, with the identity they use to sign in to Waldur, for example in Horizon. It needs an
+identity provider shared by Waldur and OpenStack, and Keystone configured for it. See
+[Project members' own access to tenants](../../admin-guide/providers/openstack.md#project-members-own-access-to-tenants)
+in the admin guide.
 
 ## SLURM offering creation
 
@@ -135873,6 +136000,7 @@ td:nth-child(4) {
 | `attach_review_contribution` | `Django Signal (post_save)` | `proposal.Review` | Give every review a contribution on the step that collects reviews. |
 | `backfill_project_groups_when_enabled` | `Django Signal (post_save)` | `marketplace.ServiceProvider` | Create the groups of projects already using the provider when switched on. |
 | `backfill_project_groups_when_pool_saved` | `Django Signal (post_save)` | `marketplace.PosixIdPool` | Number the provider's groups whenever the pool may be able to. |
+| `bill_resource_lifecycle_event` | `Unknown Signal` | `marketplace.Resource` | Bill what happened to a resource, as ``resources.lifecycle`` decided it. |
 | `change_order_state` | `Django Signal (post_save)` | `waldur_openportal.Allocation` | Change the state of an order based on resource state changes. |
 | `change_order_state` | `Django Signal (post_save)` | `waldur_openportal.RemoteAllocation` | Change the state of an order based on resource state changes. |
 | `change_order_state` | `Django Signal (post_save)` | `openstack.Instance` | Change the state of an order based on resource state changes. |
@@ -135882,13 +136010,13 @@ td:nth-child(4) {
 | `change_order_state` | `Django Signal (post_save)` | `waldur_vmware.VirtualMachine` | Change the state of an order based on resource state changes. |
 | `cleanup_admin_announcement_on_maintenance_deletion` | `Django Signal (pre_delete)` | `marketplace.MaintenanceAnnouncement` | Ensure AdminAnnouncement is cleaned up when MaintenanceAnnouncement is deleted. |
 | `cleanup_agent_identity_queue` | `Django Signal (pre_delete)` | `marketplace_site_agent.AgentIdentity` | Delete the linked EventConsumer when an AgentIdentity is deleted. |
+| `clear_account_creation_failure` | `Django Signal (post_save)` | `marketplace.OfferingUser` | An account that exists is no longer missing: drop why it was. |
 | `clear_panel_chair_on_role_revoked` | `Custom Signal (role_revoked)` | `—` | Drop ``Call.panel_chair`` or ``Call.panel_vice_chair`` when its holder |
 | `close_assignments_on_leaving_pool` | `Django Signal (post_save)` | `proposal.CallReviewerPool` | A pool entry that stops being accepted, by whatever path, ends the |
 | `close_course_accounts_after_project_removal` | `Django Signal (pre_delete)` | `structure.Project` | No description |
 | `close_customer_service_accounts_on_customer_deletion` | `Django Signal (pre_delete)` | `structure.Customer` | Close service accounts associated with a customer when the customer is deleted. |
 | `close_deleted_scope_room` | `Django Signal (pre_delete)` | `proposal.StepDiscussion` | Close the room of a registered scope that is being deleted: kick its |
 | `close_open_reviews_on_decision` | `Django Signal (post_save)` | `proposal.Proposal` | A proposal accepted, rejected or canceled, by whichever path, needs |
-| `close_resource_plan_period_when_resource_is_terminated` | `Django Signal (post_save)` | `marketplace.Resource` | Handle case when resource has been terminated by service provider. |
 | `close_service_accounts_on_project_deletion` | `Django Signal (pre_delete)` | `structure.Project` | Close service accounts associated with a project when the project is deleted. |
 | `create_carried_over_usage_if_invoice_has_been_created` | `Django Signal (post_save)` | `invoices.Invoice` | Materialize usage for the new billing period from the previous one. |
 | `create_checklist_completion` | `Django Signal (post_save)` | `proposal.Proposal` | Create checklist completion tracking when proposal is created. |
@@ -135921,7 +136049,6 @@ td:nth-child(4) {
 | `create_public_cluster_ip_for_floating_ip` | `Django Signal (post_save)` | `openstack.FloatingIP` | No description |
 | `create_request_when_project_is_updated` | `Django Signal (post_save)` | `structure.Project` | No description |
 | `create_resource_of_volume_if_instance_created` | `Django Signal (post_save)` | `marketplace.Resource` | No description |
-| `create_resource_plan_period_when_resource_is_created` | `Django Signal (post_save)` | `marketplace.Resource` | Create a resource plan period when a resource is created. |
 | `create_screenshot_thumbnail` | `Django Signal (post_save)` | `marketplace.Screenshot` | Create a thumbnail for a screenshot. |
 | `customer_credit_changed_handler` | `Django Signal (post_save)` | `invoices.CustomerCredit` | Handle customer credit value changes and evaluate related policies. |
 | `customer_credit_offerings_list_changed_handler` | `Django Signal (m2m_changed)` | `CustomerCredit_offerings` | Re-evaluate the cost policies of the organizations owning the credits |
@@ -136017,6 +136144,7 @@ td:nth-child(4) {
 | `log_service_account_deleted` | `Django Signal (post_delete)` | `ScopedServiceAccount` | Log service account deletion. |
 | `log_terms_of_service_consent_granted` | `Django Signal (post_save)` | `marketplace.UserOfferingConsent` | Log when a user grants consent to Terms of Service. |
 | `log_terms_of_service_consent_revoked` | `Django Signal (post_save)` | `marketplace.UserOfferingConsent` | Log when a user revokes consent to Terms of Service. |
+| `maintain_resource_plan_periods` | `Unknown Signal` | `marketplace.Resource` | Keep a resource's plan periods in step with its lifecycle, from the |
 | `manage_maintenance_admin_announcements` | `Django Signal (post_save)` | `marketplace.MaintenanceAnnouncement` | Manage AdminAnnouncement lifecycle based on MaintenanceAnnouncement state changes. |
 | `mark_synced_fields_as_read_only` | `Custom Signal (pre_serializer_fields)` | `OfferingOptionsUpdateSerializer` | No description |
 | `mark_synced_fields_as_read_only` | `Custom Signal (pre_serializer_fields)` | `OfferingOverviewUpdateSerializer` | No description |
@@ -136053,7 +136181,6 @@ td:nth-child(4) {
 | `plan_has_been_created_or_updated` | `Django Signal (post_save)` | `marketplace.Plan` | Log plan creation, update, and archiving events. |
 | `populate_volume_metadata_on_resource_creation` | `Django Signal (post_save)` | `marketplace.Resource` | No description |
 | `process_affiliate_fees` | `Custom Signal (invoice_created)` | `invoices.Invoice` | Accrue affiliate fees when an invoice is finalized. |
-| `process_billing_on_resource_save` | `Django Signal (post_save)` | `marketplace.Resource` | Handle resource state changes and billing events. |
 | `process_invitations_and_orders_when_project_start_date_is_unset` | `Django Signal (post_save)` | `structure.Project` | Process pending invitations and orders when a project's start date is unset. |
 | `process_invoice_item` | `Django Signal (post_save)` | `invoices.InvoiceItem` | Process invoice item changes and update related price estimates. |
 | `project_credit_changed_handler` | `Django Signal (post_save)` | `invoices.ProjectCredit` | No description |
@@ -136061,6 +136188,7 @@ td:nth-child(4) {
 | `propagate_attachment_to_parent` | `Django Signal (post_save)` | `support.Attachment` | Propagate new attachments from child issues back to parent issues. |
 | `propagate_comment_to_parent` | `Django Signal (post_save)` | `support.Comment` | Propagate new public comments from child issues back to parent issues. |
 | `protect_pool_holding_project_group_gids` | `Django Signal (pre_delete)` | `marketplace.PosixIdPool` | Refuse to delete a pool on its own while project groups hold GIDs from it. |
+| `publish_after_save` | `Django Signal (post_save)` | `marketplace.Resource` | ``post_save`` receiver: send what this save of ``instance`` was. |
 | `publish_order_info` | `Custom Signal (order_info_set)` | `—` | Tell the offering's agents that order information was set. |
 | `purge_offering_role_groups_on_scope_delete` | `Django Signal (post_delete)` | `marketplace.Resource` | Drop OfferingRoleGroup rows that pointed at a now-deleted scope. |
 | `purge_offering_role_groups_on_scope_delete` | `Django Signal (post_delete)` | `marketplace.ResourceProject` | Drop OfferingRoleGroup rows that pointed at a now-deleted scope. |
@@ -136141,7 +136269,6 @@ td:nth-child(4) {
 | `settle_slots_on_call_role_revoked` | `Custom Signal (role_revoked)` | `—` | Whoever loses a role on a call -- taken away, or lapsed and swept by |
 | `settle_slots_on_conflict` | `Django Signal (post_save)` | `proposal.ConflictOfInterest` | Settle the conflicted person's slots on the proposal's steps of an |
 | `soft_delete_resource_projects_when_resource_is_terminated` | `Django Signal (post_save)` | `marketplace.Resource` | Cascade Resource → TERMINATED into a soft-delete of its child ResourceProjects. |
-| `switch_resource_plan_period_when_plan_is_updated` | `Django Signal (post_save)` | `marketplace.Resource` | Switch the resource plan period when a resource's plan is updated. |
 | `sync_aggregate_offerings_of_organization_groups` | `Django Signal (m2m_changed)` | `Offering_organization_groups` | Organization groups are saved after the offering, so follow them too. |
 | `sync_aggregate_offerings_of_tenant_offering` | `Django Signal (post_save)` | `marketplace.Offering` | A tenant offering's VM and volume catalog entries follow it. |
 | `sync_component_user_usage_when_allocation_user_usage_is_submitted` | `Django Signal (post_save)` | `waldur_openportal.AllocationUserUsage` | No description |

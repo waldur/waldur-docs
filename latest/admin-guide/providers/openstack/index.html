@@ -8753,6 +8753,78 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#project-members-own-access-to-tenants" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Project members' own access to tenants
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Project members' own access to tenants">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-members-get" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What members get
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#prepare-keystone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prepare Keystone
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#configure-the-offering" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Configure the offering
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#when-roles-change" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When roles change
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#limitations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limitations
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -24626,6 +24698,78 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#project-members-own-access-to-tenants" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Project members' own access to tenants
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Project members' own access to tenants">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-members-get" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What members get
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#prepare-keystone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prepare Keystone
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#configure-the-offering" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Configure the offering
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#when-roles-change" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When roles change
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#limitations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limitations
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -24899,6 +25043,154 @@ Waldur's records are removed — the network stays in the cloud.</p>
 <p><code>access_as_external</code> policies, wildcard or targeted at single projects, are not imported this
 way. External networks are configured on the offering instead (see above).</p>
 </div>
+<h2 id="project-members-own-access-to-tenants">Project members' own access to tenants</h2>
+<p>When Waldur and OpenStack sign users in through the same identity provider, for example
+Keycloak, Waldur can give the members of a project their own access to the project's tenants.
+They then use the tenants with their own identity in Horizon or the OpenStack CLI, and nobody
+has to share the tenant's credentials. Waldur keeps their Keystone roles in step with their
+project roles, but it never creates Keystone users: Keystone has to know the users already.</p>
+<h3 id="what-members-get">What members get</h3>
+<table>
+<thead>
+<tr>
+<th>Waldur project role</th>
+<th>Keystone roles on the tenant</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Member</td>
+<td>the member role (<code>member</code> by default)</td>
+</tr>
+<tr>
+<td>Administrator, manager</td>
+<td>the member role and the admin role (<code>manager</code> by default)</td>
+</tr>
+</tbody>
+</table>
+<p>Custom project roles cloned from one of these roles get the same access; other custom roles
+get none. Customer roles grant nothing. Removing a user from the project, or deactivating
+them in Waldur, revokes the roles.</p>
+<p>The admin role is granted in addition to the member role because Nova, Neutron, Cinder and
+Octavia check <code>role:member</code> itself, and <code>manager</code> implies <code>member</code> only on clouds bootstrapped
+with OpenStack 2023.2 or later. A role that does not exist in Keystone, such as <code>manager</code> on an
+older cloud, is skipped with a warning. Do not use <code>admin</code> as the admin role: most OpenStack
+services treat it as administration of the whole cloud.</p>
+<h3 id="prepare-keystone">Prepare Keystone</h3>
+<p>Keystone has to hold the identity provider's users in one domain. Pick how Waldur finds them
+there:</p>
+<ul>
+<li><strong>Keystone user ID</strong>: a domain-specific identity driver that uses the identity provider's
+  subject, without dashes, as the Keystone user ID, such as the third-party
+  <a href="https://github.com/vexxhost/keystone-keycloak-backend">keystone-keycloak-backend</a>. Use it
+  with the default <strong>Username</strong> field, which holds the subject for users who signed up through
+  the identity provider.</li>
+<li><strong>Keystone user name</strong>: a domain-specific driver that names users by their username or email.
+  Choose the Waldur user field that holds the same value, such as <strong>Email</strong> or <strong>Preferred
+  username</strong>. A value that matches no user in the domain, or more than one, is skipped.</li>
+<li><strong>Keystone federation</strong>: standard Keystone federation (<code>OS-FEDERATION</code>, for example OpenID
+  Connect through the <code>mapped</code> plugin and Horizon single sign-on). Keystone creates a user the
+  first time someone signs in to OpenStack, and Waldur finds that user by identity provider,
+  protocol and the user's federated identity. The mapping has to:<ul>
+<li>set the user's <code>id</code> (or, if it sets none, <code>name</code>) to the same value as the Waldur user
+  field you choose: the subject (<code>sub</code>) for <strong>Username</strong>, the email claim for <strong>Email</strong>;</li>
+<li>put the users in the domain you configure as the federated user domain, either through
+  the mapping's <code>domain</code> or as the identity provider's domain.</li>
+</ul>
+</li>
+</ul>
+<p>Waldur's service account needs to list the users of that domain and to grant and revoke roles
+on the tenants. The admin credentials of the offering already allow it.</p>
+<h3 id="configure-the-offering">Configure the offering</h3>
+<p>Open the OpenStack offering's <strong>Integration</strong> tab, go to <strong>Provisioning configuration</strong> and
+open the <strong>Federated access</strong> tab:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Default</th>
+<th>Set it to</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Federated user domain</td>
+<td>empty: disabled</td>
+<td>the name of the Keystone domain that holds the identity provider's users</td>
+</tr>
+<tr>
+<td>Federated member role</td>
+<td><code>member</code></td>
+<td>the Keystone role for every project member</td>
+</tr>
+<tr>
+<td>Federated admin role</td>
+<td><code>manager</code></td>
+<td>the Keystone role for administrators and managers; <code>member</code> gives them no more than members</td>
+</tr>
+<tr>
+<td>Federated user field</td>
+<td>Username</td>
+<td>the Waldur user field that identifies the user: Username, Email, Civil number or Preferred username</td>
+</tr>
+<tr>
+<td>Federated user match</td>
+<td>Keystone user ID</td>
+<td>how Keystone holds the users, see <a href="#prepare-keystone">Prepare Keystone</a></td>
+</tr>
+<tr>
+<td>Federated registration method</td>
+<td>empty: every member</td>
+<td>the identity provider's name, for example <code>keycloak</code>, so local accounts are not looked up in Keystone</td>
+</tr>
+<tr>
+<td>Federated identity provider ID</td>
+<td>empty</td>
+<td>the Keystone identity provider ID; required for Keystone federation</td>
+</tr>
+<tr>
+<td>Federated protocol ID</td>
+<td><code>openid</code></td>
+<td>the Keystone federation protocol of that identity provider</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Preferred username</strong> is a claim of the identity provider, not a Waldur field. Add it to the
+identity provider's extra fields in Waldur, so it is saved when the user signs in.</p>
+<p>Saving the fields grants the roles on every tenant of the offering straight away. Clearing the
+federated user domain switches the feature off and revokes the two roles from every user of that
+domain on the offering's tenants, including assignments made outside Waldur. Changing the domain
+does the same for the old domain, and renaming a role revokes the old role.</p>
+<h3 id="when-roles-change">When roles change</h3>
+<p>Waldur updates a user's roles when their project role is granted, changed or revoked, when they
+are deactivated or reactivated, and when they sign in through the identity provider (except
+with the Username field, which does not change). A new tenant gets its members' roles once it
+has been created, and a tenant moved to another project gets the new project's members. An hourly job reconciles every tenant, and revokes roles left
+behind, for example by a user deleted at the identity provider.</p>
+<p>Every role granted or revoked is recorded as an event on the tenant, its project and its
+organization (<code>openstack_tenant_federated_role_granted</code> and
+<code>openstack_tenant_federated_role_revoked</code>).</p>
+<h3 id="limitations">Limitations</h3>
+<ul>
+<li><strong>First sign-in with Keystone federation.</strong> Keystone only knows a federated user after their
+  first OpenStack sign-in, so a new member sees no projects in Horizon the first time. Waldur
+  grants the roles at the next hourly run, and the projects show when the user signs in again.
+  With a Keystone user ID driver, a user Keystone has not listed or looked up yet is skipped
+  the same way.</li>
+<li><strong>Waldur owns the two configured roles for the domain's users.</strong> On the tenants it syncs,
+  Waldur revokes the member and admin roles from any user of the federated user domain who is
+  not entitled to them in Waldur, including roles granted by hand in Horizon or the CLI. Give
+  such a user access by adding them to the Waldur project instead. Other roles, users of other
+  domains, the tenant's own user and Waldur's service user are left alone.</li>
+<li><strong>Federation mappings that assign projects.</strong> With mapping schema 3.0 (Keystone 2026.1), a
+  mapping that assigns projects removes, at every sign-in, the direct project roles it does not
+  list, including those Waldur grants. Do not let such a mapping assign projects to the same
+  users.</li>
+<li><strong>Group access.</strong> Access through Keystone groups, for example groups assigned by a mapping, is
+  not visible to Waldur, and removing the user from the Waldur project does not take it away.</li>
+</ul>
+<p>For the full behaviour, see the
+<a href="../../../developer-guide/plugins/openstack/">OpenStack plugin reference</a>.</p>
 
 
 
