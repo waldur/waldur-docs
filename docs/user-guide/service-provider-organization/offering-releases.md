@@ -1,0 +1,164 @@
+# Offering releases
+
+An offering can publish **releases** of what it delivers, such as the versions
+of a Kubernetes distribution, an appliance or a managed service build. Customers
+then:
+
+- pick a release when they order;
+- see the release their resource runs;
+- ask to move the resource to another release, within rules the provider sets.
+
+Each release has a version and a changelog written in markdown, so customers
+can see what a release contains before they choose it.
+
+Releases are optional and off by default. An offering that does not turn them
+on behaves exactly as before.
+
+## Turning releases on
+
+Open the offering's edit page and go to **Releases**. In **Release settings**:
+
+| Setting | What it does |
+|---------|--------------|
+| **Publish releases** | Releases are shown on the order form and on resources of the offering. The other settings appear once this is on. |
+| **Release label** | What customers see instead of "Release", such as *Platform version*. |
+| **Require a release when ordering** | An order must name a release. |
+| **Release changes** | Which releases a resource may move to: *Any*, *Minor* (same major version), *Patch* (same major.minor version) or *None* (a resource keeps the release it was ordered with). |
+| **Allow moving to an earlier release** | A resource may also move to an earlier release. Off by default. |
+| **Minimum stability** | The least stable release customers may order or move to: *Stable*, *Release candidate*, *Beta* or *Alpha*. |
+
+![Release settings and the release list of an offering](../img/offering-releases-settings.png)
+
+!!! note "Which offerings can publish releases"
+    Releases need someone to carry a release change out. They are available
+    for offerings whose orders the provider handles in Waldur (*Basic*
+    offerings) and for offerings run by a site agent, as described below.
+    Other integrations complete or forward update orders on their own, so
+    **Publish releases** cannot be turned on for them.
+
+!!! note "Offerings run by a site agent"
+    A site agent completes orders on its own, so an agent that does not know
+    about releases would mark a release change done without making it.
+    **Publish releases** can therefore be turned on for a site-agent offering
+    only when every agent that processes its orders reports the
+    `release_changes` capability. An agent reports it when its backend
+    supports release changes and the offering's agent configuration enables
+    them. If an agent later stops reporting it, customers cannot order a
+    release or change one until it reports the capability again.
+
+## Add a release
+
+Use **Add release** under the release list and fill in:
+
+- **Version**: a [SemVer 2.0.0](https://semver.org/) version, with or without
+  a leading `v`, such as `v1.0.0`, `1.35.3` or `v1.1.0-rc.2`. It cannot be
+  changed later.
+- **Status**: *Available*, or *Deprecated* (see below).
+- **Released at**: when the release was published. Optional.
+- **Minimum version to upgrade from**: if set, only resources that run this
+  version or a later one can move to the release. Use it when a release cannot
+  be reached directly from older ones. Optional.
+- **Changelog**: what the release brings, written in the markdown editor.
+  Customers see it on the order form and when they change a release.
+
+![Adding a release with its changelog](../img/offering-releases-add.png)
+
+### How versions are ordered
+
+Releases are ordered by SemVer precedence, newest first. A pre-release sorts
+before the release it leads to:
+
+```text
+v1.0.0-alpha.1 < v1.0.0-beta.1 < v1.0.0-rc.1 < v1.0.0-rc.2 < v1.0.0
+```
+
+A release's **stability** comes from its pre-release part:
+
+- no pre-release part: *Stable*;
+- a part that starts with `rc`: *Release candidate*;
+- `beta`: *Beta*;
+- `alpha`, or anything else: *Alpha*.
+
+Build metadata after a `+` does not take part in the order, so `v1.0.0` and
+`1.0.0+build.5` rank the same, and an offering cannot publish both.
+
+Orders and release changes must name a release exactly as it was published:
+`1.0.0` does not name a release published as `v1.0.0`.
+
+## Retiring a release
+
+Each release in the list has an actions menu with **Edit**, **Deprecate** (or
+**Make available**) and **Delete**. Expand a row to read its changelog.
+
+- **Deprecate** a release to stop new orders and moves to it. Resources that
+  run it keep it and can still move away from it.
+- **Delete** a release only when no active resource runs it and no unfinished
+  order asks for it. Otherwise the deletion is refused, and you can deprecate
+  the release instead.
+
+## Which moves are allowed
+
+A resource can move to a release when all of these hold:
+
+- the release is available, not deprecated;
+- it is at least as stable as the minimum stability;
+- the upgrade policy allows it: *Patch* keeps the major and minor version,
+  *Minor* keeps the major version, and *None* allows no moves at all;
+- it is newer than the current release, or moving to an earlier release is
+  allowed;
+- the resource runs at least the release's minimum version to upgrade from,
+  if one is set.
+
+A resource that has no release yet can move to any release customers may
+order.
+
+On the resource, the actions menu has **Change** followed by the offering's
+release label, such as **Change Platform version**. It appears only for
+offerings that publish releases. It is greyed out, with the reason next to it,
+when the resource cannot move to another release now:
+
+- the upgrade policy is *None*;
+- no release can replace the current one under the rules above;
+- an earlier release change, or an option change, is not finished yet;
+- the resource is not in the OK state;
+- the offering runs through a site agent that does not support release
+  changes, or through another integration that cannot carry them out.
+
+## Carrying out a release change
+
+A change of release is an **update order** on the resource: an option change
+that holds only the release. It goes through the offering's usual approval
+steps. It costs nothing, and it changes neither
+the plan nor the limits.
+
+Waldur does not upgrade anything itself. Once approved, the order stays in
+the **Executing** state until whoever runs the offering reports the result:
+
+- a provider without an agent marks the order **done** when the upgrade is
+  finished, or **erred** if it failed;
+- an offering integrated through the site agent gets the order as it gets
+  other update orders.
+
+The resource records the new release only when the order is done. If the order
+fails, the resource keeps the release it runs.
+
+A release change is an order of the type *Change resource release*. Its
+details show the previous and the requested release.
+
+![A release change order, waiting for the provider](../img/offering-releases-order.png)
+
+## Through the API
+
+| What | Endpoint |
+|------|----------|
+| Releases | `/api/marketplace-offering-releases/` (filter with `offering_uuid`) |
+| Settings | `plugin_options` of the offering, through `update_integration`: `releases_enabled`, `release_label`, `release_required`, `release_upgrade_policy`, `release_allow_downgrade`, `release_minimum_stability` |
+| Release of a new order | `attributes.release_version` when creating an order |
+| Release of a resource | `options.release_version` of the resource. A new resource starts with the release its order named. |
+| Allowed moves of a resource | `GET /api/marketplace-resources/{uuid}/release_targets/`. When the resource cannot move now, `change_refusal` says why. |
+| Change a release | `POST /api/marketplace-resources/{uuid}/switch_release/` with `release_version`. It creates an option-change order whose `old_options` and `new_options` hold only `release_version`. When it is done, the resource's `options.release_version` is the new release. |
+
+`release_version` is a reserved name: no order option or resource option of an
+offering can use it. `update_options` cannot change the release, and a release
+change cannot change any other option.
+
