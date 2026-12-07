@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-07T19:00:50.126023Z
+Generated: 2026-12-07T20:32:56.254518Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -71933,9 +71933,18 @@ nothing of it.
 
 Each call has a field configuration (`CallProposalFieldConfig`, exposed as
 `proposal_field_config` on the call) that marks the project summary,
-description, science sub-domain and supporting documentation as required,
+description, science fields and supporting documentation as required,
 optional or hidden. Submission, and resubmission of changes that unlock a
 field, refuse a proposal whose required fields are empty.
+
+- **Science fields.** A proposal names up to 20 research fields
+  (`science_fields`), each a science sub-domain with a share in whole percent,
+  in the applicant's order. A draft may be saved with shares totalling less
+  than 100, never more; submission refuses fields that do not total exactly
+  100, whether the field is required or optional. The field with the largest
+  share, the first listed on a tie, is the primary one (`is_primary`): its
+  sub-domain routes the proposal to a panel. Proposals are filtered by any of
+  their fields with `science_domain_uuid` and `science_sub_domain_uuid`.
 
 - **Minimum number of supporting documents.** While supporting documentation
   is required, `minimum_supporting_documents` (1 by default, never below 1)
@@ -72030,8 +72039,10 @@ reviewers.
   and clears them as chair.
 - Within a call no science domain, and no sub-domain, is mapped to two panels.
 - When a proposal's evaluation starts (on submission or at the cut-off) it
-  goes to the panel mapping its sub-domain, else the panel mapping that
-  sub-domain's domain, else to none. The routing is logged as
+  goes to the panel mapping the sub-domain of its primary science field (the
+  largest share, the first listed on a tie), else the panel mapping that
+  sub-domain's domain, else to none. The fields read are those last saved, so
+  an applicant's edits before submission decide the panel. The routing is logged as
   `proposal_panel_changed`.
 - `POST /api/proposal-proposals/{uuid}/set_panel/` moves a submitted proposal.
   Allowed to those who manage the call and to the completer of the
@@ -72805,7 +72816,8 @@ unfiltered file is worse than an error.
 
 The proposal export carries the proposal's identity, its created and submitted
 dates, its applicant and organisation, its state and current workflow step, the
-science sub-domain and the requested duration, **one column per requested
+primary science sub-domain, every science field with its share, and the
+requested duration, **one column per requested
 offering component** with the amount asked for, and the review counts, average
 score and individual scores. Rejected reviews — declined, expired or dropped
 for a conflict of interest — are left out of the counts, so "assigned" minus
@@ -100234,7 +100246,7 @@ Expand **Project details** and describe your project:
 | **Name** | Required |
 | **Summary** | Required |
 | **Description** | Optional, longer free text |
-| **Science domain** | Optional; pick a domain, then a sub-domain from the taxonomy your deployment maintains |
+| **Science fields** | Optional unless the call requires them; up to 20 research fields, each a sub-domain from the taxonomy your deployment maintains with its share in percent. A draft may be saved with shares short of 100%; to submit, they must total exactly 100%. The field with the largest share (the first listed on a tie) is marked **Primary**: it decides which panel evaluates the proposal |
 | **Project duration** | A choice from the lengths the call offers, when it offers any. Otherwise read-only: the longest subscription you request under **Resource requests**, or the duration the call fixes; see below |
 | **Upload supporting documentation** | Optional attachments |
 
@@ -100251,6 +100263,16 @@ table above. See
 call manager's side of it.
 
 [Image: Project details step]
+
+Under **Science fields**, add a row for each research field of the project:
+pick its sub-domain and type its share in whole percent. **Add science field**
+fills in the share still missing, the total under the rows stays red until the
+shares make 100%, and the **Primary** badge follows the largest share. A row
+left without a sub-domain or a share is not saved. The field is shown only
+where staff have enabled science domains (see
+[Science domain management](../staff-users/science-domain-management.md)).
+
+[Image: Science fields with three sub-domains, their shares and the primary field]
 
 !!! note "Project duration"
     When the call offers a list of lengths, choose one under **Project
@@ -100578,7 +100600,7 @@ of the award. The applicant picks it only when the call offers **Durations the a
 from**; otherwise it is derived from the subscription lengths requested and the call's fixed
 duration, and shown read-only (see [How long a granted project runs](allocation-decision.md#how-long-a-granted-project-runs)).
 The configurable fields are **Summary**,
-**Description**, **Science domain** and **Supporting documentation**.
+**Description**, **Science fields** and **Supporting documentation**.
 
 Each row lists what the field feeds, so the cost of switching one off is visible
 before you do. Fields marked with a warning have a functional consumer — the
@@ -102149,9 +102171,10 @@ second kind of export to call managers, call organisers and staff: under
 writes it as a CSV of every page, with the table's filters applied:
 
 - **Proposals** — one row per proposal: identity, created and submitted dates,
-  applicant and organisation, state and current step, science sub-domain,
-  requested duration, **one column per requested offering component** with the
-  amount asked for, the review counts, average score and individual scores, and
+  applicant and organisation, state and current step, the primary science
+  sub-domain and every science field with its share (for example
+  `Astrophysics 60%; Plasma physics 40%`), requested duration, **one column
+  per requested offering component** with the amount asked for, the review counts, average score and individual scores, and
   a column per scoring criterion.
 - **Reviews** — one row per review: the proposal, round, step, reviewer,
   state, score (and criterion scores), public comment and review deadline.
@@ -103774,7 +103797,7 @@ The sections you see mirror the call's configuration, so you evaluate exactly th
 information the call manager expects reviewers to weigh:
 
 - **Details overview** — call, round, deadline and applicant.
-- **Project details** — name, summary, description, science domain and duration.
+- **Project details** — name, summary, description, science fields with their shares, and duration.
 - **Resource requests** — the offerings and quantities requested.
 - **Project team** — members and their roles.
 - **Compliance checklist** — the applicant's answers, when the proposal was
@@ -118952,6 +118975,8 @@ The **Projects** column shows how many projects currently reference each sub-dom
 
 !!! warning
     Removing a sub-domain that is referenced by projects unsets the field on those projects. Reassign affected projects first when possible.
+
+    It also drops the sub-domain from the science fields of every proposal that names it. A proposal not yet routed to a panel is then routed by its largest remaining field; one already in a panel stays there. The proposal's shares no longer total 100%, so an applicant asked for changes has to fix them before resubmitting.
 
 ## Editing and removing domains
 
@@ -163434,9 +163459,11 @@ Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and 
 - [wait](./resource-wait.md)
 - [estimate-limit-change](./resource-estimate-limit-change.md)
 - [order-period-usage](./resource-order-period-usage.md)
+- [release-targets](./resource-release-targets.md)
 - [reveal-option-secret](./resource-reveal-option-secret.md)
 - [set-option-secret](./resource-set-option-secret.md)
 - [set-spending-limits](./resource-set-spending-limits.md)
+- [switch-release](./resource-switch-release.md)
 - [unlink](./resource-unlink.md)
 
 ---
@@ -164116,7 +164143,7 @@ waldur-cli marketplace resource list [OPTIONS]
 | Flag | Type | Description |
 | --- | --- | --- |
 | `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `backend_id` (string), `category_uuid` (string), `created` (string), `created_before` (string), `customer` (string), `customer_uuid` (string), `downscaled` (boolean), `flavor_name` (string), `has_terminate_date` (boolean), `image_name` (string), `is_attached` (boolean), `is_in_grace_period` (boolean), `lexis_links_supported` (boolean), `limit_based` (boolean), `modified` (string), `modified_before` (string), `name` (string), `name_exact` (string), `offering` (string), `offering_billable` (boolean), `offering_shared` (boolean), `offering_slug` (string), `offering_type` (string), `offering_uuid` (string), `only_limit_based` (boolean), `only_usage_based` (boolean), `order_state` (string), `parent_offering_uuid` (string), `paused` (boolean), `plan_uuid` (string), `project_name` (string), `project_uuid` (string), `provider_uuid` (string), `query` (string), `resource_attributes` (string), `restrict_member_access` (boolean), `runtime_state` (string), `scope` (string), `service_manager_uuid` (string), `slug` (string), `state` (string), `usage_based` (boolean), `visible_to_providers` (boolean), `visible_to_username` (string). |
-| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: api_key_counts, attributes, available_actions, backend_id, backend_metadata, can_terminate, category_icon, category_title, category_uuid, created, creation_order, current_usages, customer_abbreviation, customer_name, customer_slug, customer_uuid, description, display_limits, downscaled, effective_id, end_date, end_date_requested_by, end_date_updated_at, endpoints, error_message, error_traceback, grace_period_end_date, has_api_keys, is_in_grace_period, is_limit_based, is_usage_based, last_sync, limit_usage, limits, modified, name, offering, offering_account_settings, offering_backend_id, offering_billable, offering_components, offering_description, offering_image, offering_name, offering_plugin_options, offering_shared, offering_slug, offering_state, offering_thumbnail, offering_type, offering_uuid, option_secrets, options, order_in_progress, parent_name, parent_offering_name, parent_offering_slug, parent_offering_uuid, parent_uuid, paused, plan, plan_description, plan_name, plan_unit, plan_uuid, prepaid_total_component_types, project, project_description, project_effective_end_date, project_end_date, project_end_date_requested_by, project_is_in_grace_period, project_name, project_slug, project_start_date, project_uuid, provider_description, provider_name, provider_slug, provider_uuid, renewal_date, report, resource_effective_end_date, resource_type, resource_uuid, restrict_member_access, scope, service_settings_uuid, slug, spending_limit_status, spending_limits, state, terminated_at, url, usage_limit_restriction, usage_limit_resumes_at, user_requires_reconsent, username, uuid. |
+| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: api_key_counts, attributes, available_actions, backend_id, backend_metadata, can_terminate, category_icon, category_title, category_uuid, created, creation_order, current_usages, customer_abbreviation, customer_name, customer_slug, customer_uuid, description, display_limits, downscaled, effective_id, end_date, end_date_requested_by, end_date_updated_at, endpoints, error_message, error_traceback, grace_period_end_date, has_api_keys, is_in_grace_period, is_limit_based, is_usage_based, last_sync, limit_usage, limits, modified, name, offering, offering_account_settings, offering_backend_id, offering_billable, offering_components, offering_description, offering_image, offering_name, offering_plugin_options, offering_release_settings, offering_shared, offering_slug, offering_state, offering_thumbnail, offering_type, offering_uuid, option_secrets, options, order_in_progress, parent_name, parent_offering_name, parent_offering_slug, parent_offering_uuid, parent_uuid, paused, plan, plan_description, plan_name, plan_unit, plan_uuid, prepaid_total_component_types, project, project_description, project_effective_end_date, project_end_date, project_end_date_requested_by, project_is_in_grace_period, project_name, project_slug, project_start_date, project_uuid, provider_description, provider_name, provider_slug, provider_uuid, renewal_date, report, resource_effective_end_date, resource_type, resource_uuid, restrict_member_access, scope, service_settings_uuid, slug, spending_limit_status, spending_limits, state, terminated_at, url, usage_limit_restriction, usage_limit_resumes_at, user_requires_reconsent, username, uuid. |
 | `--order FIELDS` | string | Sort server-side (comma-separated, `-` prefix for descending). Valid: -backend_id, -created, -customer_name, -end_date, -name, -offering_name, -plan_name, -project_name, -state, backend_id, created, customer_name, end_date, name, offering_name, plan_name, project_name, state. |
 | `--jmespath EXPR` | string | Reshape the already-fetched result client-side (https://jmespath.org). |
 | `--limit N` | integer | Stop after this many items. |
@@ -164231,6 +164258,43 @@ Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and 
 
 ---
 
+### `waldur-cli marketplace resource release-targets`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/marketplace/resource-release-targets.md -->
+
+# `waldur-cli marketplace resource release-targets`
+
+Release targets marketplace resources (provision/terminate any offering). Batch-capable: pass several UUIDs, or omit them and pipe UUIDs in on stdin (one per line -- a bare UUID or a JSON object with a `uuid` field, so `list --format ndjson` composes directly). One failure doesn't stop the rest; the command exits non-zero afterward if any item failed.
+
+## Usage
+
+```bash
+waldur-cli marketplace resource release-targets [UUID]...
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `[UUID]...` | positional, 0 or more | uuid(s) of the resource. Reads from stdin if omitted. |
+
+## Examples
+
+```bash
+waldur-cli marketplace resource release-targets <uuid>
+```
+
+Several at once:
+
+```bash
+waldur-cli marketplace resource release-targets <uuid-1> <uuid-2>
+```
+
+(sends a bodyless GET to `/api/marketplace-resources/{uuid}/release_targets/` for each)
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
 ### `waldur-cli marketplace resource reveal-option-secret`
 <!-- Source: docs/integrator-guide/waldur-cli/docs/reference/marketplace/resource-reveal-option-secret.md -->
 
@@ -164331,6 +164395,42 @@ waldur-cli marketplace resource set-spending-limits --generate-skeleton
 
 ```bash
 waldur-cli marketplace resource set-spending-limits <uuid> --request '{"spending_limits":{}}'
+```
+
+## Global options
+
+Every command also accepts `--api-url`, `--token`, `--profile`, `--format`, and `--debug`; mutating commands additionally accept `--dry-run`. See [Getting started](../../1-getting-started.md) for what each does.
+
+---
+
+### `waldur-cli marketplace resource switch-release`
+<!-- Source: docs/integrator-guide/waldur-cli/docs/reference/marketplace/resource-switch-release.md -->
+
+# `waldur-cli marketplace resource switch-release`
+
+Switch release marketplace resources (provision/terminate any offering).
+
+## Usage
+
+```bash
+waldur-cli marketplace resource switch-release <UUID> (--request JSON | --request-file PATH | --generate-skeleton)
+```
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `<UUID>` | positional | Required unless --generate-skeleton (the template doesn't need a specific resource). |
+| `--request JSON` | string | Request body as inline JSON. |
+| `--request-file PATH` | path | Read the request body from a JSON or YAML file. |
+| `--generate-skeleton [FORMAT]` | json|yaml | Print a fillable template and exit. |
+
+## Examples
+
+```bash
+waldur-cli marketplace resource switch-release --generate-skeleton
+```
+
+```bash
+waldur-cli marketplace resource switch-release <uuid> --request '{"release_version":"","request_comment":null}'
 ```
 
 ## Global options
