@@ -596,12 +596,18 @@ An order's **User submitted fields** tab lists the answers in the same order, ea
 
 A follow-up question often only makes sense after a certain answer. Open the input in the **Add option** or edit dialog, and under **Show only when** click **Add rule**. The controlling input may be in another group. Put it in the same or an earlier group, so the customer answers it before reaching the input it controls.
 
-1. Pick an earlier input. Only **Boolean**, **Select** and **Select multiple options** inputs can control visibility, and the controlling input must come before the dependent one in the list. An earlier **Kubernetes Cluster Configuration** input offers two of its own answers: **Longhorn installed** and **Topology**, listed as, for example, *Kubernetes cluster: Longhorn installed*.
-2. Pick the values that show the input: **Checked** or **Unchecked** for a **Boolean** input or **Longhorn installed**, or one or more choices for a select or **Topology**. A **Boolean** input the customer has not ticked counts as unchecked, and so does a cluster without Longhorn. For **Select multiple options**, the input is shown when any of the picked choices is selected.
+1. Pick an earlier input. The controlling input must come before the dependent one in the list. Any input can control visibility except a **Component Sum** or a **Secret**. An earlier **Kubernetes Cluster Configuration** input also offers two of its own answers: **Longhorn installed** and **Topology**, listed as, for example, *Kubernetes cluster: Longhorn installed*.
+2. Pick when the input is shown:
+    - For a **Boolean**, **Select** or **Select multiple options** input, or **Longhorn installed** and **Topology**, pick the values that show it: **Checked** or **Unchecked** for a **Boolean** input or **Longhorn installed**, or one or more choices for a select or **Topology**. A **Boolean** input the customer has not ticked counts as unchecked, and so does a cluster without Longhorn. For **Select multiple options**, the input is shown when any of the picked choices is selected.
+    - For any other input, such as a **Resource reference** or a **String**, the condition is **Has a value**: the input is shown once the customer has filled in the controlling one. For a **Resource reference**, that is once a resource is selected. An empty text or list counts as no value.
 
 While the rule does not match, the input is hidden in the order form. A hidden input is never required, and a value it had is cleared and not stored with the order or the resource. Rules can be chained: when an input is hidden, inputs that depend on it are hidden too. **Remove rule** makes the input always visible again.
 
-For example, to ask which backups a customer wants and, for each of them, which storage account to use:
+#### Asking for a cluster or a backup account only when it applies
+
+To ask for a Kubernetes cluster only when the customer attaches the cluster to an existing project space, give the **Kubernetes Cluster Configuration** input the rule *Project space* **Has a value**, where *Project space* is an earlier **Resource reference** input. Until a resource is picked, the cluster settings are not shown and not required.
+
+To ask which backups a customer wants and, for each of them, which storage account to use:
 
 | Input | Type | Show only when |
 |---|---|---|
@@ -616,6 +622,8 @@ For example, to ask which backups a customer wants and, for each of them, which 
 A customer who ticks only **Velero backups** sees and must answer only the Velero account question, and is offered **Longhorn backups** only when they tick **Install Longhorn distributed storage** in the cluster input.
 
 ![Show only when rule on the Longhorn answer of a Kubernetes cluster input](../img/offering-option-visible-if-longhorn.png)
+
+#### Changing inputs that rules use, and rules in the API
 
 !!! note
     An input that another input's rule refers to cannot be deleted, and it cannot lose its type or a choice the rule uses. A **Kubernetes Cluster Configuration** input whose answers a rule uses cannot change its type either. Change or remove the rule first.
