@@ -122,20 +122,40 @@ Only project managers, organization owners and staff can edit the tag.
 
 ## Order auto-approval
 
-Project owners and managers with the order-approval permission can configure a project-level rule that auto-approves marketplace orders on the consumer side when the order's estimated monthly cost is at or below a configured ceiling. This removes a manual step for predictable, low-value orders while keeping anything unusual under human review.
+Orders can be auto-approved on the consumer side when their estimated monthly cost is at or below a configured limit, removing a manual step for predictable, low-value orders while keeping anything unusual under human review. A limit can be set for a single project, or once for the whole organization.
 
 !!! note
     Only orders for plans whose components have predictable cost qualify. If the selected plan bills any component by usage, the order will always require manual review regardless of the configured limit. A limit-based plan qualifies even when the same offering also has a usage-based plan.
 
-### Configuring the rule
+### Which rule applies
+
+- A project with its **own rule** uses that rule, whether its limit is higher or lower than the organization's.
+- A project rule that is **disabled** turns auto-approval off for that project, even when the organization has an enabled rule. Use it to opt a single project out.
+- A project **without a rule** uses the **organization's rule**, if the organization has an enabled one.
+
+### Configuring a project rule
 
 1. Open the project and switch to the **Edit** tab.
 2. Select **Order approval** in the tab strip.
-3. Click **Configure** (or **Edit** if a rule already exists).
+3. Click **Configure** (or **Edit** if a rule already exists; **Set a project rule** when the organization's rule currently applies).
 4. Toggle **Enable auto-approval** and enter the **Monthly cost limit** in the platform currency.
 5. Click **Save**. The card immediately reflects the new state: a green **Enabled** badge, the configured limit, and an audit row showing who saved it and when.
 
-The same dialog has a **Remove rule** action to delete the rule entirely. To temporarily pause auto-approval without losing the configured limit, save the rule with the toggle off — the card will show a grey **Disabled** badge and the limit is preserved for re-enabling later.
+The same dialog has a **Remove rule** action to delete the rule entirely; the project then follows the organization's rule again. To temporarily pause auto-approval without losing the configured limit, save the rule with the toggle off. The card shows a grey **Disabled** badge and keeps the limit for re-enabling later, and the project stays opted out of the organization's rule while it is disabled.
+
+When the project has no rule of its own and the organization's rule applies, the card says **Organization's rule applies** and shows the organization's limit.
+
+### Configuring an organization rule
+
+An organization rule applies to every project of the organization that has no rule of its own, including projects created later.
+
+1. Open the organization and switch to the **Edit** tab.
+2. Select **Order approval**.
+3. Click **Configure** (or **Edit** if a rule already exists).
+4. Toggle **Enable auto-approval** and enter the **Monthly cost limit** in the platform currency.
+5. Click **Save**.
+
+The dialog has the same **Remove rule** action, and a rule saved with the toggle off is kept with its limit but approves nothing.
 
 ### Discovery from the project dashboard
 
@@ -145,22 +165,30 @@ The widget's actions menu also exposes a **Manage order auto-approval** shortcut
 
 ### What members see when placing an order
 
-When a project member submits a new order through the marketplace, the deploy page's total card shows one of these notices based on the order's estimated monthly cost:
+When a project member submits a new order through the marketplace, the deploy page's total card shows one of these notices, based on the order's estimated monthly cost and the rule that applies to the project:
 
-- **Order will be auto-approved** — recurring monthly cost is at or below the project limit and the selected plan has no usage-based components. The order skips manual consumer review on submission.
-- **Order will need consumer approval** — either the recurring monthly cost exceeds the project limit, or the selected plan has usage-based components (in which case the rule never applies).
+- **Order will be auto-approved** — recurring monthly cost is at or below the limit and the selected plan has no usage-based components. The notice says whether the project or the organization limit applies. The order skips manual consumer review on submission.
+- **Order will need consumer approval** — either the recurring monthly cost exceeds the limit, or the selected plan has usage-based components (in which case no rule applies).
 
-**Terminate orders** auto-approve unconditionally whenever a rule is enabled — terminating a resource removes future billing, so the cost check is always satisfied. Update orders use the same recurring monthly cost check as new orders.
+Update orders use the same recurring monthly cost check as new orders.
 
-Once the order is created, the orders list shows an **Auto-approved** badge next to the approver name for any order that the rule fired on, and a filter is available to narrow the list to auto-approved orders only.
+Once the order is created, the orders list shows an **Auto-approved** badge next to the approver name for any order a rule approved; hovering the badge tells whether the project's or the organization's rule approved it. A filter is available to narrow the list to auto-approved orders only.
+
+### Terminations
+
+!!! warning
+    **Terminate orders are always auto-approved while a rule is enabled, whatever its limit.** Terminating a resource removes future billing, so a termination counts as costing nothing and the cost check is always satisfied. With an organization rule, this applies in every project that has no rule of its own: once it is enabled, no termination in those projects waits for consumer review. A project can opt out with a disabled project rule.
 
 ### Permissions
 
-The Order approval tab is visible to:
+The project's **Order approval** tab is visible to:
 
 - **Project managers** and **organization owners** with the order-approval permission — full read/write access.
 - **Staff** and **support** users — full read/write access. When a staff user without scope permission opens the edit dialog, a yellow warning banner reminds them they are configuring the rule on someone else's project.
 - **Project members** without order-approval permission — tab is hidden, but they still see the mark-line on the cost chart and the notice on the deploy page so they know what to expect when they submit an order.
 
-!!! warning
-    If the user who saved the rule later loses their order-approval permission on the project, the rule will stop firing automatically and a warning will be logged on the server. Re-create the rule (or re-grant the permission) to restore auto-approval.
+The organization's **Order approval** tab is visible to organization owners and others with the order-approval permission on the organization, and to staff and support. Approving orders in a single project is not enough to change the organization's rule. Project members can still see the organization's limit through the notice on the deploy page.
+
+### After the person who set up a rule leaves
+
+Who may set up or change a rule is checked when it is saved: you need the order-approval permission on the project or organization. A saved rule keeps working after the person who saved it leaves or loses that permission. Orders it approves still name that person as the approver. To stop it, an owner or another approver disables or removes the rule.
