@@ -40,7 +40,7 @@ of the award. The applicant picks it only when the call offers **Durations the a
 from**; otherwise it is derived from the subscription lengths requested and the call's fixed
 duration, and shown read-only (see [How long a granted project runs](allocation-decision.md#how-long-a-granted-project-runs)).
 The configurable fields are **Summary**,
-**Description**, **Science domain** and **Supporting documentation**.
+**Description**, **Science fields** and **Supporting documentation**.
 
 Each row lists what the field feeds, so the cost of switching one off is visible
 before you do. Fields marked with a warning have a functional consumer — the

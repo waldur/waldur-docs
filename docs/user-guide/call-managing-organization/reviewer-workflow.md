@@ -87,7 +87,7 @@ The sections you see mirror the call's configuration, so you evaluate exactly th
 information the call manager expects reviewers to weigh:
 
 - **Details overview** — call, round, deadline and applicant.
-- **Project details** — name, summary, description, science domain and duration.
+- **Project details** — name, summary, description, science fields with their shares, and duration.
 - **Resource requests** — the offerings and quantities requested.
 - **Project team** — members and their roles.
 - **Compliance checklist** — the applicant's answers, when the proposal was
