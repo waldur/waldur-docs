@@ -72,7 +72,7 @@ creating an offering is through a HomePort.
 
 The **Integration** → **Provisioning configuration** card groups options that change how instances and volumes are provisioned on the OpenStack backend. Most operators only need to touch a few of these; defaults are sensible.
 
-The card is split into tabs — Filtering, Console access, Network, **Operations**, Limits, IP mapping.
+The card is split into tabs — Filtering, Console access, Network, **Operations**, Limits, **Federated access**, IP mapping.
 
 #### Config drive
 
@@ -84,6 +84,14 @@ The **Operations** tab includes a **Config drive enabled by default** toggle. A 
 - Leave it off when the metadata service is reachable, which is the usual case.
 
 The toggle sets the **provider-wide default**. Users can override it per instance at order time (see [Config drive](../customer-organization/resource_management.md#config-drive) in the customer guide).
+
+#### Federated access
+
+The **Federated access** tab gives the members of a project their own access to the project's
+tenants, with the identity they use to sign in to Waldur, for example in Horizon. It needs an
+identity provider shared by Waldur and OpenStack, and Keystone configured for it. See
+[Project members' own access to tenants](../../admin-guide/providers/openstack.md#project-members-own-access-to-tenants)
+in the admin guide.
 
 ## SLURM offering creation
 
