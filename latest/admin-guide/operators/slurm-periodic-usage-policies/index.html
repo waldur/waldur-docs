@@ -25041,8 +25041,15 @@ Creating event subscription queue for &lt;uuid&gt;, object type ...RESOURCE_PERI
 </ul>
 <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1</span>
 <span class="normal">2</span></pre></div></td><td class="code"><div><pre><span></span><code>sacctmgr<span class="w"> </span>show<span class="w"> </span>assoc<span class="w"> </span><span class="nv">account</span><span class="o">=</span>&lt;account&gt;<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span><span class="nv">format</span><span class="o">=</span>Account,User,GrpTRESMins,GrpTRES,Fairshare
+<span class="w">  </span><span class="nv">format</span><span class="o">=</span>Account,User,GrpTRESMins,MaxTRESMins,GrpTRES,Fairshare
 </code></pre></div></td></tr></tbody></table></div>
+<p>The column the policy writes follows its <strong>Limit type</strong>: <code>GrpTRESMins</code>
+  (the default), <code>MaxTRESMins</code> or <code>GrpTRES</code>. With <strong>None (policy sets no
+  limit)</strong> the policy writes none of them. The account then keeps the
+  <code>GrpTRESMins</code> the site agent set when the resource was created or its limits
+  changed: the plain allocation, without grace or carryover. SLURM still stops
+  jobs at that limit, while the policy enforces its thresholds only by
+  switching the QoS.</p>
 <div class="admonition warning">
 <p class="admonition-title">Reconcile time zones before concluding</p>
 <p>The UI renders <code>executed_at</code> in the viewer's browser time zone, Mastermind
@@ -25083,6 +25090,11 @@ to UTC before comparing the Waldur emit time against the SLURM run time.</p>
 <td>Carryover allocation looks wrong</td>
 <td>Previous-period <code>ComponentUsage</code> not finalized when settings were computed</td>
 <td>Compare <code>ComponentUsage</code> for the previous period</td>
+</tr>
+<tr>
+<td>Jobs stop at 100% of the allocation, before the grace band</td>
+<td>Policy limit type is None: the creation-time <code>GrpTRESMins</code> (no grace, no carryover) is still enforced</td>
+<td>The policy's <code>limit_type</code>; <code>GrpTRESMins</code> in <code>sacctmgr show assoc</code></td>
 </tr>
 </tbody>
 </table>
