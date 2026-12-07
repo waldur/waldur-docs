@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-07T07:41:27.281139Z
+Generated: 2026-12-07T10:27:19.802946Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -101433,6 +101433,13 @@ On the **Evaluation** tab:
 
 - **Evaluation starts**: **On submission** or **At the round cut-off** — when a submitted proposal's evaluation starts. It cannot be changed while the call has submitted or in-review proposals. See [When evaluation starts](call-rounds.md#when-evaluation-starts).
 - **Target days from cut-off to decision**: how long the evaluation is planned to take after a round's cut-off. A round with an allocation date uses that date instead. The [workflow check](call-activation.md#checking-the-workflow-before-activation) warns when the step durations up to the decision take longer.
+- **Review score scale**: the scores reviewers give, from a **Lowest score** to a **Highest score** in steps of **Step** — 1 to 5 in whole points by default. A scale from 0 to 5 in steps of 0.5 allows half points; 0 to 100 in steps of 1 is a percentage. The highest score is at most 100, and the step must divide the range. The dialog previews the scores reviewers will choose from. See [Scoring criteria](workflow-configuration.md#scoring-criteria).
+
+    [Image: Review score scale dialog set to 0 to 5 in steps of 0.5, with the scores reviewers choose from]
+
+    Once a review of the call is scored, the scale can no longer be changed, so that every score of the call is on the same scale. The pencil is then disabled and says why.
+
+    [Image: Review score scale of a call with scored reviews, no longer editable]
 
 On the **Decisions and rounds** tab:
 
@@ -101530,6 +101537,12 @@ configure. Filter them by call, round and dates, and switch between:
 | **Reviewers** | How reviewers answer their invitations and how fast they review |
 | **Rounds** | How long each round takes from its cut-off to publishing results, and whether results came after the allocation date |
 | **Budgets** | What each resource pool offers, what proposals ask for, and what has been awarded |
+
+Mean scores are in points of the calls' review score scale. Where the reviews
+counted come from calls on different scales — a reviewer's reviews across
+calls, or the totals over several calls — the mean is shown instead as the
+mean place of each score on its own call's scale, for example *84% of scale*,
+where 0% is the lowest score and 100% the highest.
 
 Staff and support find the same reports across every organisation under **Reporting →
 Proposals**, filtered additionally by organisation.
@@ -103259,7 +103272,18 @@ collects your overall assessment:
 
 [Image: Submit review dialog with score, comments, notes and COI confirmation]
 
-- **Rate** — an overall score from 1 to 5, set with the star control. When the
+- **Rate** — an overall score on the call's scale (1 to 5 unless the call
+  sets another). How you give it depends on the scale: stars for whole points
+  from 1 up to 10, a row of buttons for other scales of up to 11 scores (for
+  example 0 to 5 in half points), and a number box for longer scales such as 0
+  to 100. A typed score that is not on the scale is refused before it is saved,
+  with the scale it must be on.
+
+    [Image: Rate given with buttons on a scale from 0 to 5 in half points]
+
+    [Image: A typed score of 72.3 refused on a scale from 0 to 100 in steps of 0.5]
+
+  When the
   review step names scoring criteria, the dialog asks you to **Rate each
   criterion** instead and shows the resulting **Overall score**: the
   criteria's average, weighted by the share each carries (shown next to a
@@ -103703,8 +103727,9 @@ threshold.
   answer at one step no longer changes it at the other.
 - **Step order.** Steps are shown in the order proposals go through them. A display order set in v1
   is no longer used. Proposals follow the same path as before.
-- **Review scores** run from 1 to 5. Scores above 5 given in v1 are kept as they were, unless your
-  operator rescaled them with you.
+- **Review scores** run from 1 to 5, the default scale of a call. A call can set its own scale
+  before any of its reviews is scored (see [Creating a call](creating-a-call.md)). Scores above 5
+  given in v1 are kept as they were, unless your operator rescaled them with you.
 - **Reviewer statistics** are worked out from the reviews in Waldur. Figures imported from another
   system are no longer shown.
 - **Active proposals per applicant.** Staff can now cap how many proposals one applicant may have
@@ -103871,12 +103896,19 @@ Some settings in more detail:
 
 ### Scoring criteria
 
-Every review is scored on the same 1–5 scale. When the review step names
-scoring **criteria** (for example *Excellence*, *Impact*, *Quality of
+Every review of a call is scored on the call's **Review score scale** (see
+[Creating a call](creating-a-call.md)): 1 to 5 in whole points unless the call
+sets another, such as 0 to 5 in half points or 0 to 100. When the review step
+names scoring **criteria** (for example *Excellence*, *Impact*, *Quality of
 implementation*), the reviewer rates each criterion and the overall score is
 derived from them: their average weighted by each criterion's **Weight**,
-rounded half up. A review cannot be submitted until every criterion is rated.
-Without criteria the reviewer gives the overall score directly.
+rounded half up to the nearest score of the scale. A review cannot be submitted
+until every criterion is rated. Without criteria the reviewer gives the overall
+score directly.
+
+A **Minimum score threshold** is on the same scale. A review that has not been
+rated yet counts in no average: the step's average score is that of the rated
+reviews.
 
 Weights are relative to the step's other criteria (1–100); the step's settings
 show each criterion's resulting **Share**, and reviewers see it next to the
