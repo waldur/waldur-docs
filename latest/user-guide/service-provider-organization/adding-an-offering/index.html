@@ -2835,6 +2835,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Showing an input only when it applies">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#asking-for-a-cluster-or-a-backup-account-only-when-it-applies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Asking for a cluster or a backup account only when it applies
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#changing-inputs-that-rules-use-and-rules-in-the-api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changing inputs that rules use, and rules in the API
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -27629,6 +27657,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Showing an input only when it applies">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#asking-for-a-cluster-or-a-backup-account-only-when-it-applies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Asking for a cluster or a backup account only when it applies
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#changing-inputs-that-rules-use-and-rules-in-the-api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changing inputs that rules use, and rules in the API
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -28731,11 +28787,17 @@ the whole offering component.</p>
 <h3 id="showing-an-input-only-when-it-applies">Showing an input only when it applies</h3>
 <p>A follow-up question often only makes sense after a certain answer. Open the input in the <strong>Add option</strong> or edit dialog, and under <strong>Show only when</strong> click <strong>Add rule</strong>. The controlling input may be in another group. Put it in the same or an earlier group, so the customer answers it before reaching the input it controls.</p>
 <ol>
-<li>Pick an earlier input. Only <strong>Boolean</strong>, <strong>Select</strong> and <strong>Select multiple options</strong> inputs can control visibility, and the controlling input must come before the dependent one in the list. An earlier <strong>Kubernetes Cluster Configuration</strong> input offers two of its own answers: <strong>Longhorn installed</strong> and <strong>Topology</strong>, listed as, for example, <em>Kubernetes cluster: Longhorn installed</em>.</li>
-<li>Pick the values that show the input: <strong>Checked</strong> or <strong>Unchecked</strong> for a <strong>Boolean</strong> input or <strong>Longhorn installed</strong>, or one or more choices for a select or <strong>Topology</strong>. A <strong>Boolean</strong> input the customer has not ticked counts as unchecked, and so does a cluster without Longhorn. For <strong>Select multiple options</strong>, the input is shown when any of the picked choices is selected.</li>
+<li>Pick an earlier input. The controlling input must come before the dependent one in the list. Any input can control visibility except a <strong>Component Sum</strong> or a <strong>Secret</strong>. An earlier <strong>Kubernetes Cluster Configuration</strong> input also offers two of its own answers: <strong>Longhorn installed</strong> and <strong>Topology</strong>, listed as, for example, <em>Kubernetes cluster: Longhorn installed</em>.</li>
+<li>Pick when the input is shown:<ul>
+<li>For a <strong>Boolean</strong>, <strong>Select</strong> or <strong>Select multiple options</strong> input, or <strong>Longhorn installed</strong> and <strong>Topology</strong>, pick the values that show it: <strong>Checked</strong> or <strong>Unchecked</strong> for a <strong>Boolean</strong> input or <strong>Longhorn installed</strong>, or one or more choices for a select or <strong>Topology</strong>. A <strong>Boolean</strong> input the customer has not ticked counts as unchecked, and so does a cluster without Longhorn. For <strong>Select multiple options</strong>, the input is shown when any of the picked choices is selected.</li>
+<li>For any other input, such as a <strong>Resource reference</strong> or a <strong>String</strong>, the condition is <strong>Has a value</strong>: the input is shown once the customer has filled in the controlling one. For a <strong>Resource reference</strong>, that is once a resource is selected. An empty text or list counts as no value.</li>
+</ul>
+</li>
 </ol>
 <p>While the rule does not match, the input is hidden in the order form. A hidden input is never required, and a value it had is cleared and not stored with the order or the resource. Rules can be chained: when an input is hidden, inputs that depend on it are hidden too. <strong>Remove rule</strong> makes the input always visible again.</p>
-<p>For example, to ask which backups a customer wants and, for each of them, which storage account to use:</p>
+<h4 id="asking-for-a-cluster-or-a-backup-account-only-when-it-applies">Asking for a cluster or a backup account only when it applies</h4>
+<p>To ask for a Kubernetes cluster only when the customer attaches the cluster to an existing project space, give the <strong>Kubernetes Cluster Configuration</strong> input the rule <em>Project space</em> <strong>Has a value</strong>, where <em>Project space</em> is an earlier <strong>Resource reference</strong> input. Until a resource is picked, the cluster settings are not shown and not required.</p>
+<p>To ask which backups a customer wants and, for each of them, which storage account to use:</p>
 <table>
 <thead>
 <tr>
@@ -28784,6 +28846,7 @@ the whole offering component.</p>
 </table>
 <p>A customer who ticks only <strong>Velero backups</strong> sees and must answer only the Velero account question, and is offered <strong>Longhorn backups</strong> only when they tick <strong>Install Longhorn distributed storage</strong> in the cluster input.</p>
 <p><a class="glightbox" data-type="image" data-width="100%" data-height="auto" href="../../img/offering-option-visible-if-longhorn.png" data-desc-position="bottom"><img alt="Show only when rule on the Longhorn answer of a Kubernetes cluster input" src="../../img/offering-option-visible-if-longhorn.png"></a></p>
+<h4 id="changing-inputs-that-rules-use-and-rules-in-the-api">Changing inputs that rules use, and rules in the API</h4>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>An input that another input's rule refers to cannot be deleted, and it cannot lose its type or a choice the rule uses. A <strong>Kubernetes Cluster Configuration</strong> input whose answers a rule uses cannot change its type either. Change or remove the rule first.</p>
