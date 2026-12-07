@@ -158,12 +158,19 @@ Some settings in more detail:
 
 ### Scoring criteria
 
-Every review is scored on the same 1–5 scale. When the review step names
-scoring **criteria** (for example *Excellence*, *Impact*, *Quality of
+Every review of a call is scored on the call's **Review score scale** (see
+[Creating a call](creating-a-call.md)): 1 to 5 in whole points unless the call
+sets another, such as 0 to 5 in half points or 0 to 100. When the review step
+names scoring **criteria** (for example *Excellence*, *Impact*, *Quality of
 implementation*), the reviewer rates each criterion and the overall score is
 derived from them: their average weighted by each criterion's **Weight**,
-rounded half up. A review cannot be submitted until every criterion is rated.
-Without criteria the reviewer gives the overall score directly.
+rounded half up to the nearest score of the scale. A review cannot be submitted
+until every criterion is rated. Without criteria the reviewer gives the overall
+score directly.
+
+A **Minimum score threshold** is on the same scale. A review that has not been
+rated yet counts in no average: the step's average score is that of the rated
+reviews.
 
 Weights are relative to the step's other criteria (1–100); the step's settings
 show each criterion's resulting **Share**, and reviewers see it next to the

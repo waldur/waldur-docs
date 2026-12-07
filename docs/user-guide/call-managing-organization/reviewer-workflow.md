@@ -124,7 +124,18 @@ collects your overall assessment:
 
 ![Submit review dialog with score, comments, notes and COI confirmation](../img/reviewer-submit-dialog.png)
 
-- **Rate** — an overall score from 1 to 5, set with the star control. When the
+- **Rate** — an overall score on the call's scale (1 to 5 unless the call
+  sets another). How you give it depends on the scale: stars for whole points
+  from 1 up to 10, a row of buttons for other scales of up to 11 scores (for
+  example 0 to 5 in half points), and a number box for longer scales such as 0
+  to 100. A typed score that is not on the scale is refused before it is saved,
+  with the scale it must be on.
+
+    ![Rate given with buttons on a scale from 0 to 5 in half points](../img/reviewer-submit-dialog-half-points.png)
+
+    ![A typed score of 72.3 refused on a scale from 0 to 100 in steps of 0.5](../img/reviewer-submit-dialog-typed-score.png)
+
+  When the
   review step names scoring criteria, the dialog asks you to **Rate each
   criterion** instead and shows the resulting **Overall score**: the
   criteria's average, weighted by the share each carries (shown next to a
