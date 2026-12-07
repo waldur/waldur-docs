@@ -48,6 +48,8 @@ The **Projects** column shows how many projects currently reference each sub-dom
 !!! warning
     Removing a sub-domain that is referenced by projects unsets the field on those projects. Reassign affected projects first when possible.
 
+    It also drops the sub-domain from the science fields of every proposal that names it. A proposal not yet routed to a panel is then routed by its largest remaining field; one already in a panel stays there. The proposal's shares no longer total 100%, so an applicant asked for changes has to fix them before resubmitting.
+
 ## Editing and removing domains
 
 Use the row's three-dot menu for **Edit** (rename or change the code) and **Remove**. Removing a domain that still has sub-domains is blocked — delete or move its sub-domains first.

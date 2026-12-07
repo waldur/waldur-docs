@@ -46,9 +46,10 @@ second kind of export to call managers, call organisers and staff: under
 writes it as a CSV of every page, with the table's filters applied:
 
 - **Proposals** — one row per proposal: identity, created and submitted dates,
-  applicant and organisation, state and current step, science sub-domain,
-  requested duration, **one column per requested offering component** with the
-  amount asked for, the review counts, average score and individual scores, and
+  applicant and organisation, state and current step, the primary science
+  sub-domain and every science field with its share (for example
+  `Astrophysics 60%; Plasma physics 40%`), requested duration, **one column
+  per requested offering component** with the amount asked for, the review counts, average score and individual scores, and
   a column per scoring criterion.
 - **Reviews** — one row per review: the proposal, round, step, reviewer,
   state, score (and criterion scores), public comment and review deadline.

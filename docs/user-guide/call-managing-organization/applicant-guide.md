@@ -105,7 +105,7 @@ Expand **Project details** and describe your project:
 | **Name** | Required |
 | **Summary** | Required |
 | **Description** | Optional, longer free text |
-| **Science domain** | Optional; pick a domain, then a sub-domain from the taxonomy your deployment maintains |
+| **Science fields** | Optional unless the call requires them; up to 20 research fields, each a sub-domain from the taxonomy your deployment maintains with its share in percent. A draft may be saved with shares short of 100%; to submit, they must total exactly 100%. The field with the largest share (the first listed on a tie) is marked **Primary**: it decides which panel evaluates the proposal |
 | **Project duration** | A choice from the lengths the call offers, when it offers any. Otherwise read-only: the longest subscription you request under **Resource requests**, or the duration the call fixes; see below |
 | **Upload supporting documentation** | Optional attachments |
 
@@ -122,6 +122,16 @@ table above. See
 call manager's side of it.
 
 ![Project details step](../img/applicant-project-details.png)
+
+Under **Science fields**, add a row for each research field of the project:
+pick its sub-domain and type its share in whole percent. **Add science field**
+fills in the share still missing, the total under the rows stays red until the
+shares make 100%, and the **Primary** badge follows the largest share. A row
+left without a sub-domain or a share is not saved. The field is shown only
+where staff have enabled science domains (see
+[Science domain management](../staff-users/science-domain-management.md)).
+
+![Science fields with three sub-domains, their shares and the primary field](../img/applicant-science-fields.png)
 
 !!! note "Project duration"
     When the call offers a list of lengths, choose one under **Project
