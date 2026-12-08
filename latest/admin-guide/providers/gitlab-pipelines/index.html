@@ -8948,6 +8948,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#merge-requests-to-a-gitops-repository" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Merge requests to a GitOps repository
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -26496,6 +26507,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#merge-requests-to-a-gitops-repository" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Merge requests to a GitOps repository
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -26709,6 +26731,109 @@ endpoints.</p>
 <p>The full list of settings, the template context, the variables the agent sets on every
 pipeline and how results are read back are in the
 <a href="https://code.opennodecloud.com/waldur/waldur-site-agent/-/blob/main/plugins/gitlab-pipeline/README.md">GitLab pipeline plugin README</a>.</p>
+<h2 id="merge-requests-to-a-gitops-repository">Merge requests to a GitOps repository</h2>
+<p>When the infrastructure is described as files in a repository, and a change goes through a
+merge request whose pipeline validates it before the main branch deploys it, use the
+plugin's <code>gitlab-merge-request</code> backend instead. An order then does not run a pipeline:</p>
+<table>
+<thead>
+<tr>
+<th>Action in Waldur</th>
+<th>Effect in GitLab</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Create a resource</td>
+<td>The agent commits the resource's files to a new branch and opens a merge request</td>
+</tr>
+<tr>
+<td>Change limits or plan</td>
+<td>A merge request with the files as the order leaves them; none when nothing changes</td>
+</tr>
+<tr>
+<td>Terminate the resource</td>
+<td>A merge request that deletes the resource's files</td>
+</tr>
+</tbody>
+</table>
+<p><a class="glightbox" data-type="image" data-width="100%" data-height="auto" href="../img/gitlab-merge-request.png" data-desc-position="bottom"><img alt="A merge request the agent opened for a create order, its pipeline passed and waiting to be merged" src="../img/gitlab-merge-request.png"></a></p>
+<p><a class="glightbox" data-type="image" data-width="100%" data-height="auto" href="../img/gitlab-merge-request-diff.png" data-desc-position="bottom"><img alt="The merge request's change: the one file of the new resource" src="../img/gitlab-merge-request-diff.png"></a></p>
+<p>The agent does not merge: people or auto-merge do. The order stays in progress while the
+merge request is open, fails if it is closed without merging, and completes when a pipeline
+on the target branch that contains the merged change succeeds. That holds when GitLab
+cancels the pipeline of one merge because a later merge's pipeline deploys both. A failed
+deployment fails the order and names the failed jobs; retrying the order then waits for a
+newer deployment instead of opening another merge request, and gets the full deployment
+timeout again.</p>
+<p><a class="glightbox" data-type="image" data-width="100%" data-height="auto" href="../img/gitlab-merge-request-deployments.png" data-desc-position="bottom"><img alt="Pipelines of the repository: merge request pipelines validate, and of two quick merges the first deployment is canceled and the second deploys both" src="../img/gitlab-merge-request-deployments.png"></a></p>
+<p>With a merge timeout set, the agent closes a merge request still open when it runs out, so
+it cannot land after the order failed. Terminating a resource closes its other open merge
+requests too.</p>
+<p>The deployment pipeline must deploy everything under the configured directory, not only
+what its push changed: do not limit its jobs with <code>rules: changes:</code>. When GitLab cancels
+the pipeline of one merge for a later one, the later pipeline sees only the later merge's
+files, and the first order would complete although nothing deployed it.</p>
+<p>Each resource owns its files, so merge requests of different resources do not conflict. A new
+resource never takes over a file that already exists: such an order is rejected. Build paths
+from the backend ID's values, joined with <code>/</code> so that two resources cannot share one, and
+keep them under the configured directory:</p>
+<div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 1</span>
+<span class="normal"> 2</span>
+<span class="normal"> 3</span>
+<span class="normal"> 4</span>
+<span class="normal"> 5</span>
+<span class="normal"> 6</span>
+<span class="normal"> 7</span>
+<span class="normal"> 8</span>
+<span class="normal"> 9</span>
+<span class="normal">10</span>
+<span class="normal">11</span>
+<span class="normal">12</span>
+<span class="normal">13</span>
+<span class="normal">14</span>
+<span class="normal">15</span>
+<span class="normal">16</span>
+<span class="normal">17</span>
+<span class="normal">18</span>
+<span class="normal">19</span>
+<span class="normal">20</span>
+<span class="normal">21</span>
+<span class="normal">22</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="w">    </span><span class="nt">backend_type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">gitlab-merge-request</span>
+<span class="w">    </span><span class="nt">order_processing_backend</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">gitlab-merge-request</span>
+<span class="w">    </span><span class="nt">backend_settings</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">gitlab_url</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">https://gitlab.example.com</span>
+<span class="w">      </span><span class="nt">gitlab_token</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;PROJECT_ACCESS_TOKEN&gt;</span>
+<span class="w">      </span><span class="nt">project</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">infrastructure/clusters</span>
+<span class="w">      </span><span class="nt">target_branch</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">main</span>
+<span class="w">      </span><span class="nt">path_prefix</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">clusters/</span>
+<span class="w">      </span><span class="nt">resource_id</span><span class="p">:</span><span class="w"> </span><span class="s">"{{</span><span class="nv"> </span><span class="s">params.customer</span><span class="nv"> </span><span class="s">}}/{{</span><span class="nv"> </span><span class="s">params.name</span><span class="nv"> </span><span class="s">}}"</span>
+<span class="w">      </span><span class="nt">params</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">customer</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">value</span><span class="p">:</span><span class="w"> </span><span class="s">"{{</span><span class="nv"> </span><span class="s">resource.customer_slug</span><span class="nv"> </span><span class="s">}}"</span><span class="p p-Indicator">,</span><span class="nt"> frozen</span><span class="p">:</span><span class="w"> </span><span class="nv">true</span><span class="p p-Indicator">,</span><span class="nt"> required</span><span class="p">:</span><span class="w"> </span><span class="nv">true</span><span class="p p-Indicator">}</span>
+<span class="w">        </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">value</span><span class="p">:</span><span class="w"> </span><span class="s">"{{</span><span class="nv"> </span><span class="s">resource.slug</span><span class="nv"> </span><span class="s">}}"</span><span class="p p-Indicator">,</span><span class="nt"> frozen</span><span class="p">:</span><span class="w"> </span><span class="nv">true</span><span class="p p-Indicator">,</span><span class="nt"> required</span><span class="p">:</span><span class="w"> </span><span class="nv">true</span><span class="p p-Indicator">}</span>
+<span class="w">        </span><span class="nt">size</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">value</span><span class="p">:</span><span class="w"> </span><span class="s">"{{</span><span class="nv"> </span><span class="s">resource.limits.workers</span><span class="nv"> </span><span class="s">|</span><span class="nv"> </span><span class="s">default(1)</span><span class="nv"> </span><span class="s">}}"</span><span class="p p-Indicator">,</span><span class="nt"> type</span><span class="p">:</span><span class="w"> </span><span class="nv">int</span><span class="p p-Indicator">}</span>
+<span class="w">      </span><span class="nt">files</span><span class="p">:</span>
+<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">path</span><span class="p">:</span><span class="w"> </span><span class="s">"clusters/{{</span><span class="nv"> </span><span class="s">params.customer</span><span class="nv"> </span><span class="s">}}/{{</span><span class="nv"> </span><span class="s">params.name</span><span class="nv"> </span><span class="s">}}/values.yaml"</span>
+<span class="w">          </span><span class="nt">content</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">|</span>
+<span class="w">            </span><span class="no">name: {{ params.name | tojson }}</span>
+<span class="w">            </span><span class="no">workers: {{ params.size }}</span>
+<span class="w">      </span><span class="nt">operations</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">create</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">title</span><span class="p">:</span><span class="w"> </span><span class="s">"Add</span><span class="nv"> </span><span class="s">cluster</span><span class="nv"> </span><span class="s">{{</span><span class="nv"> </span><span class="s">resource_id</span><span class="nv"> </span><span class="s">}}"</span><span class="p p-Indicator">}</span>
+<span class="w">        </span><span class="nt">update</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">title</span><span class="p">:</span><span class="w"> </span><span class="s">"Resize</span><span class="nv"> </span><span class="s">cluster</span><span class="nv"> </span><span class="s">{{</span><span class="nv"> </span><span class="s">resource_id</span><span class="nv"> </span><span class="s">}}"</span><span class="p p-Indicator">}</span>
+<span class="w">        </span><span class="nt">terminate</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">title</span><span class="p">:</span><span class="w"> </span><span class="s">"Remove</span><span class="nv"> </span><span class="s">cluster</span><span class="nv"> </span><span class="s">{{</span><span class="nv"> </span><span class="s">resource_id</span><span class="nv"> </span><span class="s">}}"</span><span class="p p-Indicator">}</span>
+</code></pre></div></td></tr></tbody></table></div>
+<p>Params, the backend ID and the checks before an order runs are the same as for pipelines.
+The token needs the Developer role: it pushes branches and opens merge requests, and the
+target branch can stay protected. Only <code>start_deployment_on_retry</code>, which starts a pipeline
+on the target branch, needs a role allowed to run pipelines there: on a protected branch,
+one allowed to push or merge to it. Consumers do not see the merge request: its link, title
+and content stay out of the order's errors and the resource's details, and the provider
+finds it in GitLab by its branch, <code>waldur/&lt;resource UUID&gt;/&lt;order UUID&gt;</code>, or in the agent's
+log. When GitLab refuses a request, the order's error says only that; the agent's log has
+GitLab's answer. Lines of a description that start with <code>/</code> are escaped, so text from an
+order cannot run GitLab quick actions such as <code>/merge</code>. The same README describes the
+backend's settings.</p>
+<p><a class="glightbox" data-type="image" data-width="100%" data-height="auto" href="../img/gitlab-merge-request-backend-metadata.png" data-desc-position="bottom"><img alt="Backend metadata of a resource provisioned through a merge request: outputs and frozen params, no merge request details" src="../img/gitlab-merge-request-backend-metadata.png"></a></p>
 
 
 
