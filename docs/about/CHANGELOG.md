@@ -1,5 +1,61 @@
 # Changelog
 
+## 8.1.5-rc.10 - 2026-12-08
+
+### Highlights
+
+Service providers can now publish versioned releases of an offering, and customers can pick a release when ordering and change it later on an existing resource. Call managers get more flexible proposal forms: question blocks that applicants can repeat, a not-empty condition for question dependencies, a review score scale set per call, and several science fields with shares on one proposal. Approving resource change requests and billing resources are more reliable, and the portal works better on phones.
+
+### What's New
+
+- **Offering releases**: Providers can publish SemVer releases with changelogs for an offering. Customers can choose a release when ordering, through a dedicated step or a Release input, and change the release of an existing resource. Releases are turned on in the offering's Operations settings, and the site agent configuration can enable release changes. A cluster option can hide the Kubernetes version.
+- **Repeating question blocks**: Applicants can repeat a block of questions in call forms.
+- **Not-empty question condition**: A question can depend on whether an earlier question has any answer.
+- **Per-call review score scale**: Each call can set its own scale for review scores, and review dialogs, reports and notifications follow it.
+- **Multiple science fields**: A proposal can list several science fields, each with a share.
+- **Conditional offering inputs**: Providers can show an offering input only when an earlier input has a value.
+- **Reorder offering inputs**: Providers can reorder an offering's user inputs and resource options, and orders show submitted fields in that order.
+- **Federated OpenStack access**: Project members can get their own access to OpenStack tenants. OpenStack offerings have new settings to configure this.
+- **Offering user warnings**: Service providers are warned about offering users that are missing or unhealthy.
+- **SLURM policies without limits**: A SLURM periodic usage policy can be set to apply no SLURM limit.
+- **Micro-app settings and feedback**: Staff can set the settings each micro-app declares, and switch feedback on per micro-app. Micro-apps now have the portal's feedback widget, including screenshots and the screenshot editor. The feedback inbox can be filtered by micro-app, and changes to these settings are recorded in the audit log.
+- **Extra Django settings in Helm**: The Helm chart can append your own Django settings to `override.conf.py`.
+- **Site agent in Docker Compose**: An optional Docker Compose profile runs the site agent in the stack.
+
+### Improvements
+
+- Awarded-project roles are retired. Project manager, admin and member roles are used instead.
+- Providers can suggest a resource name for offerings they manage, including draft offerings.
+- Component usage shows the plan period it belongs to.
+- In the order form, an input step stays open while a required input is empty.
+- Start and end date checks count from the local date.
+- The structure export and import commands now keep proposal history, call panels, review criteria, drawn-down credits and creation times. They import answers faster and tell operators to restart the API and workers after roles are replaced.
+- Phone layouts are better: compact detail-page headers, table toolbars that fit in two rows, full-width nested tables, scrollable tab strips and an administration dashboard that fits the screen.
+- Micro-apps show the deployment's branded logo and offer only the enabled languages in their language menu.
+- The security update notice names the earliest affected release.
+- The project end date dialogs explain in plain words what the end date does to resources.
+- Kubernetes node groups are named by their translated profile, and new strings are translated into Estonian, German and Lithuanian.
+
+### Bug Fixes
+
+- A limit or end date change request can no longer be approved twice or approved after its author withdrew it. A request that was already decided now returns a conflict.
+- A limit change saved on a terminated resource is no longer billed. Resources are now billed from explicit lifecycle events.
+- Creating an offering with a Resource reference input no longer fails.
+- Null resource options are rejected with a validation error.
+- An offering's options order now stays consistent with its options.
+- Flags that per-resource SLURM evaluation sets or lifts are attributed to the policy and the system robot.
+- The white area below the footer is gone, and the screenshot editor now opens in about a third of a second instead of two.
+- Offering owners are no longer shown an editor for the organization grace period.
+
+### Core Component Activity
+
+- **Waldur Mastermind**: [52 commits](https://github.com/waldur/waldur-mastermind/compare/8.1.5-rc.9...8.1.5-rc.10) - offering releases, call form and review scale features, science fields, safer change request decisions, event-based billing and marketplace modularization
+- **Waldur Homeport**: [74 commits](https://github.com/waldur/waldur-homeport/compare/8.1.5-rc.9...8.1.5-rc.10) - release management UI, proposal form features, micro-app settings and feedback, input reordering and phone layout improvements
+- **Waldur Helm**: [3 commits](https://github.com/waldur/waldur-helm/compare/8.1.5-rc.9...8.1.5-rc.10) - support for appending Django settings to `override.conf.py`
+- **Waldur Docker Compose**: [1 commit](https://github.com/waldur/waldur-docker-compose/compare/8.1.5-rc.9...8.1.5-rc.10) - optional site-agent profile
+
+---
+
 ## 8.1.5-rc.9 - 2026-12-04
 
 ### Highlights
