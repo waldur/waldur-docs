@@ -16,18 +16,47 @@ on behaves exactly as before.
 
 ## Turning releases on
 
-Open the offering's edit page and go to **Releases**. In **Release settings**:
+Open the offering's edit page and go to **Integration** → **Operations** →
+**Resource lifecycle**. Turn on **Publish releases**. The offering's edit page
+then has a **Releases** tab, with the release list and the rules for changing
+a release. In its **Release settings**:
 
 | Setting | What it does |
 |---------|--------------|
-| **Publish releases** | Releases are shown on the order form and on resources of the offering. The other settings appear once this is on. |
-| **Release label** | What customers see instead of "Release", such as *Platform version*. |
-| **Require a release when ordering** | An order must name a release. |
 | **Release changes** | Which releases a resource may move to: *Any*, *Minor* (same major version), *Patch* (same major.minor version) or *None* (a resource keeps the release it was ordered with). |
 | **Allow moving to an earlier release** | A resource may also move to an earlier release. Off by default. |
 | **Minimum stability** | The least stable release customers may order or move to: *Stable*, *Release candidate*, *Beta* or *Alpha*. |
 
 ![Release settings and the release list of an offering](../img/offering-releases-settings.png)
+
+## Let customers pick a release
+
+Customers pick a release through an input of the order form. On the
+offering's **User input** tab, add an input of the **Release** type:
+
+- its **label** is what customers see a release called, such as *Platform
+  version*; the same name is used on resources and orders;
+- **Required** makes every order name a release;
+- its place in the list, and its group, decide where the picker appears on
+  the order form.
+
+The picker lists the available releases that are at least as stable as the
+offering's minimum stability, newest first, and starts at the newest stable
+one. It shows the changelog of the release picked. An offering has at most one
+Release input, and it can't be a resource option: a resource's release is
+changed with its own action, as described below. A Release input is always
+shown, so it takes no **Show only when** rule.
+
+Until the offering has a Release input, its Releases tab warns that customers
+cannot pick a release yet. While **Publish releases** is off, a Release input
+is left out of the order form, and out of resource requests made through a
+call.
+
+!!! tip "A Kubernetes version that comes with the release"
+    Where the release decides the Kubernetes version of a cluster, turn off
+    **Customers pick the Kubernetes version** in the settings of the offering's
+    **Kubernetes Cluster Configuration** input. The order form then asks for no
+    version.
 
 !!! note "Which offerings can publish releases"
     Releases need someone to carry a release change out. They are available
@@ -152,13 +181,14 @@ details show the previous and the requested release.
 | What | Endpoint |
 |------|----------|
 | Releases | `/api/marketplace-offering-releases/` (filter with `offering_uuid`) |
-| Settings | `plugin_options` of the offering, through `update_integration`: `releases_enabled`, `release_label`, `release_required`, `release_upgrade_policy`, `release_allow_downgrade`, `release_minimum_stability` |
+| Settings | `plugin_options` of the offering, through `update_integration`: `releases_enabled`, `release_upgrade_policy`, `release_allow_downgrade`, `release_minimum_stability` |
+| Release input | An order option of the `release` type named `release_version`, in the offering's `options`. Its `label` names a release, and `required` makes an order name one. |
 | Release of a new order | `attributes.release_version` when creating an order |
 | Release of a resource | `options.release_version` of the resource. A new resource starts with the release its order named. |
 | Allowed moves of a resource | `GET /api/marketplace-resources/{uuid}/release_targets/`. When the resource cannot move now, `change_refusal` says why. |
 | Change a release | `POST /api/marketplace-resources/{uuid}/switch_release/` with `release_version`. It creates an option-change order whose `old_options` and `new_options` hold only `release_version`. When it is done, the resource's `options.release_version` is the new release. |
 
-`release_version` is a reserved name: no order option or resource option of an
-offering can use it. `update_options` cannot change the release, and a release
+`release_version` is a reserved name: only the offering's Release input, an
+order option of the `release` type, can use it, and no resource option can. `update_options` cannot change the release, and a release
 change cannot change any other option.
 

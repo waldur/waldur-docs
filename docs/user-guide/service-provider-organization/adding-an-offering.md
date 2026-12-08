@@ -680,14 +680,14 @@ A value stays taken until its resource is terminated, including while the resour
 
 ### Asking for a Kubernetes cluster
 
-The **Kubernetes Cluster Configuration** input lets the customer describe a cluster: Kubernetes version, the OpenStack infrastructure of each site, node groups, inbound access rules and, if you allow them, egress rules. Its settings decide what the customer may choose:
+The **Kubernetes Cluster Configuration** input lets the customer describe a cluster: Kubernetes version (unless you decide it), the OpenStack infrastructure of each site, node groups, inbound access rules and, if you allow them, egress rules. Its settings decide what the customer may choose:
 
 - **Cluster topology**: how the controller nodes are placed.
 - **Site infrastructure**: whether the customer picks the site of each datacenter and the VPC there is created with the order, whether you fix the sites, or whether the customer deploys into VPCs the project already has.
 - **Controller Node Defaults**, **Load Balancer Defaults** and **Firewall Defaults**: the size of the controller nodes, and whether clusters get load balancer and firewall nodes and of what size.
 - **Node Configuration**: whether the customer defines node groups, or only a number of workers on every site.
 - **Worker Node Requirements**: the minimal and maximal vCPUs and RAM of a worker or combined worker + storage node; a maximum left empty sets no limit. The order form only offers flavors within them.
-- **Available Kubernetes Versions**: the versions the customer can pick.
+- **Kubernetes Version Configuration**: whether the customer picks the Kubernetes version (**Customers pick the Kubernetes version**, on by default), and the versions they can pick (**Available Kubernetes Versions**). Turn it off where something else decides the version, such as the [release](offering-releases.md) the order names; the order form then asks for no version.
 - **Access rules**: whether customers may set public and administrative access rules.
 - **Egress rules**: whether customers may restrict the outbound traffic of their clusters.
 
