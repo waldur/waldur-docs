@@ -174,3 +174,83 @@ endpoints.
 The full list of settings, the template context, the variables the agent sets on every
 pipeline and how results are read back are in the
 [GitLab pipeline plugin README](https://code.opennodecloud.com/waldur/waldur-site-agent/-/blob/main/plugins/gitlab-pipeline/README.md).
+
+## Merge requests to a GitOps repository
+
+When the infrastructure is described as files in a repository, and a change goes through a
+merge request whose pipeline validates it before the main branch deploys it, use the
+plugin's `gitlab-merge-request` backend instead. An order then does not run a pipeline:
+
+| Action in Waldur | Effect in GitLab |
+|---|---|
+| Create a resource | The agent commits the resource's files to a new branch and opens a merge request |
+| Change limits or plan | A merge request with the files as the order leaves them; none when nothing changes |
+| Terminate the resource | A merge request that deletes the resource's files |
+
+![A merge request the agent opened for a create order, its pipeline passed and waiting to be merged](img/gitlab-merge-request.png)
+
+![The merge request's change: the one file of the new resource](img/gitlab-merge-request-diff.png)
+
+The agent does not merge: people or auto-merge do. The order stays in progress while the
+merge request is open, fails if it is closed without merging, and completes when a pipeline
+on the target branch that contains the merged change succeeds. That holds when GitLab
+cancels the pipeline of one merge because a later merge's pipeline deploys both. A failed
+deployment fails the order and names the failed jobs; retrying the order then waits for a
+newer deployment instead of opening another merge request, and gets the full deployment
+timeout again.
+
+![Pipelines of the repository: merge request pipelines validate, and of two quick merges the first deployment is canceled and the second deploys both](img/gitlab-merge-request-deployments.png)
+
+With a merge timeout set, the agent closes a merge request still open when it runs out, so
+it cannot land after the order failed. Terminating a resource closes its other open merge
+requests too.
+
+The deployment pipeline must deploy everything under the configured directory, not only
+what its push changed: do not limit its jobs with `rules: changes:`. When GitLab cancels
+the pipeline of one merge for a later one, the later pipeline sees only the later merge's
+files, and the first order would complete although nothing deployed it.
+
+Each resource owns its files, so merge requests of different resources do not conflict. A new
+resource never takes over a file that already exists: such an order is rejected. Build paths
+from the backend ID's values, joined with `/` so that two resources cannot share one, and
+keep them under the configured directory:
+
+```yaml
+    backend_type: gitlab-merge-request
+    order_processing_backend: gitlab-merge-request
+    backend_settings:
+      gitlab_url: https://gitlab.example.com
+      gitlab_token: <PROJECT_ACCESS_TOKEN>
+      project: infrastructure/clusters
+      target_branch: main
+      path_prefix: clusters/
+      resource_id: "{{ params.customer }}/{{ params.name }}"
+      params:
+        customer: {value: "{{ resource.customer_slug }}", frozen: true, required: true}
+        name: {value: "{{ resource.slug }}", frozen: true, required: true}
+        size: {value: "{{ resource.limits.workers | default(1) }}", type: int}
+      files:
+        - path: "clusters/{{ params.customer }}/{{ params.name }}/values.yaml"
+          content: |
+            name: {{ params.name | tojson }}
+            workers: {{ params.size }}
+      operations:
+        create: {title: "Add cluster {{ resource_id }}"}
+        update: {title: "Resize cluster {{ resource_id }}"}
+        terminate: {title: "Remove cluster {{ resource_id }}"}
+```
+
+Params, the backend ID and the checks before an order runs are the same as for pipelines.
+The token needs the Developer role: it pushes branches and opens merge requests, and the
+target branch can stay protected. Only `start_deployment_on_retry`, which starts a pipeline
+on the target branch, needs a role allowed to run pipelines there: on a protected branch,
+one allowed to push or merge to it. Consumers do not see the merge request: its link, title
+and content stay out of the order's errors and the resource's details, and the provider
+finds it in GitLab by its branch, `waldur/<resource UUID>/<order UUID>`, or in the agent's
+log. When GitLab refuses a request, the order's error says only that; the agent's log has
+GitLab's answer. Lines of a description that start with `/` are escaped, so text from an
+order cannot run GitLab quick actions such as `/merge`. The same README describes the
+backend's settings.
+
+![Backend metadata of a resource provisioned through a merge request: outputs and frozen params, no merge request details](img/gitlab-merge-request-backend-metadata.png)
+
