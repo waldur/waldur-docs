@@ -2515,6 +2515,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#let-customers-pick-a-release" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Let customers pick a release
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#add-a-release" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -26381,6 +26392,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#let-customers-pick-a-release" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Let customers pick a release
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#add-a-release" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -26481,7 +26503,10 @@ can see what a release contains before they choose it.</p>
 <p>Releases are optional and off by default. An offering that does not turn them
 on behaves exactly as before.</p>
 <h2 id="turning-releases-on">Turning releases on</h2>
-<p>Open the offering's edit page and go to <strong>Releases</strong>. In <strong>Release settings</strong>:</p>
+<p>Open the offering's edit page and go to <strong>Integration</strong> → <strong>Operations</strong> →
+<strong>Resource lifecycle</strong>. Turn on <strong>Publish releases</strong>. The offering's edit page
+then has a <strong>Releases</strong> tab, with the release list and the rules for changing
+a release. In its <strong>Release settings</strong>:</p>
 <table>
 <thead>
 <tr>
@@ -26490,18 +26515,6 @@ on behaves exactly as before.</p>
 </tr>
 </thead>
 <tbody>
-<tr>
-<td><strong>Publish releases</strong></td>
-<td>Releases are shown on the order form and on resources of the offering. The other settings appear once this is on.</td>
-</tr>
-<tr>
-<td><strong>Release label</strong></td>
-<td>What customers see instead of "Release", such as <em>Platform version</em>.</td>
-</tr>
-<tr>
-<td><strong>Require a release when ordering</strong></td>
-<td>An order must name a release.</td>
-</tr>
 <tr>
 <td><strong>Release changes</strong></td>
 <td>Which releases a resource may move to: <em>Any</em>, <em>Minor</em> (same major version), <em>Patch</em> (same major.minor version) or <em>None</em> (a resource keeps the release it was ordered with).</td>
@@ -26517,6 +26530,33 @@ on behaves exactly as before.</p>
 </tbody>
 </table>
 <p><a class="glightbox" data-type="image" data-width="100%" data-height="auto" href="../../img/offering-releases-settings.png" data-desc-position="bottom"><img alt="Release settings and the release list of an offering" src="../../img/offering-releases-settings.png"></a></p>
+<h2 id="let-customers-pick-a-release">Let customers pick a release</h2>
+<p>Customers pick a release through an input of the order form. On the
+offering's <strong>User input</strong> tab, add an input of the <strong>Release</strong> type:</p>
+<ul>
+<li>its <strong>label</strong> is what customers see a release called, such as <em>Platform
+  version</em>; the same name is used on resources and orders;</li>
+<li><strong>Required</strong> makes every order name a release;</li>
+<li>its place in the list, and its group, decide where the picker appears on
+  the order form.</li>
+</ul>
+<p>The picker lists the available releases that are at least as stable as the
+offering's minimum stability, newest first, and starts at the newest stable
+one. It shows the changelog of the release picked. An offering has at most one
+Release input, and it can't be a resource option: a resource's release is
+changed with its own action, as described below. A Release input is always
+shown, so it takes no <strong>Show only when</strong> rule.</p>
+<p>Until the offering has a Release input, its Releases tab warns that customers
+cannot pick a release yet. While <strong>Publish releases</strong> is off, a Release input
+is left out of the order form, and out of resource requests made through a
+call.</p>
+<div class="admonition tip">
+<p class="admonition-title">A Kubernetes version that comes with the release</p>
+<p>Where the release decides the Kubernetes version of a cluster, turn off
+<strong>Customers pick the Kubernetes version</strong> in the settings of the offering's
+<strong>Kubernetes Cluster Configuration</strong> input. The order form then asks for no
+version.</p>
+</div>
 <div class="admonition note">
 <p class="admonition-title">Which offerings can publish releases</p>
 <p>Releases need someone to carry a release change out. They are available
@@ -26636,7 +26676,11 @@ details show the previous and the requested release.</p>
 </tr>
 <tr>
 <td>Settings</td>
-<td><code>plugin_options</code> of the offering, through <code>update_integration</code>: <code>releases_enabled</code>, <code>release_label</code>, <code>release_required</code>, <code>release_upgrade_policy</code>, <code>release_allow_downgrade</code>, <code>release_minimum_stability</code></td>
+<td><code>plugin_options</code> of the offering, through <code>update_integration</code>: <code>releases_enabled</code>, <code>release_upgrade_policy</code>, <code>release_allow_downgrade</code>, <code>release_minimum_stability</code></td>
+</tr>
+<tr>
+<td>Release input</td>
+<td>An order option of the <code>release</code> type named <code>release_version</code>, in the offering's <code>options</code>. Its <code>label</code> names a release, and <code>required</code> makes an order name one.</td>
 </tr>
 <tr>
 <td>Release of a new order</td>
@@ -26656,8 +26700,8 @@ details show the previous and the requested release.</p>
 </tr>
 </tbody>
 </table>
-<p><code>release_version</code> is a reserved name: no order option or resource option of an
-offering can use it. <code>update_options</code> cannot change the release, and a release
+<p><code>release_version</code> is a reserved name: only the offering's Release input, an
+order option of the <code>release</code> type, can use it, and no resource option can. <code>update_options</code> cannot change the release, and a release
 change cannot change any other option.</p>
 
 

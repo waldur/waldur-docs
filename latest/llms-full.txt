@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-07T23:35:47.579358Z
+Generated: 2026-12-08T00:26:40.977839Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -11138,8 +11138,9 @@ usage: waldur export_structure -o OUTPUT [--verbose] [--include-events]
 options:
   -o, --output OUTPUT  Path to the output JSON file.
   --verbose            Enable verbose logging output
-  --include-events     Include audit log events related to invoicing, credits
-                       and policies.
+  --include-events     Include audit log events of invoicing, credits and
+                       policies, and of calls, proposals and reviews, with
+                       their team changes.
 
 ```
 
@@ -21672,10 +21673,10 @@ A notification to the call manager about a new review submission.
     Review summary:
     - Reviewer: {{ reviewer_name }}
     - Submission date: {{ submission_date }}
-    - Score: {{ score }}/{{ max_score }}
+    - Score: {% if score is not None %}{{ score }}/{{ max_score }}{% else %}not rated{% endif %}
     {% if criteria %}
     Scores per criterion:
-    {% for c in criteria %}- {{ c.name }}: {% if c.score %}{{ c.score }}/{{ max_score }}{% else %}not rated{% endif %}
+    {% for c in criteria %}- {{ c.name }}: {% if c.score is not None %}{{ c.score }}/{{ max_score }}{% else %}not rated{% endif %}
     {% endfor %}{% endif %}
     Review Progress:
     - Submitted reviews: {{ submitted_reviews }}
@@ -21707,12 +21708,12 @@ A notification to the call manager about a new review submission.
             <strong>Review summary:</strong><br>
             - Reviewer: {{ reviewer_name }}<br>
             - Submission date: {{ submission_date }}<br>
-            - Score: {{ score }}/{{ max_score }}
+            - Score: {% if score is not None %}{{ score }}/{{ max_score }}{% else %}not rated{% endif %}
         </p>
         {% if criteria %}
         <p>
             <strong>Scores per criterion:</strong><br>
-            {% for c in criteria %}- {{ c.name }}: {% if c.score %}{{ c.score }}/{{ max_score }}{% else %}not rated{% endif %}<br>
+            {% for c in criteria %}- {{ c.name }}: {% if c.score is not None %}{{ c.score }}/{{ max_score }}{% else %}not rated{% endif %}<br>
             {% endfor %}
         </p>
         {% endif %}
@@ -23415,11 +23416,11 @@ Notifies call managers when all required reviews for a proposal have been submit
     - Proposal: {{ proposal_name }}
     - Submitted by: {{ submitter_name }}
     - Number of submitted reviews: {{ reviews_count }}
-    - Average score: {{ average_score }}/5
+    - Average score: {% if average_score is not None %}{{ average_score }}/{{ max_score }}{% else %}not rated{% endif %}
 
     Review details:
-    {% for r in reviews %}{{ forloop.counter }}. {{ r.reviewer_name }} - {{ r.score }}/5 - {{ r.submitted_at|date:"Y-m-d H:i" }}
-    {% for c in r.criteria %}   - {{ c.name }}: {% if c.score %}{{ c.score }}/5{% else %}not rated{% endif %}
+    {% for r in reviews %}{{ forloop.counter }}. {{ r.reviewer_name }} - {% if r.score is not None %}{{ r.score }}/{{ max_score }}{% else %}not rated{% endif %} - {{ r.submitted_at|date:"Y-m-d H:i" }}
+    {% for c in r.criteria %}   - {{ c.name }}: {% if c.score is not None %}{{ c.score }}/{{ max_score }}{% else %}not rated{% endif %}
     {% endfor %}{% empty %}No individual reviews available.
     {% endfor %}
     ACTION REQUIRED: Please review the evaluation and make a decision on this proposal.
@@ -23453,7 +23454,7 @@ Notifies call managers when all required reviews for a proposal have been submit
           <li><strong>Proposal:</strong> {{ proposal_name }}</li>
           <li><strong>Submitted by:</strong> {{ submitter_name }}</li>
           <li><strong>Number of submitted reviews:</strong> {{ reviews_count }}</li>
-          <li><strong>Average score:</strong> {{ average_score }}/5</li>
+          <li><strong>Average score:</strong> {% if average_score is not None %}{{ average_score }}/{{ max_score }}{% else %}not rated{% endif %}</li>
         </ul>
 
         <h3>Review details</h3>
@@ -23461,12 +23462,12 @@ Notifies call managers when all required reviews for a proposal have been submit
           {% for r in reviews %}
           <li>
             <strong>{{ r.reviewer_name }}</strong>
-            &nbsp;-&nbsp;{{ r.score }}/5
+            &nbsp;-&nbsp;{% if r.score is not None %}{{ r.score }}/{{ max_score }}{% else %}not rated{% endif %}
             &nbsp;-&nbsp;{{ r.submitted_at|date:"Y-m-d H:i" }}
             {% if r.criteria %}
             <ul>
               {% for c in r.criteria %}
-              <li>{{ c.name }}: {% if c.score %}{{ c.score }}/5{% else %}not rated{% endif %}</li>
+              <li>{{ c.name }}: {% if c.score is not None %}{{ c.score }}/{{ max_score }}{% else %}not rated{% endif %}</li>
               {% endfor %}
             </ul>
             {% endif %}
@@ -24631,7 +24632,7 @@ td:nth-child(4) {
 | `marketplace-openstack.collect-instance-metrics` | `waldur_mastermind.marketplace_openstack.collect_instance_metrics` | 1 minute | Poll the running instances whose turn it is this minute.<br><br>Runs every minute; each instance comes up once per its offering's polling<br>interval, or per the faster one asked for on it, see metrics.is_due. Only<br>a few columns of each resource are read: this runs for every instance of<br>every provider that collects metrics, every minute. |
 | `marketplace-openstack.create-resources-for-lost-instances-and-volumes` | `waldur_mastermind.marketplace_openstack.create_resources_for_lost_instances_and_volumes` | 6 hours | Heal marketplace state for every tenant that has orphan OpenStack<br>instances or volumes.<br><br>Previously this task called create_marketplace_resource_for_imported_resources<br>directly, which silently no-ops when the per-tenant Instance/Volume offering<br>is missing. That left orphan VMs invisible in the marketplace UI even after<br>the periodic task ran. Routing through self_heal_tenant_marketplace_model<br>recreates archived/missing per-tenant offerings first, then backfills the<br>orphan resources — so tenants no longer need a manual "Synchronise" click<br>after the offering-side state drifts. |
 | `marketplace-openstack.refresh-instance-backend-metadata` | `waldur_mastermind.marketplace_openstack.refresh_instance_backend_metadata` | 1 day | Refresh metadata for OpenStack instances from backend to ensure marketplace resources have up-to-date information. |
-| `marketplace-openstack.terminate-child-resources-of-terminated-tenants` | `waldur_mastermind.marketplace_openstack.terminate_child_resources_of_terminated_tenants` | 1 day | Reconcile Instance/Volume marketplace resources orphaned under a terminated tenant.<br><br>When a tenant's marketplace Resource is force-terminated without the backend<br>teardown completing (e.g. a staff ``force_destroy`` on an unreachable/erred<br>site, ``marketplace/utils.py`` ``process_order``), the per-tenant<br>Instance/Volume child resources are left non-terminated even though their<br>parent tenant is gone. A terminated tenant can never legitimately have live<br>instances or volumes, so this task marks those child resources TERMINATED to<br>keep the marketplace state consistent.<br><br>Mark-only by design: it does NOT delete plugin rows, release quota, or call<br>the OpenStack backend (which may be unreachable). The child offerings are<br>non-billable, so no invoicing is affected.<br><br>Traceability: for each reconciled resource it records a completed TERMINATE<br>``Order`` (created directly in the DONE state, so no processing/executor and<br>no backend call is triggered) carrying a ``reason`` in its attributes, and<br>routes the state change through ``callbacks.resource_deletion_succeeded`` so<br>the standard ``MARKETPLACE_RESOURCE_TERMINATE_SUCCEEDED`` event appears in the<br>resource's audit log. |
+| `marketplace-openstack.terminate-child-resources-of-terminated-tenants` | `waldur_mastermind.marketplace_openstack.terminate_child_resources_of_terminated_tenants` | 1 day | Reconcile Instance/Volume marketplace resources orphaned under a terminated tenant.<br><br>When a tenant's marketplace Resource is force-terminated without the backend<br>teardown completing (e.g. a staff ``force_destroy`` on an unreachable/erred<br>site, ``marketplace/utils.py`` ``process_order``), the per-tenant<br>Instance/Volume child resources are left non-terminated even though their<br>parent tenant is gone. A terminated tenant can never legitimately have live<br>instances or volumes, so this task marks those child resources TERMINATED to<br>keep the marketplace state consistent.<br><br>Mark-only by design: it does NOT delete plugin rows, release quota, or call<br>the OpenStack backend (which may be unreachable). The child offerings are<br>non-billable, so no invoicing is affected.<br><br>Traceability: for each reconciled resource it records a completed TERMINATE<br>``Order`` (created directly in the DONE state, so no processing/executor and<br>no backend call is triggered) carrying a ``reason`` in its attributes, and<br>routes the state change through ``orders.services.complete_order`` so<br>the standard ``MARKETPLACE_RESOURCE_TERMINATE_SUCCEEDED`` event appears in the<br>resource's audit log. |
 | `marketplace-reset-stuck-updating-resources` | `waldur_mastermind.marketplace.reset_stuck_updating_resources` | 10 minutes | Reset marketplace resources stuck in UPDATING state.<br><br>This task handles two scenarios where a resource remains in UPDATING state:<br><br>1. The resource's UPDATE order has been completed (state=DONE) but the resource<br> state wasn't transitioned to OK due to a race condition.<br><br>2. The resource was set to UPDATING by a backend operation (e.g., sync/pull)<br> without an order, but the operation finished without updating the state.<br> In this case, if no UPDATE order exists or is executing, and the resource<br> has been stuck for more than 1 hour, it is reset to OK.<br><br>For each stuck resource, the task transitions it to OK state. |
 | `notification_about_project_ending` | `waldur_mastermind.marketplace.notification_about_project_ending` | Cron: `0 10 * * * (m/h/dM/MY/d)` | Send notifications about projects ending in 1 day and 7 days. |
 | `notification_about_resource_ending` | `waldur_mastermind.marketplace.notification_about_resource_ending` | Cron: `0 10 * * * (m/h/dM/MY/d)` | Send notifications about resources ending, on the days the offering's<br>resource_expiration_reminders names (7 and 1 by default).<br><br>"Ending" is the resource's effective end date — the earliest of its own end<br>date and the project-driven termination date. Resources whose offering<br>disables the grace period terminate on the raw project end date (earlier than<br>the project's effective end date that notification_about_project_ending<br>announces), so they are pulled in by their project's raw end date even without<br>an own end date — but only when the project has an actual grace window,<br>otherwise raw == effective and the project-ending notice already covers them.<br><br>An offering ``grace_period_days`` above 0 moves the termination date past<br>both raw end dates, so its resources are found by the raw dates shifted back<br>by that length, and the reminder counts down to the date they terminate. |
@@ -24646,6 +24647,7 @@ td:nth-child(4) {
 | `openstack-delete-expired-backups` | `openstack.DeleteExpiredBackups` | 10 minutes | Delete expired OpenStack backup resources that have reached their retention period. |
 | `openstack-delete-expired-snapshots` | `openstack.DeleteExpiredSnapshots` | 10 minutes | Delete expired OpenStack snapshot resources that have reached their retention period. |
 | `openstack-pull-networks-of-unmanaged-owners` | `openstack.pull_networks_of_unmanaged_owners` | 2 hours | Refresh networks that unmanaged OpenStack projects share with tenants.<br><br>Once per cloud, for every cloud with such a network. The cloud's pull of<br>its resources is not enough: it skips clouds without a live offering, whose<br>tenants are still pulled and still see these networks. |
+| `openstack-sync-federated-tenant-access` | `openstack.sync_federated_tenant_access` | 1 hour | Reconcile federated users' roles on managed tenants with project membership. |
 | `openstack-tenant-properties-list-pull-task` | `openstack.tenant_properties_list_pull_task` | 1 day | Pull OpenStack tenant properties like flavors, images, and volume types from backend. |
 | `openstack-tenant-pull-quotas` | `openstack.TenantPullQuotas` | 12 hours | Pull quota limits and usage information for all OpenStack tenants. |
 | `openstack-tenant-resources-list-pull-task` | `openstack.tenant_resources_list_pull_task` | 1 hour | Pull OpenStack tenant resources like instances, volumes, and snapshots from backend. |
@@ -30841,7 +30843,7 @@ This is an automated message from {{ site_name }}. Please do not reply to this e
       <li><strong>Proposal:</strong> {{ proposal_name }}</li>
       <li><strong>Submitted by:</strong> {{ submitter_name }}</li>
       <li><strong>Number of submitted reviews:</strong> {{ reviews_count }}</li>
-      <li><strong>Average score:</strong> {{ average_score }}/5</li>
+      <li><strong>Average score:</strong> {% if average_score is not None %}{{ average_score }}/{{ max_score }}{% else %}not rated{% endif %}</li>
     </ul>
 
     <h3>Review details</h3>
@@ -30849,12 +30851,12 @@ This is an automated message from {{ site_name }}. Please do not reply to this e
       {% for r in reviews %}
       <li>
         <strong>{{ r.reviewer_name }}</strong>
-        &nbsp;-&nbsp;{{ r.score }}/5
+        &nbsp;-&nbsp;{% if r.score is not None %}{{ r.score }}/{{ max_score }}{% else %}not rated{% endif %}
         &nbsp;-&nbsp;{{ r.submitted_at|date:"Y-m-d H:i" }}
         {% if r.criteria %}
         <ul>
           {% for c in r.criteria %}
-          <li>{{ c.name }}: {% if c.score %}{{ c.score }}/5{% else %}not rated{% endif %}</li>
+          <li>{{ c.name }}: {% if c.score is not None %}{{ c.score }}/{{ max_score }}{% else %}not rated{% endif %}</li>
           {% endfor %}
         </ul>
         {% endif %}
@@ -31028,11 +31030,11 @@ Review summary:
 - Proposal: {{ proposal_name }}
 - Submitted by: {{ submitter_name }}
 - Number of submitted reviews: {{ reviews_count }}
-- Average score: {{ average_score }}/5
+- Average score: {% if average_score is not None %}{{ average_score }}/{{ max_score }}{% else %}not rated{% endif %}
 
 Review details:
-{% for r in reviews %}{{ forloop.counter }}. {{ r.reviewer_name }} - {{ r.score }}/5 - {{ r.submitted_at|date:"Y-m-d H:i" }}
-{% for c in r.criteria %}   - {{ c.name }}: {% if c.score %}{{ c.score }}/5{% else %}not rated{% endif %}
+{% for r in reviews %}{{ forloop.counter }}. {{ r.reviewer_name }} - {% if r.score is not None %}{{ r.score }}/{{ max_score }}{% else %}not rated{% endif %} - {{ r.submitted_at|date:"Y-m-d H:i" }}
+{% for c in r.criteria %}   - {{ c.name }}: {% if c.score is not None %}{{ c.score }}/{{ max_score }}{% else %}not rated{% endif %}
 {% endfor %}{% empty %}No individual reviews available.
 {% endfor %}
 ACTION REQUIRED: Please review the evaluation and make a decision on this proposal.
@@ -31678,10 +31680,10 @@ A review has been submitted for proposal "{{ proposal_name }}" in call "{{ call_
 Review summary:
 - Reviewer: {{ reviewer_name }}
 - Submission date: {{ submission_date }}
-- Score: {{ score }}/{{ max_score }}
+- Score: {% if score is not None %}{{ score }}/{{ max_score }}{% else %}not rated{% endif %}
 {% if criteria %}
 Scores per criterion:
-{% for c in criteria %}- {{ c.name }}: {% if c.score %}{{ c.score }}/{{ max_score }}{% else %}not rated{% endif %}
+{% for c in criteria %}- {{ c.name }}: {% if c.score is not None %}{{ c.score }}/{{ max_score }}{% else %}not rated{% endif %}
 {% endfor %}{% endif %}
 Review Progress:
 - Submitted reviews: {{ submitted_reviews }}
@@ -31776,12 +31778,12 @@ This is an automated message from the {{ site_name }}. Please do not reply to th
         <strong>Review summary:</strong><br>
         - Reviewer: {{ reviewer_name }}<br>
         - Submission date: {{ submission_date }}<br>
-        - Score: {{ score }}/{{ max_score }}
+        - Score: {% if score is not None %}{{ score }}/{{ max_score }}{% else %}not rated{% endif %}
     </p>
     {% if criteria %}
     <p>
         <strong>Scores per criterion:</strong><br>
-        {% for c in criteria %}- {{ c.name }}: {% if c.score %}{{ c.score }}/{{ max_score }}{% else %}not rated{% endif %}<br>
+        {% for c in criteria %}- {{ c.name }}: {% if c.score is not None %}{{ c.score }}/{{ max_score }}{% else %}not rated{% endif %}<br>
         {% endfor %}
     </p>
     {% endif %}
@@ -58480,6 +58482,12 @@ backend_settings:
   `MaxTRESMins` (the message's `limit_type`, else the setting above), only the
   TRES that differ from what SLURM holds;
 - `reset_raw_usage: true` — `RawUsage=0`.
+
+A policy whose limit type is `none` sends no `grp_tres_mins`, `max_tres_mins`
+or `grp_tres`, so the agent writes no TRES limit for it. The `GrpTRESMins`
+written when the resource was created or its limits changed stays on the
+account, and `waldur_site_diagnose_slurm_account` expects no limit for such a
+policy.
 
 Nothing else: the agent does not compute thresholds, carryover or decay, and
 does not change QoS on its own. QoS still follows the resource's `paused` /
@@ -111492,14 +111500,14 @@ A value stays taken until its resource is terminated, including while the resour
 
 ### Asking for a Kubernetes cluster
 
-The **Kubernetes Cluster Configuration** input lets the customer describe a cluster: Kubernetes version, the OpenStack infrastructure of each site, node groups, inbound access rules and, if you allow them, egress rules. Its settings decide what the customer may choose:
+The **Kubernetes Cluster Configuration** input lets the customer describe a cluster: Kubernetes version (unless you decide it), the OpenStack infrastructure of each site, node groups, inbound access rules and, if you allow them, egress rules. Its settings decide what the customer may choose:
 
 - **Cluster topology**: how the controller nodes are placed.
 - **Site infrastructure**: whether the customer picks the site of each datacenter and the VPC there is created with the order, whether you fix the sites, or whether the customer deploys into VPCs the project already has.
 - **Controller Node Defaults**, **Load Balancer Defaults** and **Firewall Defaults**: the size of the controller nodes, and whether clusters get load balancer and firewall nodes and of what size.
 - **Node Configuration**: whether the customer defines node groups, or only a number of workers on every site.
 - **Worker Node Requirements**: the minimal and maximal vCPUs and RAM of a worker or combined worker + storage node; a maximum left empty sets no limit. The order form only offers flavors within them.
-- **Available Kubernetes Versions**: the versions the customer can pick.
+- **Kubernetes Version Configuration**: whether the customer picks the Kubernetes version (**Customers pick the Kubernetes version**, on by default), and the versions they can pick (**Available Kubernetes Versions**). Turn it off where something else decides the version, such as the [release](offering-releases.md) the order names; the order form then asks for no version.
 - **Access rules**: whether customers may set public and administrative access rules.
 - **Egress rules**: whether customers may restrict the outbound traffic of their clusters.
 
@@ -113449,18 +113457,47 @@ on behaves exactly as before.
 
 ## Turning releases on
 
-Open the offering's edit page and go to **Releases**. In **Release settings**:
+Open the offering's edit page and go to **Integration** → **Operations** →
+**Resource lifecycle**. Turn on **Publish releases**. The offering's edit page
+then has a **Releases** tab, with the release list and the rules for changing
+a release. In its **Release settings**:
 
 | Setting | What it does |
 |---------|--------------|
-| **Publish releases** | Releases are shown on the order form and on resources of the offering. The other settings appear once this is on. |
-| **Release label** | What customers see instead of "Release", such as *Platform version*. |
-| **Require a release when ordering** | An order must name a release. |
 | **Release changes** | Which releases a resource may move to: *Any*, *Minor* (same major version), *Patch* (same major.minor version) or *None* (a resource keeps the release it was ordered with). |
 | **Allow moving to an earlier release** | A resource may also move to an earlier release. Off by default. |
 | **Minimum stability** | The least stable release customers may order or move to: *Stable*, *Release candidate*, *Beta* or *Alpha*. |
 
 [Image: Release settings and the release list of an offering]
+
+## Let customers pick a release
+
+Customers pick a release through an input of the order form. On the
+offering's **User input** tab, add an input of the **Release** type:
+
+- its **label** is what customers see a release called, such as *Platform
+  version*; the same name is used on resources and orders;
+- **Required** makes every order name a release;
+- its place in the list, and its group, decide where the picker appears on
+  the order form.
+
+The picker lists the available releases that are at least as stable as the
+offering's minimum stability, newest first, and starts at the newest stable
+one. It shows the changelog of the release picked. An offering has at most one
+Release input, and it can't be a resource option: a resource's release is
+changed with its own action, as described below. A Release input is always
+shown, so it takes no **Show only when** rule.
+
+Until the offering has a Release input, its Releases tab warns that customers
+cannot pick a release yet. While **Publish releases** is off, a Release input
+is left out of the order form, and out of resource requests made through a
+call.
+
+!!! tip "A Kubernetes version that comes with the release"
+    Where the release decides the Kubernetes version of a cluster, turn off
+    **Customers pick the Kubernetes version** in the settings of the offering's
+    **Kubernetes Cluster Configuration** input. The order form then asks for no
+    version.
 
 !!! note "Which offerings can publish releases"
     Releases need someone to carry a release change out. They are available
@@ -113585,14 +113622,15 @@ details show the previous and the requested release.
 | What | Endpoint |
 |------|----------|
 | Releases | `/api/marketplace-offering-releases/` (filter with `offering_uuid`) |
-| Settings | `plugin_options` of the offering, through `update_integration`: `releases_enabled`, `release_label`, `release_required`, `release_upgrade_policy`, `release_allow_downgrade`, `release_minimum_stability` |
+| Settings | `plugin_options` of the offering, through `update_integration`: `releases_enabled`, `release_upgrade_policy`, `release_allow_downgrade`, `release_minimum_stability` |
+| Release input | An order option of the `release` type named `release_version`, in the offering's `options`. Its `label` names a release, and `required` makes an order name one. |
 | Release of a new order | `attributes.release_version` when creating an order |
 | Release of a resource | `options.release_version` of the resource. A new resource starts with the release its order named. |
 | Allowed moves of a resource | `GET /api/marketplace-resources/{uuid}/release_targets/`. When the resource cannot move now, `change_refusal` says why. |
 | Change a release | `POST /api/marketplace-resources/{uuid}/switch_release/` with `release_version`. It creates an option-change order whose `old_options` and `new_options` hold only `release_version`. When it is done, the resource's `options.release_version` is the new release. |
 
-`release_version` is a reserved name: no order option or resource option of an
-offering can use it. `update_options` cannot change the release, and a release
+`release_version` is a reserved name: only the offering's Release input, an
+order option of the `release` type, can use it, and no resource option can. `update_options` cannot change the release, and a release
 change cannot change any other option.
 
 ---
@@ -135819,6 +135857,8 @@ introducing `SUBSCRIBE_*` permissions that would have to be kept in sync.
 - openstack_subnet_imported
 - openstack_subnet_pulled
 - openstack_subnet_updated
+- openstack_tenant_federated_role_granted
+- openstack_tenant_federated_role_revoked
 - openstack_tenant_quota_limit_updated
 
 ## Openstack_router
@@ -135852,6 +135892,8 @@ introducing `SUBSCRIBE_*` permissions that would have to be kept in sync.
 
 ## Permissions
 
+- openstack_tenant_federated_role_granted
+- openstack_tenant_federated_role_revoked
 - role_cloned
 - role_concealed
 - role_definition_created
@@ -137050,8 +137092,8 @@ td:nth-child(4) {
 | `join_pool_on_role_grant` | `Custom Signal (role_granted)` | `—` | Whoever is given the call's reviewer role is in its pool, accepted. |
 | `leave_pool_on_role_revoke` | `Custom Signal (role_revoked)` | `—` | Whoever loses the call's reviewer role is no longer an accepted member |
 | `lift_slurm_actions_upon_policy_deletion` | `Django Signal (post_delete)` | `policy.SlurmPeriodicUsagePolicy` | Lift the pause and downscale a deleted SLURM policy held. |
-| `limit_update_failed` | `Custom Signal (resource_limit_update_failed)` | `marketplace.Resource` | Handle failed limit updates. |
-| `limit_update_succeeded` | `Custom Signal (resource_limit_update_succeeded)` | `marketplace.Resource` | Handle successful limit updates. |
+| `limit_update_failed` | `Custom Signal (resource_limit_update_failed)` | `marketplace.Resource` | Handle failed limit updates via orders.services.fail_order. |
+| `limit_update_succeeded` | `Custom Signal (resource_limit_update_succeeded)` | `marketplace.Resource` | Handle successful limit updates via the unified completion coordinator. |
 | `log_access_subnet_offering_scope_deletion` | `Django Signal (post_delete)` | `marketplace.AccessSubnetOfferingScope` | Log an access subnet losing an offering scope. |
 | `log_access_subnet_offering_scope_save` | `Django Signal (post_save)` | `marketplace.AccessSubnetOfferingScope` | Log an access subnet gaining an offering scope. |
 | `log_affiliate` | `Django Signal (post_save)` | `invoices.CustomerAffiliate` | Audit staff changes of affiliate terms. Scoped to the affiliate |
@@ -137332,8 +137374,15 @@ td:nth-child(4) {
 | `log_subnet_cleaned` | `Django Signal (post_delete)` | `openstack.SubNet` | Log subnet cleanup. |
 | `log_tenant_quota_update` | `Django Signal (post_save)` | `quotas.QuotaLimit` | Log tenant quota updates. |
 | `move_tenant_objects_with_it` | `Django Signal (post_save)` | `openstack.Tenant` | A tenant's networks, ports, routers and the rest go where it goes. |
+| `reconcile_federated_tenant_access_on_settings_change` | `Django Signal (post_save)` | `structure.ServiceSettings` | Changed federated access options change which roles Waldur manages, so |
 | `remove_ssh_key_from_all_tenants_on_it_deletion` | `Django Signal (pre_delete)` | `core.SshPublicKey` | Delete key from all tenants that are accessible for user on key deletion. |
 | `remove_ssh_key_from_tenants` | `Custom Signal (role_revoked)` | `—` | Delete user ssh keys from tenants that he does not have access now. |
+| `sync_federated_tenant_access_on_identity_sync` | `Custom Signal (user_identity_synced)` | `—` | A login can change the user field that maps the user to Keystone (e.g. |
+| `sync_federated_tenant_access_on_project_change` | `Django Signal (post_save)` | `openstack.Tenant` | A tenant moved to another project changes who should have access to it: |
+| `sync_federated_tenant_access_on_role_change` | `Custom Signal (role_granted)` | `—` | Mirror a project role change to the project's OpenStack tenants, so the |
+| `sync_federated_tenant_access_on_role_change` | `Custom Signal (role_revoked)` | `—` | Mirror a project role change to the project's OpenStack tenants, so the |
+| `sync_federated_tenant_access_on_role_change` | `Custom Signal (role_updated)` | `—` | Mirror a project role change to the project's OpenStack tenants, so the |
+| `sync_federated_tenant_access_on_user_activation` | `Django Signal (post_save)` | `core.User` | A deactivated user loses access to their tenants straight away, rather |
 
 ## Application: `waldur_openstack_replication`
 
@@ -137378,7 +137427,7 @@ td:nth-child(4) {
 
 ## Summary
 
-Total unique handlers found: 849
+Total unique handlers found: 856
 
 - **waldur_auth_saml2**: 1 handlers
 - **waldur_auth_social**: 2 handlers
@@ -137388,7 +137437,7 @@ Total unique handlers found: 849
 - **waldur_lexis**: 1 handlers
 - **waldur_mastermind**: 430 handlers
 - **waldur_openportal**: 10 handlers
-- **waldur_openstack**: 15 handlers
+- **waldur_openstack**: 22 handlers
 - **waldur_openstack_replication**: 1 handlers
 - **waldur_rancher**: 12 handlers
 - **waldur_sram**: 6 handlers
@@ -139223,6 +139272,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`ReviewerChecklistMixin`](#reviewerchecklistmixin) | `waldur_core.checklist.mixins` | Mixin for ViewSets that provide checklist review functionality to reviewers |
 | [`UserChecklistMixin`](#userchecklistmixin) | `waldur_core.checklist.mixins` | Mixin for ViewSets that provide checklist functionality to end users |
 | [`LatestAnswerTestMixin`](#latestanswertestmixin) | `waldur_core.checklist.tests.test_latest_answers` | No description available |
+| [`RepeatingGroupMixin`](#repeatinggroupmixin) | `waldur_core.checklist.tests.test_repeating_group` | No description available |
 | [`ChecklistEditGuardMixin`](#checklisteditguardmixin) | `waldur_core.checklist.views` | Runs the checklist edit guards before a question, option or dependency is wri... |
 | [`ConstanceTableMixin`](#constancetablemixin) | `waldur_core.configuration.tests.utils` | Gives a test django-constance's settings table |
 | [`ExcludedFieldsAdminMixin`](#excludedfieldsadminmixin) | `waldur_core.core.admin` | This mixin allows to toggle display of fields in Django model admin according... |
@@ -139453,6 +139503,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`TwoProjectsMixin`](#twoprojectsmixin) | `waldur_openstack.tests.test_port_token_bindings` | A user who administers projects A and B, each with a tenant |
 | [`SharedSubnetMixin`](#sharedsubnetmixin) | `waldur_openstack.tests.test_rbac_shared_subnet_actions` | No description available |
 | [`UnmanagedOwnerShareMixin`](#unmanagedownersharemixin) | `waldur_openstack.tests.test_unmanaged_owner_share` | No description available |
+| [`FederatedAccessBackendTestMixin`](#federatedaccessbackendtestmixin) | `waldur_openstack.tests.unittests.test_federated_access` | No description available |
 | [`LBaaSAuditMixin`](#lbaasauditmixin) | `waldur_openstack.views` | Emit lifecycle audit events for LBaaS resources on create/update/delete |
 | [`UnmanagedOwnerReadOnlyMixin`](#unmanagedownerreadonlymixin) | `waldur_openstack.views` | Refuse write actions on a tenant Waldur does not manage, and on its networks |
 | [`RoleMixin`](#rolemixin) | `waldur_rancher.models` | Make subclasses preserve the alters_data attribute on overridden methods |
@@ -139529,6 +139580,12 @@ Default permissions are IsAdminUser but should be overridden with app-specific p
 ### LatestAnswerTestMixin
 
 **Module:** `waldur_core.checklist.tests.test_latest_answers`
+
+**Description:** No description available.
+
+### RepeatingGroupMixin
+
+**Module:** `waldur_core.checklist.tests.test_repeating_group`
 
 **Description:** No description available.
 
@@ -142078,6 +142135,12 @@ A user who administers projects A and B, each with a tenant.
 ### UnmanagedOwnerShareMixin
 
 **Module:** `waldur_openstack.tests.test_unmanaged_owner_share`
+
+**Description:** No description available.
+
+### FederatedAccessBackendTestMixin
+
+**Module:** `waldur_openstack.tests.unittests.test_federated_access`
 
 **Description:** No description available.
 
