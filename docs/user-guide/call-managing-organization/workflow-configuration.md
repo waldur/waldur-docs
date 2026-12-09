@@ -94,7 +94,7 @@ The **Add step** and **Configure** dialogs adapt to the step's kind and show its
 | **Inputs and visibility** | **Input steps**, **Applicant visible**, release of the report, **Collect reviewer suggestions**, **Allow requesting changes**, **Status labels** |
 | **Timing** | Estimated duration, transition mode, **Runs alongside the previous step**, **Runs once per round**, **Run only when**, **Allocation timing**, **Days before the project ends** |
 
-**Configure** ends on a **Check** page that reads back what will be saved, with the step's **Notifications** (see [Notification rules](#notification-rules)).
+**Configure** ends on a **Check** page that reads back what will be saved. The mail a step sends is set apart from its settings, with the step's **Notifications** action (see [Notification rules](#notification-rules)).
 
 ![Configure step: the Check page](../img/cm-step-config-check.png)
 
@@ -263,7 +263,60 @@ The applicant team never sees suggestions or who made them.
 
 ### Notification rules
 
-Each step sends e-mail according to its notification rules. A new step gets its kind's defaults: a reminder a day before the deadline and a notice on expiry to the completer and the call managers, and for applicant steps a notice to the applicant when the step starts and a reminder before it lapses. Rules can name the holders of an evaluator role as recipients. Manage them on the **Check** page of a step's **Configure** dialog, whose **Notifications** table offers **See the mail**, **Edit the rule** and **Customize for this call** for each rule, or on the **Notifications** tab of the call's **Validation** page. They are also available through the API, at `/api/call-workflow-step-notification-rules/`, and are carried by call export, import and duplication.
+Each step sends e-mail according to its notification rules. A new step gets its kind's defaults: a reminder a day before the deadline and a notice on expiry to the completer and the call managers, and for applicant steps a notice to the applicant when the step starts and a reminder before it lapses. Rules can name the holders of an evaluator role as recipients.
+
+To manage them, open **Notifications** in the actions of the step's row. The dialog lists the step's mails, each with its event, its audience, whether it is enabled and whose wording it is sent in. **Add rule** adds one. Each mail offers **See the mail**, **Edit the rule**, **Change the wording** and **Delete**.
+
+![The Notifications dialog of a step](../img/cm-step-notifications.png)
+
+An opened mail has three pages along its top: **Preview** shows it as it would be sent, **Rule** sets its event, audience and whether it is enabled, and **Wording** sets its text. Each page saves on its own. Leaving a page with changes you have not saved, for another page, with **All mails** or by closing the dialog, asks first.
+
+![The Rule page of a mail](../img/cm-step-notification-rule.png)
+
+The **Notifications** tab of the call's **Validation** page shows every step's mails together. Opening a mail there opens the same dialog on that mail. A mail the call sends regardless of rules, listed under **Always sent**, opens on its own page instead. Whoever may view the call but not change it sees only the previews. Rules are also available through the API, at `/api/call-workflow-step-notification-rules/`, and are carried by call export, import and duplication.
+
+### Wording a mail for this call
+
+Each mail a call sends uses the portal's wording until you give it the call's own. Open **Change the wording** on a mail in the step's **Notifications** dialog. Its tabs are **Subject**, **Plain text message**, **HTML message**, **Available variables** and **Preview**. **Preview** shows the mail as the call would send it, on an example proposal that names no real person. Click **Save for this step** or **Save for this call** when the wording is ready.
+
+#### Wording a mail for one step
+
+Opened from a step, the wording is for that step alone: ***step* only** is chosen above the editor, and the editor starts from the call's wording, if it has one. Use it, for example, to tell the applicant on **Response to Reviews** how many days they have to rebut. That step's mail is sent in its own wording for every event of the step, while the other steps keep the call's wording. To word the mail once for every step of the call, choose **Every step of this call** before you save. A mail is sent in the first of these that applies:
+
+1. the step's own wording, for that step's mail;
+2. the call's wording;
+3. the portal's wording, which staff can change for the whole portal;
+4. the wording shipped with Waldur.
+
+![A step's own wording of its mail](../img/cm-mail-wording-step.png)
+
+The step's **Notifications** dialog and the **Validation** page mark a mail the call words as **Customized**, and **Customized for this step** where the step words it itself.
+
+![Rules of a step that words its mail itself, on the Notifications tab](../img/cm-mail-wording-notifications.png)
+
+#### Using variables
+
+A wording may use only the variables listed on **Available variables**, written as `{{ proposal_name }}`. It may also branch with `{% if %}`, loop with `{% for %}` and use filters such as `date`, `default` and `pluralize`. For example, the call's wording can treat one event apart:
+
+```django
+{% if trigger == "deadline_approaching" %}
+"{{ step_name }}" is due on {{ deadline|date:"j F Y" }}, in {{ days_before }} day{{ days_before|pluralize }}.
+{% else %}
+"{{ step_name }}" has started for proposal "{{ proposal_name }}".
+{% endif %}
+```
+
+When the call words the mail for every step, use `step_key` rather than `step_name` to treat one step apart: the key stays the same when the step is renamed. Saving refuses a name that is not a variable of the mail, such as a misspelt `{{ propsal_name }}`, even inside a branch the preview does not show. Without that check the mail would go out with a blank in its place. Only text you change is checked, so a wording saved before the check, or imported with another call, can still be switched off and previewed as it is.
+
+![Saving refuses a name that is not a variable of the mail](../img/cm-mail-wording-unknown-variable.png)
+
+The mail to the applicant carries no outcome or reason; if its wording names them, they stay empty.
+
+#### Trying, switching off and copying a wording
+
+**Send to me** mails the wording you are editing, on the example proposal, to your own address only, so you can check it in your mail client before saving. Its subject starts with **[Preview]**.
+
+Once a wording is saved, **Send this call's wording** (or **Send this step's wording**) switches it off without deleting it: a step falls back to the call's wording, and the call to the portal's. **Reset to default** deletes it. Duplicating, exporting and importing a call carry its wording. A step's own wording goes only with the steps.
 
 ### Status labels
 
