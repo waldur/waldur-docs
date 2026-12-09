@@ -1,5 +1,48 @@
 # Changelog
 
+## 8.1.5-rc.11 - 2026-12-09
+
+### Highlights
+
+This release makes changes to marketplace resources safer when several requests arrive at once. Terminations, limit updates, plan switches, renewals, restores and option changes now re-check the resource while it is locked, so two requests that race can no longer both place an order or overwrite each other. Service providers and support staff can now see offering user warnings on dashboards and offering pages. Proposal emails now show the time zone for every time they mention.
+
+### What's New
+
+- Service providers and support staff can see offering user warnings. Warning badges appear on offering user lists, a banner shows on offering pages, and the provider and support dashboards have an "accounts needing attention" card.
+- SLURM policies offer "None" as a limit type.
+- Every time in a proposal and review email now shows its time zone, including deadlines, round openings and digests.
+
+### Improvements
+
+- Two requests on the same resource can no longer both place an order. This covers terminations, limit updates, plan switches, renewals and restores.
+- Moves, end dates, prepaid dates, slugs, the paused and downscaled flags, and member-access restrictions are now saved without overwriting a value that another request just changed.
+- Approved end-date change requests and proposal extensions now set end dates the same way as direct edits, including the lock and the notification.
+- Reallocating limits between resources in opposite directions no longer deadlocks.
+- Option changes check uniqueness and pending changes at the moment they are saved.
+- Order previews in the AI chat assistant now run the same checks as real orders, including new resources, plan changes and terminations, so a preview and the order it leads to cannot disagree.
+- Proposals and the marketplace now use the same check to decide whether an offering can be ordered.
+- Automatic terminations are now ordered directly and no longer go through the terminate endpoint.
+- The portal and the micro-apps now share one language menu with country flags.
+- Micro-apps now use the deployment's favicon, as the main portal does.
+- The feedback dialog is simpler, and all feedback is managed on one page.
+- Table filter chips now wrap inside their card, and table expand arrows are drawn in one muted grey.
+
+### Bug Fixes
+
+- A request to update resource options that sends no options no longer erases the existing options.
+- A caller who may not order a limit-setting option change is told about that before any other validation error, as before.
+- Replacing resource endpoints no longer mixes in endpoints from a second replacement that runs at the same time.
+- Resource commands no longer undo changes made to the underlying resource and no longer send unnecessary termination emails.
+- Attaching an OpenStack floating IP to a port can now pick the fixed IP itself and can replace a floating IP that is already attached.
+- Names with no letters or digits now get a usable slug.
+
+### Core Component Activity
+
+- **Waldur Mastermind**: [24 commits](https://github.com/waldur/waldur-mastermind/compare/8.1.5-rc.10...8.1.5-rc.11) - resource and order changes moved to one service layer with locking, order events published after commit, time zones in proposal emails, OpenStack floating IP and slug fixes
+- **Waldur Homeport**: [7 commits](https://github.com/waldur/waldur-homeport/compare/8.1.5-rc.10...8.1.5-rc.11) - offering user warnings, shared language menu, simpler feedback, "None" SLURM limit type, micro-app favicons, table polish
+
+---
+
 ## 8.1.5-rc.10 - 2026-12-08
 
 ### Highlights
