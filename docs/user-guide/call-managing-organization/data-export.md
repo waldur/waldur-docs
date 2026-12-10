@@ -173,12 +173,78 @@ The structure export includes:
 
 - Users and permissions
 - Organizations and projects
-- Marketplace data (categories, offerings, plans, resources, orders)
-- Billing information (invoices, credits, usage)
+- Marketplace data (categories, offering groups, offerings with their screenshots and files,
+  plans, resources, orders)
+- Billing information (invoices, credits, usage, payment profiles and payments)
 - Checklists and answers
-- Calls for proposals (call-managing organisations, calls and their offerings, rounds,
-  resource pools, proposals with their requested and awarded resources, reviews, reviewer
-  assignment batches, step contributions, reviewer suggestions and project role mappings)
+- Calls for proposals (call-managing organisations, calls with their documents and offerings,
+  rounds, resource pools, proposals with their documentation and their requested and awarded
+  resources, reviews, reviewer assignment batches, step contributions, reviewer suggestions and
+  project role mappings)
+- Feedback (collectors and who they ask, and feedback reports)
+- The uploaded files these records point at (see below)
+
+Among what it leaves out are feedback surveys, support requests and their attachments.
+
+### Uploaded files
+
+Waldur keeps every uploaded file in its database: logos and images, documents, proofs of payment,
+screenshots, files in checklist answers and images in descriptions. The export writes the files
+its records point at into a folder next to the JSON file, and lists them in the JSON:
+
+```bash
+# Writes backup.json and the folder backup.media/
+waldur export_structure --output backup.json
+
+# Choose the folder
+waldur export_structure --output backup.json --media-dir /secure/backup-files
+
+# Records only: file names are kept, file content is not written
+waldur export_structure --output backup.json --no-media
+```
+
+The folder holds one file per distinct content, named by its SHA-256 checksum, so a file
+attached in several places is written once. Files nothing points at are left out.
+
+The folder holds private documents such as CVs and proofs of payment. The export creates the
+folder and its files readable by their owner only. Keep it, and the JSON file, as private as the database itself: the
+JSON file also holds feedback notes, payment details and authentication tokens.
+
+### Moving a portal to another installation
+
+Export from the source, then clean and import on the target. `cleanup_structure` deletes the
+target's organizations, projects, users, marketplace, billing and proposal data, and its uploaded
+files, without asking for confirmation: run it only on an installation you mean to replace.
+
+```bash
+waldur export_structure --output backup.json
+# on the target
+waldur cleanup_structure --dry-run   # what would be deleted
+waldur cleanup_structure
+waldur import_structure --input backup.json   # reads backup.media/; or pass --media-dir
+```
+
+The import stores each file exactly as exported, with the same identifier, name and content, so
+links to it keep working. It never changes a file. It refuses, and reports, a file that:
+
+- has a different checksum or size from the one in the export
+- has content of a different type from the one in the export
+- is an SVG image containing a script (Waldur removes scripts from SVG uploads, so such a file
+  was changed outside Waldur)
+- is stored on the target under the same name but a different identifier, for example a file
+  uploaded there with the same original file name
+
+A record is linked only to a file the import stored, or found already stored, as the export
+describes it. A record whose file was refused, or not exported (`--no-media`), is imported
+without the file, and the import reports the reference as
+`No file from the export for reference <name>`. A file already on the target with other content
+is kept unless `--update` is given.
+
+`cleanup_structure` also deletes the saved version history of the records it deletes, and every
+uploaded file that no remaining record, saved version or setting points at. Files of records it
+keeps (for example users under `--skip-users`) and the portal's logos stay. Pass `--skip-media`
+to keep all uploaded files. A dry run counts only the history and files that nothing points at
+already: it deletes no records, so it cannot tell what the cleanup would leave behind.
 
 ## API-based export
 
