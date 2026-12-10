@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-10T03:04:03.425286Z
+Generated: 2026-12-10T11:26:04.321994Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -15081,6 +15081,14 @@ If true, the email of the user accepting an invitation must match the invitation
 
 Do not allow a user to hold multiple roles within the same scope (project or organization). Applies to invitations, permission requests and direct role assignment. When enabled, users can still get roles in different scopes but cannot have multiple roles in the same scope.
 
+#### INVITATION_REMINDER_HOURS_BEFORE_EXPIRATION
+
+**Type:** int
+
+**Default value:** 72
+
+How many hours before a pending invitation expires its reminder email is sent. Each invitation gets at most one reminder, and none once it has expired. No reminder is sent if this is not shorter than the invitation lifetime. Set to 0 to disable reminders.
+
 #### ONLY_ONE_PROJECT_MANAGER
 
 **Type:** bool
@@ -17972,6 +17980,9 @@ Sent to a new user after their invitation is approved and a new account is creat
     Hello!
 
     {{ sender }} has invited you to join {{ name }} {{ type }} in {{ role }} role.
+    {% if project_start_date %}
+    The project starts on {{ project_start_date|date:'j F Y' }}. You can accept this invitation before then. Resources become available on the start date.
+    {% endif %}
     Please visit the link below to sign up and accept your invitation:
     {{ link }}
 
@@ -17998,6 +18009,9 @@ Sent to a new user after their invitation is approved and a new account is creat
     </p>
     <p>
         {{ sender }} has invited you to join {{ name }} {{ type }} in {{ role }} role.<br>
+        {% if project_start_date %}
+        The project starts on {{ project_start_date|date:'j F Y' }}. You can accept this invitation before then. Resources become available on the start date.<br>
+        {% endif %}
         Please visit <a href="{{ link }}">this page</a> to sign up and accept your invitation.
     </p>
     <p>
@@ -24661,7 +24675,7 @@ td:nth-child(4) {
 | `openstack-tenant-usage-billing-poll` | `openstack.TenantUsageBillingPoll` | 30 minutes | Poll quota usage for tenants whose offering uses USAGE billing.<br><br>Runs on a 30-min base tick. Per-offering throttle (via Django cache)<br>ensures each offering is polled at its configured interval.<br>Dispatches a separate Celery task per tenant to leverage multiple workers. |
 | `openstack_mark_as_erred_old_tenants_in_deleting_state` | `openstack.mark_as_erred_old_tenants_in_deleting_state` | 1 day | Mark OpenStack tenants as erred if they have been in deleting state for more than 1 day. |
 | `openstack_mark_stuck_updating_tenants_as_erred` | `openstack.mark_stuck_updating_tenants_as_erred` | 1 hour | No description available |
-| `process-pending-project-invitations` | `waldur_core.users.process_pending_project_invitations` | 2 hours | Process project invitations for projects that have become active. |
+| `process-pending-project-invitations` | `waldur_core.users.process_pending_project_invitations` | 2 hours | Send project invitations whose hold has ended.<br><br>A future start date holds an invitation. It is sent once that date has<br>arrived, or sooner when the organisation allows invitations before the<br>project starts. ``project_invitation_is_held_for_start`` is the same rule<br>for a single project. |
 | `process_maintenance_announcement_transitions` | `waldur_mastermind.marketplace.process_maintenance_announcement_transitions` | Cron: `*/5 * * * * (m/h/dM/MY/d)` | Advance scheduled maintenance announcements based on their time window.<br><br>Auto-starts scheduled announcements once their start time has passed and<br>auto-completes in-progress announcements once their end time has passed.<br>Mirrors the manual start/complete actions so the AdminAnnouncement banner is<br>refreshed by the existing post_save handler. |
 | `process_pending_project_orders` | `waldur_mastermind.marketplace.process_pending_project_orders` | 2 hours | Process orders for projects that have become active. |
 | `process_pending_start_date_orders` | `waldur_mastermind.marketplace.process_pending_start_date_orders` | 2 hours | Finds orders that are pending activation due to a future start date<br>and moves them to the EXECUTING state if the start date has been reached. |
@@ -24689,7 +24703,7 @@ td:nth-child(4) {
 | `send-offering-team-digests` | `waldur_mastermind.proposal.send_offering_team_digests` | 1 day | A daily digest of the open work of each person's offering teams, to<br>the offering managers and to those slots are handed to, when something<br>opened since yesterday or fell overdue. |
 | `send-operator-report` | `waldur_core.structure.send_operator_report` | Cron: `0 10 * * * (m/h/dM/MY/d)` | Daily task: on OPERATOR_REPORT_DAY_OF_WEEK, mail the report on the<br>previous 7 days. ``force`` with ``period_end`` ("YYYY-MM-DD") re-sends a<br>given week on any day, for a week whose report did not go out. |
 | `send-project-digest-notifications` | `waldur_core.structure.send_project_digest_notifications` | Cron: `0 8 * * * (m/h/dM/MY/d)` | Daily task. For each org with an enabled digest config,<br>check if it's time to send based on frequency + last_sent_at,<br>then dispatch per-customer subtasks. |
-| `send-reminder-for-pending-invitations` | `waldur_core.users.send_reminder_for_pending_invitations` | 1 day | Send reminder emails for pending invitations that are about to expire. |
+| `send-reminder-for-pending-invitations` | `waldur_core.users.send_reminder_for_pending_invitations` | 1 hour | Send one reminder email per pending invitation shortly before it expires.<br><br>The reminder is due INVITATION_REMINDER_HOURS_BEFORE_EXPIRATION hours before<br>expiration. The task runs hourly, so it goes out within an hour of that. |
 | `send-round-report-reminders` | `waldur_mastermind.proposal.send_round_report_reminders` | 1 day | Remind the authors of draft round reports of a step due in<br>``ROUND_REPORT_REMINDER_DAYS`` days, once per lead time, recorded in the<br>round step's ledger. Returns how many reports were reminded of. |
 | `send-scheduled-broadcast-notifications` | `waldur_mastermind.notifications.send_scheduled_broadcast_messages` | 12 hours | Send broadcast messages that have been scheduled for delivery. |
 | `send-version-update-notification` | `waldur_core.send_version_update_notification` | Cron: `0 9 * * * (m/h/dM/MY/d)` | Email VERSION_UPDATE_NOTIFICATION_EMAILS when a newer Waldur release exists.<br><br>The version is chosen the way the "Upgrade available" dialog chooses it<br>from the changelog index, but without the dialog's fallback to the latest<br>GitHub tag when the index cannot be fetched: that tag may be a release<br>candidate, which a stable deployment must not be told to upgrade to, and<br>unlike the dialog an email cannot be taken back on the next check.<br><br>Each address receives each release once: VersionUpdateNotification records<br>who was told about which version, so an address added later still gets the<br>current release and the daily run stays quiet otherwise. |
@@ -26921,6 +26935,9 @@ Invitation request
 </p>
 <p>
     {{ sender }} has invited you to join {{ name }} {{ type }} in {{ role }} role.<br>
+    {% if project_start_date %}
+    The project starts on {{ project_start_date|date:'j F Y' }}. You can accept this invitation before then. Resources become available on the start date.<br>
+    {% endif %}
     Please visit <a href="{{ link }}">this page</a> to sign up and accept your invitation.
 </p>
 <p>
@@ -27041,6 +27058,9 @@ This invitation expires at {{ invitation.get_expiration_time|date:'d.m.Y H:i' }}
 Hello!
 
 {{ sender }} has invited you to join {{ name }} {{ type }} in {{ role }} role.
+{% if project_start_date %}
+The project starts on {{ project_start_date|date:'j F Y' }}. You can accept this invitation before then. Resources become available on the start date.
+{% endif %}
 Please visit the link below to sign up and accept your invitation:
 {{ link }}
 
@@ -82201,6 +82221,12 @@ without is in place, in its tier (`waldur_core.core.events.subscriptions()`).
   grace period window opens, ends or is cancelled. `posix` ensures the target
   project's group and `marketplace_site_agent` pushes the resource to the
   offering's agent, both on commit.
+- `catalog.events.OfferingMoved` and `catalog.events.OfferingResourceOptionsChanged`,
+  published by `catalog.services` when an offering moves to another
+  organization and when its order or resource options are saved. `posix`
+  ensures the projects' groups at the new provider on commit; `resources`
+  gives the offering's resources the option values they lack in the
+  transaction, so the options and those values are written together.
 - `orders.events.ResourceProvisioned`, `ResourceLimitsApplied` and
   `OrderInfoSet`, published by `orders.services` when a create or restore
   order succeeds, a limit update or renewal order applies its limits, and one
@@ -82213,11 +82239,6 @@ without is in place, in its tier (`waldur_core.core.events.subscriptions()`).
 the downstream one connects in `ready()`. The custom signals become domain
 events as the command that owns each one lands (#1493):
 
-- `signals.offering_moved`, sent inside the transaction that moves the
-  offering (`posix` ensures project groups);
-- `signals.offering_resource_options_changed`, sent after an offering's
-  options are saved (`resources` gives its resources the option values they
-  lack, as `catalog.options.k8s_egress` says);
 - `signals.integration_polled`, sent by the order and resource list and
   retrieve views and the GLAuth directory views. `site_agent` records an
   agent's request against the offering's integration status; the sender names
@@ -102852,12 +102873,78 @@ The structure export includes:
 
 - Users and permissions
 - Organizations and projects
-- Marketplace data (categories, offerings, plans, resources, orders)
-- Billing information (invoices, credits, usage)
+- Marketplace data (categories, offering groups, offerings with their screenshots and files,
+  plans, resources, orders)
+- Billing information (invoices, credits, usage, payment profiles and payments)
 - Checklists and answers
-- Calls for proposals (call-managing organisations, calls and their offerings, rounds,
-  resource pools, proposals with their requested and awarded resources, reviews, reviewer
-  assignment batches, step contributions, reviewer suggestions and project role mappings)
+- Calls for proposals (call-managing organisations, calls with their documents and offerings,
+  rounds, resource pools, proposals with their documentation and their requested and awarded
+  resources, reviews, reviewer assignment batches, step contributions, reviewer suggestions and
+  project role mappings)
+- Feedback (collectors and who they ask, and feedback reports)
+- The uploaded files these records point at (see below)
+
+Among what it leaves out are feedback surveys, support requests and their attachments.
+
+### Uploaded files
+
+Waldur keeps every uploaded file in its database: logos and images, documents, proofs of payment,
+screenshots, files in checklist answers and images in descriptions. The export writes the files
+its records point at into a folder next to the JSON file, and lists them in the JSON:
+
+```bash
+# Writes backup.json and the folder backup.media/
+waldur export_structure --output backup.json
+
+# Choose the folder
+waldur export_structure --output backup.json --media-dir /secure/backup-files
+
+# Records only: file names are kept, file content is not written
+waldur export_structure --output backup.json --no-media
+```
+
+The folder holds one file per distinct content, named by its SHA-256 checksum, so a file
+attached in several places is written once. Files nothing points at are left out.
+
+The folder holds private documents such as CVs and proofs of payment. The export creates the
+folder and its files readable by their owner only. Keep it, and the JSON file, as private as the database itself: the
+JSON file also holds feedback notes, payment details and authentication tokens.
+
+### Moving a portal to another installation
+
+Export from the source, then clean and import on the target. `cleanup_structure` deletes the
+target's organizations, projects, users, marketplace, billing and proposal data, and its uploaded
+files, without asking for confirmation: run it only on an installation you mean to replace.
+
+```bash
+waldur export_structure --output backup.json
+# on the target
+waldur cleanup_structure --dry-run   # what would be deleted
+waldur cleanup_structure
+waldur import_structure --input backup.json   # reads backup.media/; or pass --media-dir
+```
+
+The import stores each file exactly as exported, with the same identifier, name and content, so
+links to it keep working. It never changes a file. It refuses, and reports, a file that:
+
+- has a different checksum or size from the one in the export
+- has content of a different type from the one in the export
+- is an SVG image containing a script (Waldur removes scripts from SVG uploads, so such a file
+  was changed outside Waldur)
+- is stored on the target under the same name but a different identifier, for example a file
+  uploaded there with the same original file name
+
+A record is linked only to a file the import stored, or found already stored, as the export
+describes it. A record whose file was refused, or not exported (`--no-media`), is imported
+without the file, and the import reports the reference as
+`No file from the export for reference <name>`. A file already on the target with other content
+is kept unless `--update` is given.
+
+`cleanup_structure` also deletes the saved version history of the records it deletes, and every
+uploaded file that no remaining record, saved version or setting points at. Files of records it
+keeps (for example users under `--skip-users`) and the portal's logos stay. Pass `--skip-media`
+to keep all uploaded files. A dry run counts only the history and files that nothing points at
+already: it deletes no records, so it cannot tell what the cleanup would leave behind.
 
 ## API-based export
 
@@ -137405,6 +137492,7 @@ td:nth-child(4) {
 | `recompute_completions_on_dependency_change` | `Django Signal (post_delete)` | `checklist.QuestionDependency` | Adding, changing or removing a dependency changes which questions are shown. |
 | `recompute_completions_on_question_change` | `Django Signal (post_save)` | `checklist.Question` | A question that becomes required, or whose dependencies combine |
 | `recompute_completions_on_question_delete` | `Django Signal (post_delete)` | `checklist.Question` | No description |
+| `release_held_invitations_when_early_acceptance_is_enabled` | `Django Signal (post_save)` | `structure.Customer` | Send invitations a future start date was holding, once the organisation allows it. |
 | `remember_question_visibility_fields` | `Django Signal (pre_save)` | `checklist.Question` | Keep the fields completion depends on, to tell on save whether they changed. |
 | `remove_cached_template` | `Django Signal (pre_delete)` | `core.NotificationTemplate` | Also wired as a pre_delete receiver on NotificationTemplate (see core/apps.py). |
 | `rename_clones_on_customer_slug_change` | `Django Signal (post_save)` | `structure.Customer` | Keep an organization's cloned role names in sync with its slug. |
@@ -137604,15 +137692,12 @@ td:nth-child(4) {
 | `end_evaluator_roles_on_call_role_revoked` | `Custom Signal (role_revoked)` | `—` | Whoever loses a role on a call -- taken away, or lapsed and swept by |
 | `end_evaluator_roles_on_chair_change` | `Django Signal (post_save)` | `proposal.CallPanel` | A panel's chair replaced, or cleared, loses the roles held as its |
 | `end_evaluator_roles_on_leaving_panel` | `Django Signal (m2m_changed)` | `CallPanel_members` | Whoever is taken off a call's panel loses the evaluator roles they |
-| `ensure_group_on_resource_moved` | `Custom Signal (resource_moved)` | `marketplace.Resource` | No description |
-| `ensure_groups_on_offering_moved` | `Custom Signal (offering_moved)` | `marketplace.Offering` | No description |
 | `evaluate_usage_limit_on_action_change` | `Django Signal (post_save)` | `marketplace.Offering` | Re-evaluate an offering's resources when its action on usage limit changes. |
 | `evaluate_usage_limit_on_component_change` | `Django Signal (post_save)` | `marketplace.OfferingComponent` | Re-evaluate an offering's resources when a component's limit_amount changes. |
 | `evaluate_usage_limit_on_daily_usage_report` | `Django Signal (post_save)` | `marketplace.ComponentDailyUsage` | Re-evaluate a resource with spending limits when a day's usage changes. |
 | `evaluate_usage_limit_on_resource_limit_change` | `Django Signal (post_save)` | `marketplace.Resource` | Re-evaluate a resource's usage-limit restriction when its limits change. |
 | `evaluate_usage_limit_on_usage_report` | `Django Signal (post_save)` | `marketplace.ComponentUsage` | Pause or downscale a resource when reported usage reaches a component limit. |
 | `evaluate_usage_policies_when_usage_billed` | `Custom Signal (component_usage_billed)` | `marketplace.ComponentUsage` | Listens to ``invoices.signals.component_usage_billed``: the handlers |
-| `fill_missing_resource_options` | `Custom Signal (offering_resource_options_changed)` | `—` | Give each live resource of ``offering`` the values of its resource |
 | `follow_call_chairs_for_discussions` | `Django Signal (post_save)` | `proposal.Call` | The call's panel chair or vice-chair changed. |
 | `follow_discussion_settings` | `Django Signal (post_save)` | `proposal.CallWorkflowStep` | A step whose discussion is switched off closes its open discussions, |
 | `follow_grace_windows_when_offering_grace_changes` | `Django Signal (post_save)` | `marketplace.Offering` | Apply a changed offering grace length now, not on the next daily run. |
@@ -137713,7 +137798,6 @@ td:nth-child(4) {
 | `publish_after_save` | `Django Signal (post_save)` | `marketplace.Resource` | ``post_save`` receiver: publish what this save of ``instance`` was. |
 | `purge_offering_role_groups_on_scope_delete` | `Django Signal (post_delete)` | `marketplace.Resource` | Drop OfferingRoleGroup rows that pointed at a now-deleted scope. |
 | `purge_offering_role_groups_on_scope_delete` | `Django Signal (post_delete)` | `marketplace.ResourceProject` | Drop OfferingRoleGroup rows that pointed at a now-deleted scope. |
-| `push_resource_when_grace_period_changes` | `Custom Signal (resource_grace_period_changed)` | `marketplace.Resource` | Tell the offering's agent that the resource's grace period window moved. |
 | `reconcile_offering_profile_on_offering_changed` | `Django Signal (post_save)` | `marketplace.Offering` | When an Offering is saved, schedule a reconciliation task. Cheap |
 | `reconcile_offering_profile_on_roles_changed` | `Django Signal (m2m_changed)` | `OfferingProfile_roles` | When OfferingProfile.roles M2M changes, schedule reconciliation |
 | `record_connected_app` | `Django Signal (post_save)` | `oauth2_provider.Grant` | Remember when the user first authorised the client, which DOT doesn't. |
@@ -137967,15 +138051,15 @@ td:nth-child(4) {
 
 ## Summary
 
-Total unique handlers found: 849
+Total unique handlers found: 846
 
 - **waldur_auth_saml2**: 1 handlers
 - **waldur_auth_social**: 2 handlers
 - **waldur_autoprovisioning**: 2 handlers
-- **waldur_core**: 354 handlers
+- **waldur_core**: 355 handlers
 - **waldur_freeipa**: 13 handlers
 - **waldur_lexis**: 1 handlers
-- **waldur_mastermind**: 423 handlers
+- **waldur_mastermind**: 419 handlers
 - **waldur_openportal**: 10 handlers
 - **waldur_openstack**: 22 handlers
 - **waldur_openstack_replication**: 1 handlers
@@ -139931,6 +140015,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`ServiceProviderAccountsMixin`](#serviceprovideraccountsmixin) | `waldur_mastermind.marketplace.accounts.views` | Account options, offering usernames and robot accounts of a service provider |
 | [`ConnectedResourceMixin`](#connectedresourcemixin) | `waldur_mastermind.marketplace.admin` | Protects object from modification if there are connected resources |
 | [`ParentInlineMixin`](#parentinlinemixin) | `waldur_mastermind.marketplace.admin` | Mixin to get parent object from request in Django admin inline views |
+| [`ValidateOnlySerializerMixin`](#validateonlyserializermixin) | `waldur_mastermind.marketplace.catalog.serializers` | No description available |
 | [`OfferingFilterMixin`](#offeringfiltermixin) | `waldur_mastermind.marketplace.filter_mixins` | Mixin to provide common offering-related filters |
 | [`ProviderOfferingMaintenanceMixin`](#providerofferingmaintenancemixin) | `waldur_mastermind.marketplace.maintenance.views` | Maintenance reservations of a provider offering |
 | [`ProviderOfferingTemplatesMixin`](#providerofferingtemplatesmixin) | `waldur_mastermind.marketplace.offering_templates.views` | Offering templates saved from, and compared with, a provider offering |
@@ -140019,6 +140104,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`ReviewRolesMixin`](#reviewrolesmixin) | `waldur_mastermind.proposal.tests.test_reviewer_pool_visibility` | No description available |
 | [`CallSetupMixin`](#callsetupmixin) | `waldur_mastermind.proposal.tests.test_reviewer_registry` | No description available |
 | [`StepInputsTestMixin`](#stepinputstestmixin) | `waldur_mastermind.proposal.tests.test_step_inputs` | No description available |
+| [`StepWordingApiMixin`](#stepwordingapimixin) | `waldur_mastermind.proposal.tests.test_step_mail_wording` | No description available |
 | [`DryRunMixin`](#dryrunmixin) | `waldur_mastermind.proposal.tests.test_workflow_dry_run` | No description available |
 | [`InvitationAcceptanceMixin`](#invitationacceptancemixin) | `waldur_mastermind.proposal.views` | Mixin providing common logic for accepting/declining reviewer pool invitations |
 | [`BackendNameMixin`](#backendnamemixin) | `waldur_mastermind.support.models` | Make subclasses preserve the alters_data attribute on overridden methods |
@@ -141566,6 +141652,12 @@ Protects object from modification if there are connected resources.
 
 Mixin to get parent object from request in Django admin inline views.
 
+### ValidateOnlySerializerMixin
+
+**Module:** `waldur_mastermind.marketplace.catalog.serializers`
+
+**Description:** No description available.
+
 ### OfferingFilterMixin
 
 **Module:** `waldur_mastermind.marketplace.filter_mixins`
@@ -142471,6 +142563,12 @@ assignment step right after the administrative check.
 **Description:** No description available.
 
 **Base classes:** `CallStepsTestMixin`
+
+### StepWordingApiMixin
+
+**Module:** `waldur_mastermind.proposal.tests.test_step_mail_wording`
+
+**Description:** No description available.
 
 ### DryRunMixin
 
@@ -169405,7 +169503,7 @@ waldur-cli team customer create --generate-skeleton
 Then fill it in and submit:
 
 ```bash
-waldur-cli team customer create --request '{"abbreviation":null,"access_subnets":null,"accounting_start_date":null,"address":null,"agreement_number":null,"apartment_nr":null,"archived":null,"backend_id":null,"bank_account":null,"bank_name":null,"blocked":null,"city":null,"contact_details":null,"country":null,"default_tax_percent":null,"description":null,"display_billing_info_in_projects":null,"domain":null,"email":null,"grace_period_days":null,"homepage":null,"house_nr":null,"household":null,"image":null,"invoice_emails":null,"is_private_person":null,"latitude":null,"longitude":null,"max_service_accounts":null,"name":"","native_name":null,"notification_emails":null,"parish":null,"phone_number":null,"postal":null,"project_metadata_checklist":null,"project_slug_template":null,"registration_code":null,"slug":null,"sponsor_number":null,"state":null,"street":null,"user_affiliations":null,"user_assurance_levels":null,"user_email_patterns":null,"user_identity_sources":null,"user_nationalities":null,"user_organization_types":null,"vat_code":null}'
+waldur-cli team customer create --request '{"abbreviation":null,"access_subnets":null,"accounting_start_date":null,"address":null,"agreement_number":null,"allow_project_invitations_before_start":null,"apartment_nr":null,"archived":null,"backend_id":null,"bank_account":null,"bank_name":null,"blocked":null,"city":null,"contact_details":null,"country":null,"default_tax_percent":null,"description":null,"display_billing_info_in_projects":null,"domain":null,"email":null,"grace_period_days":null,"homepage":null,"house_nr":null,"household":null,"image":null,"invoice_emails":null,"is_private_person":null,"latitude":null,"longitude":null,"max_service_accounts":null,"name":"","native_name":null,"notification_emails":null,"parish":null,"phone_number":null,"postal":null,"project_metadata_checklist":null,"project_slug_template":null,"registration_code":null,"slug":null,"sponsor_number":null,"state":null,"street":null,"user_affiliations":null,"user_assurance_levels":null,"user_email_patterns":null,"user_identity_sources":null,"user_nationalities":null,"user_organization_types":null,"vat_code":null}'
 ```
 
 ## Global options
@@ -169521,7 +169619,7 @@ waldur-cli team customer list [OPTIONS]
 | Flag | Type | Description |
 | --- | --- | --- |
 | `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `abbreviation` (string), `accounting_is_running` (boolean), `agreement_number` (string), `archived` (boolean), `backend_id` (string), `contact_details` (string), `current_user_has_project_create_permission` (boolean), `current_user_has_role` (string), `has_resources` (string), `is_call_managing_organization` (boolean), `is_service_provider` (boolean), `name` (string), `name_exact` (string), `native_name` (string), `organization_group_name` (string), `organization_group_uuid` (string), `owned_by_current_user` (boolean), `query` (string), `registration_code` (string), `service_provider_uuid` (string), `slug` (string), `user_uuid` (string). |
-| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: abbreviation, access_subnets, accounting_start_date, address, agreement_number, apartment_nr, archived, backend_id, bank_account, bank_name, billing_price_estimate, blocked, call_managing_organization_uuid, city, contact_details, country, country_name, created, customer_credit, customer_unallocated_credit, default_affiliations, default_tax_percent, description, display_billing_info_in_projects, display_name, domain, email, grace_period_days, has_active_helpdesk, has_affiliate_links, homepage, house_nr, household, image, invoice_emails, is_private_person, is_service_provider, is_service_provider_manager_only, latitude, longitude, max_service_accounts, name, native_name, notification_emails, organization_groups, parish, payment_profiles, phone_number, postal, project_metadata_checklist, project_slug_template, projects_count, registration_code, service_provider, service_provider_uuid, slug, sponsor_number, state, street, url, user_affiliations, user_assurance_levels, user_email_patterns, user_identity_sources, user_nationalities, user_organization_types, users_count, uuid, vat_code, vat_code_verified, vat_percent, vat_rule. |
+| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: abbreviation, access_subnets, accounting_start_date, address, agreement_number, allow_project_invitations_before_start, apartment_nr, archived, backend_id, bank_account, bank_name, billing_price_estimate, blocked, call_managing_organization_uuid, city, contact_details, country, country_name, created, customer_credit, customer_unallocated_credit, default_affiliations, default_tax_percent, description, display_billing_info_in_projects, display_name, domain, email, grace_period_days, has_active_helpdesk, has_affiliate_links, homepage, house_nr, household, image, invoice_emails, is_private_person, is_service_provider, is_service_provider_manager_only, latitude, longitude, max_service_accounts, name, native_name, notification_emails, organization_groups, parish, payment_profiles, phone_number, postal, project_metadata_checklist, project_slug_template, projects_count, registration_code, service_provider, service_provider_uuid, slug, sponsor_number, state, street, url, user_affiliations, user_assurance_levels, user_email_patterns, user_identity_sources, user_nationalities, user_organization_types, users_count, uuid, vat_code, vat_code_verified, vat_percent, vat_rule. |
 | `--order FIELDS` | string | Sort server-side (comma-separated, `-` prefix for descending). |
 | `--jmespath EXPR` | string | Reshape the already-fetched result client-side (https://jmespath.org). |
 | `--limit N` | integer | Stop after this many items. |
@@ -169582,7 +169680,7 @@ waldur-cli team customer update --generate-skeleton
 Then fill it in and submit (only the fields you're changing need a value -- `null` fields in the template are omitted, not sent literally):
 
 ```bash
-waldur-cli team customer update <uuid> --request '{"abbreviation":null,"access_subnets":null,"accounting_start_date":null,"address":null,"agreement_number":null,"apartment_nr":null,"archived":null,"backend_id":null,"bank_account":null,"bank_name":null,"blocked":null,"city":null,"contact_details":null,"country":null,"default_tax_percent":null,"description":null,"display_billing_info_in_projects":null,"domain":null,"email":null,"grace_period_days":null,"homepage":null,"house_nr":null,"household":null,"image":null,"invoice_emails":null,"is_private_person":null,"latitude":null,"longitude":null,"max_service_accounts":null,"name":"","native_name":null,"notification_emails":null,"parish":null,"phone_number":null,"postal":null,"project_metadata_checklist":null,"project_slug_template":null,"registration_code":null,"slug":null,"sponsor_number":null,"state":null,"street":null,"user_affiliations":null,"user_assurance_levels":null,"user_email_patterns":null,"user_identity_sources":null,"user_nationalities":null,"user_organization_types":null,"vat_code":null}'
+waldur-cli team customer update <uuid> --request '{"abbreviation":null,"access_subnets":null,"accounting_start_date":null,"address":null,"agreement_number":null,"allow_project_invitations_before_start":null,"apartment_nr":null,"archived":null,"backend_id":null,"bank_account":null,"bank_name":null,"blocked":null,"city":null,"contact_details":null,"country":null,"default_tax_percent":null,"description":null,"display_billing_info_in_projects":null,"domain":null,"email":null,"grace_period_days":null,"homepage":null,"house_nr":null,"household":null,"image":null,"invoice_emails":null,"is_private_person":null,"latitude":null,"longitude":null,"max_service_accounts":null,"name":"","native_name":null,"notification_emails":null,"parish":null,"phone_number":null,"postal":null,"project_metadata_checklist":null,"project_slug_template":null,"registration_code":null,"slug":null,"sponsor_number":null,"state":null,"street":null,"user_affiliations":null,"user_assurance_levels":null,"user_email_patterns":null,"user_identity_sources":null,"user_nationalities":null,"user_organization_types":null,"vat_code":null}'
 ```
 
 ## Global options

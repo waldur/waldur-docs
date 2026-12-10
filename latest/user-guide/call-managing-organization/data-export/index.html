@@ -4237,6 +4237,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Management command export">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#uploaded-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Uploaded files
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#moving-a-portal-to-another-installation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Moving a portal to another installation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -26533,6 +26561,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Management command export">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#uploaded-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Uploaded files
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#moving-a-portal-to-another-installation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Moving a portal to another installation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -26744,13 +26800,77 @@ waldur<span class="w"> </span>export_structure<span class="w"> </span>--output<s
 <ul>
 <li>Users and permissions</li>
 <li>Organizations and projects</li>
-<li>Marketplace data (categories, offerings, plans, resources, orders)</li>
-<li>Billing information (invoices, credits, usage)</li>
+<li>Marketplace data (categories, offering groups, offerings with their screenshots and files,
+  plans, resources, orders)</li>
+<li>Billing information (invoices, credits, usage, payment profiles and payments)</li>
 <li>Checklists and answers</li>
-<li>Calls for proposals (call-managing organisations, calls and their offerings, rounds,
-  resource pools, proposals with their requested and awarded resources, reviews, reviewer
-  assignment batches, step contributions, reviewer suggestions and project role mappings)</li>
+<li>Calls for proposals (call-managing organisations, calls with their documents and offerings,
+  rounds, resource pools, proposals with their documentation and their requested and awarded
+  resources, reviews, reviewer assignment batches, step contributions, reviewer suggestions and
+  project role mappings)</li>
+<li>Feedback (collectors and who they ask, and feedback reports)</li>
+<li>The uploaded files these records point at (see below)</li>
 </ul>
+<p>Among what it leaves out are feedback surveys, support requests and their attachments.</p>
+<h3 id="uploaded-files">Uploaded files</h3>
+<p>Waldur keeps every uploaded file in its database: logos and images, documents, proofs of payment,
+screenshots, files in checklist answers and images in descriptions. The export writes the files
+its records point at into a folder next to the JSON file, and lists them in the JSON:</p>
+<div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1</span>
+<span class="normal">2</span>
+<span class="normal">3</span>
+<span class="normal">4</span>
+<span class="normal">5</span>
+<span class="normal">6</span>
+<span class="normal">7</span>
+<span class="normal">8</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="c1"># Writes backup.json and the folder backup.media/</span>
+waldur<span class="w"> </span>export_structure<span class="w"> </span>--output<span class="w"> </span>backup.json
+
+<span class="c1"># Choose the folder</span>
+waldur<span class="w"> </span>export_structure<span class="w"> </span>--output<span class="w"> </span>backup.json<span class="w"> </span>--media-dir<span class="w"> </span>/secure/backup-files
+
+<span class="c1"># Records only: file names are kept, file content is not written</span>
+waldur<span class="w"> </span>export_structure<span class="w"> </span>--output<span class="w"> </span>backup.json<span class="w"> </span>--no-media
+</code></pre></div></td></tr></tbody></table></div>
+<p>The folder holds one file per distinct content, named by its SHA-256 checksum, so a file
+attached in several places is written once. Files nothing points at are left out.</p>
+<p>The folder holds private documents such as CVs and proofs of payment. The export creates the
+folder and its files readable by their owner only. Keep it, and the JSON file, as private as the database itself: the
+JSON file also holds feedback notes, payment details and authentication tokens.</p>
+<h3 id="moving-a-portal-to-another-installation">Moving a portal to another installation</h3>
+<p>Export from the source, then clean and import on the target. <code>cleanup_structure</code> deletes the
+target's organizations, projects, users, marketplace, billing and proposal data, and its uploaded
+files, without asking for confirmation: run it only on an installation you mean to replace.</p>
+<div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1</span>
+<span class="normal">2</span>
+<span class="normal">3</span>
+<span class="normal">4</span>
+<span class="normal">5</span></pre></div></td><td class="code"><div><pre><span></span><code>waldur<span class="w"> </span>export_structure<span class="w"> </span>--output<span class="w"> </span>backup.json
+<span class="c1"># on the target</span>
+waldur<span class="w"> </span>cleanup_structure<span class="w"> </span>--dry-run<span class="w">   </span><span class="c1"># what would be deleted</span>
+waldur<span class="w"> </span>cleanup_structure
+waldur<span class="w"> </span>import_structure<span class="w"> </span>--input<span class="w"> </span>backup.json<span class="w">   </span><span class="c1"># reads backup.media/; or pass --media-dir</span>
+</code></pre></div></td></tr></tbody></table></div>
+<p>The import stores each file exactly as exported, with the same identifier, name and content, so
+links to it keep working. It never changes a file. It refuses, and reports, a file that:</p>
+<ul>
+<li>has a different checksum or size from the one in the export</li>
+<li>has content of a different type from the one in the export</li>
+<li>is an SVG image containing a script (Waldur removes scripts from SVG uploads, so such a file
+  was changed outside Waldur)</li>
+<li>is stored on the target under the same name but a different identifier, for example a file
+  uploaded there with the same original file name</li>
+</ul>
+<p>A record is linked only to a file the import stored, or found already stored, as the export
+describes it. A record whose file was refused, or not exported (<code>--no-media</code>), is imported
+without the file, and the import reports the reference as
+<code>No file from the export for reference &lt;name&gt;</code>. A file already on the target with other content
+is kept unless <code>--update</code> is given.</p>
+<p><code>cleanup_structure</code> also deletes the saved version history of the records it deletes, and every
+uploaded file that no remaining record, saved version or setting points at. Files of records it
+keeps (for example users under <code>--skip-users</code>) and the portal's logos stay. Pass <code>--skip-media</code>
+to keep all uploaded files. A dry run counts only the history and files that nothing points at
+already: it deletes no records, so it cannot tell what the cleanup would leave behind.</p>
 <h2 id="api-based-export">API-based export</h2>
 <p>All data accessible through the Waldur REST API can be exported programmatically:</p>
 <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1</span>
