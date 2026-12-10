@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-09T13:48:41.754820Z
+Generated: 2026-12-10T03:04:03.425286Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -18039,6 +18039,9 @@ Sent to an invited user so they can accept the invitation.
     Hello!
 
     {{ sender }} has invited you to join {{ name }} {{ type }} in {{ role }} role.
+    {% if project_start_date %}
+    The project starts on {{ project_start_date|date:'j F Y' }}. You can accept this invitation before then. Resources become available on the start date.
+    {% endif %}
     Please visit the link below to sign up and accept your invitation:
     {{ link }}
     {{ extra_invitation_text }}
@@ -18060,6 +18063,9 @@ Sent to an invited user so they can accept the invitation.
     </p>
     <p>
         {{ sender }} has invited you to join {{ name }} {{ type }} in {{ role }} role.<br>
+        {% if project_start_date %}
+        The project starts on {{ project_start_date|date:'j F Y' }}. You can accept this invitation before then. Resources become available on the start date.<br>
+        {% endif %}
         Please visit <a href="{{ link }}">this page</a> to sign up and accept your invitation.
         Please note: this invitation expires at {{ invitation.get_expiration_time|date:'d.m.Y H:i' }}!
     </p>
@@ -26689,6 +26695,9 @@ Invitation to the call "{{ name }}"
 </p>
 <p>
     {{ sender }} has invited you to join {{ name }} {{ type }} in {{ role }} role.<br>
+    {% if project_start_date %}
+    The project starts on {{ project_start_date|date:'j F Y' }}. You can accept this invitation before then. Resources become available on the start date.<br>
+    {% endif %}
     Please visit <a href="{{ link }}">this page</a> to sign up and accept your invitation.
     Please note: this invitation expires at {{ invitation.get_expiration_time|date:'d.m.Y H:i' }}!
 </p>
@@ -27066,6 +27075,9 @@ Role: {{ role }}
 Hello!
 
 {{ sender }} has invited you to join {{ name }} {{ type }} in {{ role }} role.
+{% if project_start_date %}
+The project starts on {{ project_start_date|date:'j F Y' }}. You can accept this invitation before then. Resources become available on the start date.
+{% endif %}
 Please visit the link below to sign up and accept your invitation:
 {{ link }}
 {{ extra_invitation_text }}
@@ -65747,12 +65759,12 @@ Individual invitations are sent to specific email addresses and provide a direct
 stateDiagram-v2
     [*] --> PENDING: Create invitation
     [*] --> REQUESTED: Staff approval required
-    [*] --> PENDING_PROJECT: Project not active yet
+    [*] --> PENDING_PROJECT: Future start date and organization holds invitations
 
     REQUESTED --> PENDING: Staff approves
     REQUESTED --> REJECTED: Staff rejects
 
-    PENDING_PROJECT --> PENDING: Project becomes active
+    PENDING_PROJECT --> PENDING: Project starts or organization allows early acceptance
 
     PENDING --> ACCEPTED: User accepts
     PENDING --> CANCELED: Creator cancels
@@ -65764,6 +65776,10 @@ stateDiagram-v2
     ACCEPTED --> [*]
     REJECTED --> [*]
 ```
+
+An invitation to a project whose start date is still in the future is created as `PENDING_PROJECT`: it is not sent and cannot be accepted. It moves to `PENDING` when the start date arrives. An organization can set `allow_project_invitations_before_start`. New invitations are then sent immediately, and invitations already waiting are sent when the setting is turned on. Turning the setting off does not withdraw an invitation that has already been sent. Resource orders still wait for the project start date.
+
+An invitation sent before the start date stays valid until `INVITATION_LIFETIME` has passed after that date, so it can be accepted for longer than one sent after the project starts. Deployments that need the accepting user's email to match the invitation can turn on `ENABLE_STRICT_CHECK_ACCEPTING_INVITATION`.
 
 ### Group Invitations
 
@@ -72605,6 +72621,38 @@ completes) lists in `notified_proposal_roles` the proposal roles whose
 holders are told, for example only `PROPOSAL.MANAGER`. Left empty, it reaches
 the proposal's whole team as it stands. The applicant side gets one message
 with every recipient in To; other audiences get a private copy each.
+
+A call may word the mail it sends itself (`CallNotificationOverride`,
+`proposal/notification_overrides.py`): a subject, a text body and an HTML body
+per mail type (`MAIL_TYPES`) and audience (`variant`: the step mail has one for
+the applicant and one for the call team). The step mail may also be worded for
+one step (`workflow_step`), for example a response step that tells the
+applicant how many days they have to rebut. A mail is sent in the first
+enabled wording of:
+
+1. the step's own wording, for the step mail of that step;
+2. the call's wording;
+3. the portal's (a staff override, `NotificationTemplate`);
+4. the template shipped with Waldur.
+
+The deployment's notification switch still decides whether the mail is sent at
+all. A wording is rendered in a sandbox with the very context the recipient's
+mail has (already masked for them) and only the variables documented for its
+mail type, which `notification_mail_types` lists. Saving a wording renders it
+against an example context and refuses any name that is not a variable of its
+mail type, including names inside a branch the example never takes, names a
+`for` or `with` binds used outside its block, and keys a mapping variable or a
+loop's item lacks. A variable another audience of the same mail has (the call
+team's `outcome`, in the applicant's wording) is accepted and renders empty.
+Import does not check names, so a call's wording travels as it is; saving and
+draft previews check only the fields that differ from the stored wording of the
+same scope, so such a wording can still be switched off and previewed.
+
+`notification_preview` renders a mail on the synthetic proposal of a dry run,
+`notification_preview_draft` a draft of the wording, and
+`notification_preview_send` mails either to the requesting user only, with a
+`[Preview] ` subject. Duplication, export and import carry the wording. A step's
+wording names its step by key, and is copied only together with the steps.
 
 `contribution_submitted` fires once per contribution handed in (an offering's
 assessment, a review, a report, again after it was reopened). Its mail never
@@ -81934,13 +81982,15 @@ flowchart TD
   depends on (a renewal billed, a discount priced). A fact the lower layer
   only announces, with no return value and nothing it waits for, is a domain
   event (`marketplace.orders.events.ResourceLimitsApplied`) or, until it is
-  converted, a signal (`invoices.signals.component_usage_billed`,
-  `resource_grace_period_changed`). The receiver decides whether the fact
+  converted, a signal (`invoices.signals.component_usage_billed`). The
+  receiver decides whether the fact
   concerns it (policy, not marketplace, knows that only a downscaled or paused
   resource needs re-evaluation).
 - A signal an installed app must hear is listed in its sender's
-  `REQUIRED_LISTENERS`, and `waldur.marketplace.E002` / `waldur.invoices.E002`
-  fail when that app is installed but has not connected to it.
+  `REQUIRED_LISTENERS`, and `waldur.invoices.E002` fails when that app is
+  installed but has not connected to it. A domain event has no such check: a
+  test asserts each subscription the domain cannot do without, in its tier
+  (`events.subscriptions(EventType)`).
 - Type a provider's callbacks with the lower layer's own models (imported
   under `TYPE_CHECKING`), and give callbacks whose arguments are easy to swap
   (two dates, a year and a month) a `Protocol` with named parameters, called by
@@ -82145,6 +82195,12 @@ without is in place, in its tier (`waldur_core.core.events.subscriptions()`).
   `resources.lifecycle` decided the save was. `invoices` bills from it and
   `resources` keeps plan periods by it, both in the transaction. Subscribe to
   these instead of reading `Resource.tracker` for those moments.
+- `resources.events.ResourceMoved`, published by `resources.utils.move_resource`
+  once the resource, its scope, its orders and its invoice items are in the new
+  project, and `resources.events.ResourceGracePeriodChanged`, published when a
+  grace period window opens, ends or is cancelled. `posix` ensures the target
+  project's group and `marketplace_site_agent` pushes the resource to the
+  offering's agent, both on commit.
 - `orders.events.ResourceProvisioned`, `ResourceLimitsApplied` and
   `OrderInfoSet`, published by `orders.services` when a create or restore
   order succeeds, a limit update or renewal order applies its limits, and one
@@ -82157,9 +82213,8 @@ without is in place, in its tier (`waldur_core.core.events.subscriptions()`).
 the downstream one connects in `ready()`. The custom signals become domain
 events as the command that owns each one lands (#1493):
 
-- `signals.offering_moved` and `signals.resource_moved`, sent inside the
-  transaction that moves the offering or resource (`posix` ensures project
-  groups);
+- `signals.offering_moved`, sent inside the transaction that moves the
+  offering (`posix` ensures project groups);
 - `signals.offering_resource_options_changed`, sent after an offering's
   options are saved (`resources` gives its resources the option values they
   lack, as `catalog.options.k8s_egress` says);
@@ -82167,9 +82222,6 @@ events as the command that owns each one lands (#1493):
   retrieve views and the GLAuth directory views. `site_agent` records an
   agent's request against the offering's integration status; the sender names
   what it served and never whether the client is an agent;
-- `signals.resource_grace_period_changed`, sent when a grace period window
-  opens, ends or is cancelled (`marketplace_site_agent` pushes the resource to
-  the offering's agent);
 - `dependents.register_provider`, asked before a change of an offering, plan,
   component or resource option, to refuse it or name what it affects:
   `resources` refuses deleting an offering that promised its live resources
