@@ -36,10 +36,10 @@ Waldur supports 19 question types for building forms:
 | **Number** | Numeric input (integer or decimal) | Optional min/max value |
 | **Date** | Date picker (YYYY-MM-DD) | Date format validation |
 | **Date and time** | Date with time picker | DateTime format validation |
-| **File** | Single file upload | Optional: allowed types, MIME types, max size |
-| **Multiple files** | Multi-file upload | Optional: allowed types, max count, max size |
+| **File** | Single file upload | Optional: allowed types, MIME types, max size, page limit for PDF files |
+| **Multiple files** | Multi-file upload | Optional: allowed types, min and max count, max size, page limit for PDF files |
 | **Single selection** | Dropdown with one selectable option | Options defined via Question Options |
-| **Multiple selection** | Dropdown with multiple selectable options | Options defined via Question Options |
+| **Multiple selection** | Dropdown with multiple selectable options | Options defined via Question Options; optional min and max selections |
 | **Phone number** | Phone number input | Phone format validation |
 | **Year** | Year input | Optional min/max year |
 | **Email** | Email address input | Email format validation |
@@ -48,7 +48,27 @@ Waldur supports 19 question types for building forms:
 | **Rating** | Numeric rating scale | Configurable min/max (e.g., 1-5) |
 | **Likert** | Agreement scale with labelled ends | 3, 5 or 7 points; optional N/A |
 | **Rich text** | Formatted long text | Optional character limit |
-| **Repeating group** | A block of questions answered once per row | Optional minimum and maximum rows |
+| **Repeating group** | A block of questions answered once per row | Optional minimum and maximum rows, column totals and columns that differ in every row |
+
+## Guidance text and links
+
+**User guidance** is shown with a question to help the respondent answer it.
+It takes Markdown, so it can link to a policy, a template or a contact:
+
+```markdown
+Read the [data management policy](https://example.org/data-policy) first.
+Questions? Write to [support](mailto:support@example.org).
+```
+
+The respondent sees the links as links, and a web address written out in full
+becomes one too. A web link opens in a new tab, so the form stays open with
+any unsaved answers; an email link opens their mail program. Bold, italic,
+lists, tables and code keep their formatting, and line breaks are kept as
+typed. A heading shows as a plain line, an image as its description, and HTML
+as the text typed. A link to anything but a web page, a mail address or a page
+of the portal shows as plain text.
+
+![Question guidance with a link to a policy and a mail link](../img/checklist-guidance-links-applicant.png)
 
 The forms of a call can also hold three layout elements, which take no answer:
 **Title**, **Instructions** and **Section**. See
@@ -84,6 +104,35 @@ and a required group lets the form be submitted, only once it has at least its
 minimum of rows (at least one) and every row answers each required question. An
 invalid cell, such as a number below its minimum, is marked under the cell. If
 the server refuses it, the message names the row and the question.
+
+### Rules across rows
+
+A group can also hold its rows to rules that look at a whole column. Both
+name questions of the group, so set them by editing the group once its
+questions exist:
+
+- **Column totals**: the most the rows may add up to in a number column, such
+  as shares that may not exceed 100%. Turn on **Exactly** when the rows must
+  add up to the total. The question must have a **Min value** of 0 or more, so
+  that no row can take back what another adds.
+- **Different in every row**: questions whose answer may not repeat from row
+  to row, such as a site or a code. Text compares without case or extra
+  spaces, numbers by value, dates by the day, and selections by the options
+  chosen.
+
+![Group editor with a column total of exactly 100 and a column that must differ in every row](../img/checklist-group-row-rules-editor.png)
+
+While answering, the form shows each column's running total under the rows and
+flags a repeated answer in its cell:
+
+![Rows adding up to 110 against a total of exactly 100, with a warning](../img/checklist-group-row-rules-over-total.png)
+
+![A row repeating the site of row 1, flagged in its cell](../img/checklist-group-row-rules-duplicate.png)
+
+A form whose rows go above a total or repeat an answer cannot be saved, not
+even as a draft. A draft may fall short of an exact total, but the group counts
+as answered only once the rows add up to it, so a required group holds back
+submitting until then.
 
 A question inside a group takes a plain value: text, number, date, selection,
 yes/no, email, URL, phone number, country or year. Files, ratings and Likert
@@ -155,10 +204,45 @@ For **File** and **Multiple files** question types, you can configure:
 - **Allowed file extensions**: e.g., `.pdf`, `.doc`, `.docx`
 - **Allowed MIME types**: e.g., `application/pdf`, `application/msword`
 - **Maximum file size**: In megabytes
+- **Minimum number of files**: For a required multiple files question. Fewer
+  files may be saved in a draft, but the question counts as answered only once
+  it has this many.
 - **Maximum file count**: For multiple files type only
+- **Maximum PDF pages**: The most pages an uploaded PDF may have. It can be set
+  only when the question accepts PDF files alone: at least one of the allowed
+  extensions and the allowed MIME types is set, the extensions are only `.pdf`,
+  and the MIME types are only `application/pdf`.
+
+![File question accepting only PDF files, with at most 3 pages](../img/checklist-pdf-page-limit-editor.png)
+
+The respondent sees the limit next to the upload area. A file with more pages,
+or one that cannot be read as a PDF or needs a password to open, is refused
+when the form is saved, and the message names the file:
+
+![A 4-page PDF refused with the message naming the file and the limit](../img/checklist-pdf-page-limit-refused.png)
 
 !!! tip
     When both extensions and MIME types are specified, files must match both criteria for security.
+
+## Limits on selections
+
+A **Multiple selection** question can set how many options an answer chooses:
+
+- **Maximum selections**: the most options an answer may choose. Once the
+  respondent has chosen that many, the other options are disabled.
+- **Minimum selections**: for a required question, the fewest options that
+  count as an answer. Fewer may be saved in a draft, but the question counts as
+  answered only once it has this many.
+
+The minimum can be no more than the maximum, or than the number of options.
+
+![Multiple selection question with a minimum of 1 and a maximum of 2 selections](../img/checklist-multi-select-limits-editor.png)
+
+![Two options chosen, the others disabled, with the hint Choose 1 to 2 options](../img/checklist-multi-select-limits-applicant.png)
+
+!!! tip
+    For a plain yes-or-no answer, use the **Yes/No** type rather than a multiple
+    selection with the options Yes and No. The editor warns when it sees one.
 
 ## Conditional visibility (question dependencies)
 
