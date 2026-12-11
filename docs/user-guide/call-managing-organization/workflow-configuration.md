@@ -395,7 +395,7 @@ Reviewers open their assigned reviews from the **Reviews** page. The current wor
 
 ## Evaluation checklists
 
-Each workflow step can have an attached **checklist** — a structured form filled in during evaluation. A step can use the portal's shared checklists and those of the call's own organization (see [Shared and organization checklists](checklists-and-forms.md#shared-and-organization-checklists)). Checklists support 18 question types, including yes/no, single and multiple select, text and rich text, numbers, dates, file uploads, ratings and Likert scales, with conditional visibility. On a step with contributors, each contribution has its own answers.
+Each workflow step can have an attached **checklist** — a structured form filled in during evaluation. A step can use the portal's shared checklists and those of the call's own organization (see [Shared and organization checklists](checklists-and-forms.md#shared-and-organization-checklists)). Checklists support many [question types](checklists-and-forms.md#supported-question-types), including yes/no, single and multiple select, text and rich text, numbers, dates, file uploads, ratings and Likert scales, with conditional visibility. On a step with contributors, each contribution has its own answers.
 
 For example:
 
