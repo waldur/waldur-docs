@@ -164,7 +164,12 @@ compliance) and workflow step forms. Add them as questions of these types. The
 title, the instructions or the section name is the question text, and **User
 guidance** appears below it.
 
-![A form laid out with a title, instructions and sections](../img/layout-elements-applicant-form.png)
+On the applicant form, each section is its own card with its own entry in
+**Progress** (see
+[Forms divided into sections](applicant-guide.md#forms-divided-into-sections)).
+In a workflow step form, sections are headings inside the form's one card.
+
+![An applicant form with a title, instructions and sections, each section as its own card](../img/layout-elements-applicant-form.png)
 
 To put a question in a section, add the section first, then choose it under
 **Section** when you add or edit the question. The field appears once the form
