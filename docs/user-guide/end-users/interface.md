@@ -16,7 +16,8 @@ Three areas make up every page:
   you belong to, **Resources** filters everything you have access to, and **Reporting**,
   **Marketplace**, **Support** and **Administration** appear according to your role.
   **Add resource** at the top starts an order.
-- **Top bar** — search (`⌘K` or `Ctrl+K`), the support drawer, pending tasks, and your user menu.
+- **Top bar** — [search](#search) (`⌘K` or `Ctrl+K`), the support drawer, pending tasks, and
+  your user menu.
 - **Workspace** — the page content itself, with its own menu of tabs just underneath the title.
 
 ## Organization and project workspaces
@@ -30,6 +31,24 @@ and policies.
 !!! note
     Which tabs you see depends on your role. Organization-level tabs are only available if you
     hold a role in that organization; a project member sees the project workspace instead.
+
+## Search
+
+The search in the top bar finds what you can already open elsewhere in Waldur, by part of its
+name:
+
+- **Organizations**, **projects** and **resources**.
+- **Proposals**, by name or by ID: `202611-010` finds `NATIONAL-R-EUROHPC-RE-202611-010`.
+- **Calls**, by name, by ID or by the ID of one of their rounds.
+- **Reviews**, by the proposal's name or ID. You can also find a review by its reviewer's name,
+  from three letters on, but only where the review shows you who wrote it. Applicants see
+  reviewers' names only on calls that show reviewers to applicants. Other readers outside the
+  call's team do not see who wrote a blind review.
+
+Results are grouped, one tab per kind, and the search opens on the first group that found
+something. Where calls are the main use of the portal, proposals, calls and reviews come first.
+A result opens the page that fits your role: a call manager reaches a proposal from the call's
+management, while an applicant reaches it from their own proposals.
 
 ## User menu
 
