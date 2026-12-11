@@ -1,5 +1,67 @@
 # Changelog
 
+## 8.1.5-rc.12 - 2026-12-11
+
+### Highlights
+
+This release gives call organisers and form authors much more control over checklist forms. Forms can now have titles, instructions and sections, count limits, PDF page limits, rules that apply across the rows of a repeating group, and phone numbers checked for the right format. Proposal calls can name panel members and reviewers for each round, keep domain panels to their own proposals, and record expert contracts. Script-based offerings have been hardened against leaked secrets and unsafe endpoints. Revealing an API key or an initial password now requires users to confirm their identity again.
+
+### What's New
+
+- **Checklist layout elements**: Forms can now include titles, instructions and section elements, and each section of a call's form appears as its own card on the proposal form.
+- **Answer limits**: Form authors can set minimum and maximum counts on multi-select and multiple-file questions, and a page limit on PDF uploads. These limits can be edited in the question editor and are enforced by the server.
+- **Repeating group rules**: Repeating groups can set a limit on a column's total and require unique values in a column. An answer elsewhere in the form can also show or hide a column, and stored rows are checked again when a hidden column becomes visible.
+- **Phone number answers**: Phone answers now ask for a country code, are validated, and are stored in the standard international (E.164) format.
+- **Round-scoped call teams**: A call can name its panel members and reviewers for each round, and the UI shows whether the call's team scope is locked.
+- **Domain panels and expert contracts**: A call can keep each domain panel to its own proposals. Each expert's signed contract is recorded per cut-off, and access to a cut-off is granted only after the contract is signed.
+- **Per-step mail wording**: Call managers can word a workflow step's email for that step alone, check the wording's variables and send themselves a preview.
+- **Supporting documentation formats**: A call can restrict which file formats are accepted for supporting documentation.
+- **Project costs for managers only**: Organizations can choose to show project costs only to managers.
+- **Invitations**: Organizations can let users accept project invitations before the project starts. Reminders are sent a configurable time before an invitation expires.
+- **Offering lint**: Offerings can now be checked for data that breaks cost estimates.
+- **ERC panel preset**: The ERC panel structure is now available as a science-domain preset.
+
+### Improvements
+
+- **Step-up re-authentication**: Revealing a resource API key or an offering user's initial password now asks users to confirm it's them, including inside micro-apps.
+- **Proposal submission**: Unanswered required questions are listed under Submit, and each one links to its question. The list also includes answers the server rejected as invalid, and uploaded files now show as uploaded after Save as draft.
+- **Proposal form**: Every checklist question type now renders on the proposal form, and number limits are checked before saving. Wide repeating groups are shown as cards, and checklist guidance is rendered as Markdown with clickable links.
+- **Contribution declined notification**: Call templates now send a notification when an evaluator declines their contribution, with labels in German, Estonian and Lithuanian.
+- **EuroHPC call templates**: The templates now show the review and decision steps to applicants.
+- **Expiry emails**: Operators can set the default number of days before a resource's end date that expiry emails are sent.
+- **Order summary**: The order summary dialog now shows the monthly total.
+- **Offering account messages**: Service provider messages on offering accounts now appear in the global bar.
+- **Search and filters**: Admin checklists, the provider compliance overview and project metadata compliance details can now be filtered by name. Tables send a single request when they open or when their search changes.
+- **Mobile dialogs**: On phones, dialog footer buttons are stacked full-width with the primary action on top and Cancel last, and the feedback button stays beside an open chat panel.
+- **Demo data**: The structure export and import commands now carry uploaded files, the reviewer side of call management and the new form settings.
+
+### Security
+
+- **Script offerings**: Environment values in script offerings are encrypted at rest and redacted from order output and error messages. Exported secret options are now restricted, and script files are kept separate between runs in Docker mode. Kubernetes Jobs are hardened, and pulls requested by consumers are throttled.
+- **Resource endpoints**: Access endpoints returned by offerings are validated, and the UI no longer links endpoints that could run scripts or open another host.
+- **AI answers**: Raw HTML in AI model answers is now shown as text, and no images are loaded from it.
+- **Plans and remote users**: Orders for archived plans, or for plans closed to the organization's groups, are refused. Only users who have accepted the Terms of Service are pushed to a remote Waldur.
+- **Dependencies**: LiveKit is updated to v1.14.0 in the Helm chart and Docker Compose, and the css-what dependency is updated to clear OSV advisories.
+
+### Bug Fixes
+
+- Creation orders still pending after their end date has passed are now cancelled, and scheduled termination skips end-date requesters it would refuse.
+- When a plan or its limits change, the invoice now bills the old plan and limits up to the date of the change.
+- Fixed a dry run's transaction timer stopping later dry runs.
+- Feedback reports can be searched by the reporter's name again.
+- Fixed call validation errors in the Django admin.
+- Software module names are now resolved against an offering's own catalogues.
+- Fixed list filters and orderings that pointed to missing fields, and removed duplicate-row workarounds from list filters across the API.
+
+### Core Component Activity
+
+- **Waldur Mastermind**: [70 commits](https://github.com/waldur/waldur-mastermind/compare/8.1.5-rc.11...8.1.5-rc.12) - Checklist form features, round-scoped call teams and expert contracts, security hardening for script offerings, step-up re-authentication, and refactoring of marketplace catalog and order logic.
+- **Waldur Homeport**: [50 commits](https://github.com/waldur/waldur-homeport/compare/8.1.5-rc.11...8.1.5-rc.12) - UI for the new checklist features, proposal form sections and submission guidance, re-authentication prompts in micro-apps, and mobile dialog layout.
+- **Waldur Helm**: [2 commits](https://github.com/waldur/waldur-helm/compare/8.1.5-rc.11...8.1.5-rc.12) - LiveKit security update; the format of `marketplace.script.dockerImages` is now documented and checked.
+- **Waldur Docker Compose**: [2 commits](https://github.com/waldur/waldur-docker-compose/compare/8.1.5-rc.11...8.1.5-rc.12) - LiveKit security update; post-quantum key exchange is now checked in CI and documented.
+
+---
+
 ## 8.1.5-rc.11 - 2026-12-09
 
 ### Highlights
