@@ -23,8 +23,11 @@ step that runs once per round.
 1. On the proposal, click **Request changes** in the **Current step** panel.
 2. Write a **Message to the applicant**, choose the **Parts the applicant may
    change** — for example *Summary*, *Description*, *Supporting
-   documentation*, *Resource requests*, *Project team* or *Compliance
-   checklist* — and optionally a **Due date**. At a step of an extension or a
+   documentation*, *Resource requests*, *Project team* or *Application
+   form* — and optionally a **Due date**. *Application form* is the call's
+   compliance checklist with all its sections, not the settings on the call's
+   **Application form** tab. When the checklist has no sections, the applicant
+   sees this part as *Compliance checklist*. At a step of an extension or a
    final report, the parts are that run's own instead: *Form answers* and, in an
    extension, *Requested end date and resources*.
 

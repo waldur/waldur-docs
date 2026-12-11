@@ -180,7 +180,8 @@ When the call has a **compliance checklist**, a **Compliance checklist** step
 appears between project details and resource requests. Answer every required
 question; the card header tracks your progress as *n/N answered*, and its
 subtitle warns that *additional questions may appear based on your answers* — so
-the total can grow as you answer.
+the total can grow as you answer. A form divided into sections shows several
+cards instead, see [Forms divided into sections](#forms-divided-into-sections).
 
 ![Compliance checklist with a follow-up question shown based on an earlier answer](../img/applicant-compliance-checklist.png)
 
@@ -205,6 +206,24 @@ it:
 
 Web links in a question's guidance open in a new tab, so your unsaved answers
 stay in the form.
+
+#### Forms divided into sections
+
+When the call has divided its form into **sections**, there is no **Compliance
+checklist** step. Each section is its own card between project details and
+resource requests, with its own entry in **Progress** and a count of its own
+questions:
+
+![Each section of the call's form as its own card, with its own entry in Progress](../img/applicant-form-sections.png)
+
+- A section may appear or disappear as you answer. Here, *Earlier submissions*
+  appeared when the last question of *Your proposal* was answered *Yes*. Answers
+  you gave in a section that disappears are kept and come back with it.
+- A section marked **Optional** has nothing you must answer, so you can leave it
+  empty. An answer you do give must still be valid before you can submit.
+- Questions outside any section have a card too, named after the title above them
+  or the form itself.
+- Cards that only hold text, such as instructions, are not listed in **Progress**.
 
 ### Project team
 
