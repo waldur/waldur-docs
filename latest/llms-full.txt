@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-11T03:03:58.350970Z
+Generated: 2026-12-11T07:02:02.061675Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -8333,7 +8333,7 @@ Matrix component versions live in `.env`. Bump them deliberately:
 | Variable | Default | Component |
 |---|---|---|
 | `WALDUR_TUWUNEL_IMAGE_TAG` | `v1.9.4` | Tuwunel homeserver — requires 1.7.0+ for Synapse-compatible `registration_shared_secret`. **Kept in lockstep with the Helm chart's `matrixChat.homeserver.imageTag`** — one supported homeserver version across both packaging paths |
-| `WALDUR_LIVEKIT_IMAGE_TAG` | `v1.13.11` | LiveKit SFU |
+| `WALDUR_LIVEKIT_IMAGE_TAG` | `v1.14.0` | LiveKit SFU |
 
 Both publish multi-arch (`linux/amd64` and `linux/arm64`) manifests for the pinned tags. Re-check with `docker buildx imagetools inspect <image>:<tag>` after bumps.
 
@@ -10762,10 +10762,14 @@ Delete all Waldur structure data from the database.
   - Marketplace: Categories, Offerings, Plans, Components, Resources, Orders
   - Permissions: Roles, User Roles, Role Permissions
   - Accounts: Project/Customer Service Accounts, Course Accounts
-  - Billing: Invoices, Invoice Items, Component Usages
+  - Billing: Invoices, Invoice Items, Component Usages, Payments, Payment Profiles
+  - Feedback: Reports, Collectors and their audience rules
   - Checklists: Categories, Checklists, Questions, Completions, Answers
   - System: Events, Feeds, Offering Users
   - User Management: Invitations, Group Invitations, Permission Requests
+  - The saved versions (django-reversion history) of the deleted rows
+  - Uploaded files that no remaining row, saved version or setting points at
+   (--skip-media keeps them)
 
   The cleanup follows reverse dependency order to prevent foreign key violations.
   Invoice item signals are temporarily disconnected to avoid race conditions.
@@ -10784,7 +10788,8 @@ waldur cleanup_structure --skip-rabbitmq-messages
 ```bash
 
 usage: waldur cleanup_structure [--skip-users] [--skip-roles] [--dry-run]
-                                [--skip-rabbitmq-messages] [--fast] [--strict]
+                                [--skip-rabbitmq-messages] [--fast]
+                                [--skip-media] [--strict]
 
 options:
   --skip-users          Skip deleting users.
@@ -10795,6 +10800,8 @@ options:
                         (recommended for large cleanups).
   --fast                Use fast raw SQL DELETE (bypasses all Django signals,
                         much faster for large datasets).
+  --skip-media          Keep uploaded files that no row or setting points at
+                        any more.
   --strict              Fail when anything could not be deleted, instead of
                         reporting it and carrying on.
 
@@ -11136,16 +11143,26 @@ Export comprehensive Waldur structure data to JSON format.
 
   This command exports a complete Waldur system structure including:
   - Users, Customers, Service Providers, Projects
-  - Marketplace: Categories, Offerings, Plans, Components, Resources, Orders
+  - Marketplace: Categories, Offering Groups, Offerings with their Screenshots
+   and Files, Plans, Components, Resources, Orders
   - Permissions: Roles, User Roles, Role Permissions
   - Accounts: Project/Customer Service Accounts, Course Accounts
-  - Billing: Invoices, Invoice Items, Component Usages, Resource Plan Periods
+  - Billing: Invoices, Invoice Items, Component Usages, Resource Plan Periods,
+   Payment Profiles, Payments
+  - Feedback: Collectors and their audience rules, Reports
   - Checklists: Categories, Checklists, Questions, Completions, Answers
   - System: Authentication Tokens, Offering Users
   - User Management: Invitations, Group Invitations, Permission Requests
 
   The exported JSON file can be used for backup, migration, analysis, or import
   using the import_structure command. All UUIDs and relationships are preserved.
+
+  Uploaded files and images the exported rows reference (file fields,
+  checklist file answers, /api/media/ links in text) are carried too: the JSON
+  lists them, and their content is written beside it, in a folder named after
+  the output with .media for its extension (structure.json -> structure.media),
+  one file per distinct content named by its SHA-256. Keep the folder with the
+  JSON. --no-media leaves the content out; rows still name their files.
 
   Usage:
 
@@ -11156,14 +11173,21 @@ waldur export_structure --output /path/to/structure.json
 
 ```bash
 
-usage: waldur export_structure -o OUTPUT [--verbose] [--include-events]
+usage: waldur export_structure -o OUTPUT [--verbose] [--media-dir MEDIA_DIR]
+                               [--no-media] [--include-events]
 
 options:
-  -o, --output OUTPUT  Path to the output JSON file.
-  --verbose            Enable verbose logging output
-  --include-events     Include audit log events of invoicing, credits and
-                       policies, and of calls, proposals and reviews, with
-                       their team changes.
+  -o, --output OUTPUT   Path to the output JSON file.
+  --verbose             Enable verbose logging output
+  --media-dir MEDIA_DIR
+                        Where to write the content of the files the export
+                        references, one file per distinct content named by its
+                        SHA-256. Defaults to the output path with .media for
+                        its extension.
+  --no-media            Leave uploaded files and images out of the export.
+  --include-events      Include audit log events of invoicing, credits and
+                        policies, and of calls, proposals and reviews, with
+                        their team changes.
 
 ```
 
@@ -11347,16 +11371,26 @@ Import comprehensive Waldur structure data from JSON format.
 
   This command imports a complete Waldur system structure including:
   - Users, Customers, Service Providers, Projects
-  - Marketplace: Categories, Offerings, Plans, Components, Resources, Orders
+  - Marketplace: Categories, Offering Groups, Offerings with their Screenshots
+   and Files, Plans, Components, Resources, Orders
   - Permissions: Roles, User Roles, Role Permissions
   - Accounts: Project/Customer Service Accounts, Course Accounts
-  - Billing: Invoices, Invoice Items, Component Usages, Resource Plan Periods
+  - Billing: Invoices, Invoice Items, Component Usages, Resource Plan Periods,
+   Payment Profiles, Payments
+  - Feedback: Collectors and their audience rules, Reports
   - Checklists: Categories, Checklists, Questions, Completions, Answers
   - System: Authentication Tokens, Offering Users
   - User Management: Invitations, Group Invitations, Permission Requests
 
   The import maintains dependency order and uses transaction isolation for safety.
   RabbitMQ messages are automatically disabled during import to prevent billing issues.
+
+  Uploaded files are read from the folder export_structure wrote beside the
+  JSON (--media-dir to point elsewhere) and stored with their uuid, name, type
+  and content as exported. A file whose content does not match its SHA-256,
+  size or type, or an SVG with a script, is refused and reported, never
+  changed. A row naming a file that is neither in the export nor stored is
+  reported, not given an empty file.
 
   Usage:
 
@@ -11369,13 +11403,16 @@ waldur import_structure -i structure.json --skip-rabbitmq-messages --skip-roles
 
 ```bash
 
-usage: waldur import_structure -i INPUT [--update] [--skip-users]
-                               [--skip-roles] [--dry-run]
+usage: waldur import_structure -i INPUT [--media-dir MEDIA_DIR] [--update]
+                               [--skip-users] [--skip-roles] [--dry-run]
                                [--skip-rabbitmq-messages] [--skip-user-sync]
                                [--protect-owned-settings]
 
 options:
   -i, --input INPUT     Path to the input JSON file.
+  --media-dir MEDIA_DIR
+                        Where the content of the export's files is. Defaults
+                        to the input path with .media for its extension.
   --update              Update existing objects instead of skipping them.
   --skip-users          Skip importing users.
   --skip-roles          Skip importing roles and role permissions.
@@ -13902,6 +13939,14 @@ Enable reminders to owners about resources of shared offerings that have not gen
 
 Email each invoice to the organization's invoice recipients once it is finalized at month end. Invoices with a zero total are not sent; a failed send is retried hourly for a week after finalization.
 
+#### RESOURCE_ENDING_EMAIL_REMINDERS
+
+**Type:** list_field
+
+**Default value:** [7, 1]
+
+Days before a resource's end date on which its project users are emailed that it is ending, for offerings without their own resource_expiration_reminders. An offering's own schedule wins over this setting; when both are empty or invalid, the email goes out 7 days and 1 day before the end. Whole days from 1 to 3650, at most 10 of them. The dashboard does not follow this setting: it uses USER_ACTIONS_DEFAULT_EXPIRATION_REMINDERS.
+
 ### Offerings & orders
 
 #### THUMBNAIL_SIZE
@@ -15065,6 +15110,14 @@ Maximum API token lifetime, in minutes, that a non-staff user can choose. 0 mean
 **Default value:** 300
 
 How long, in seconds, a re-authentication grant stays usable. Users confirm their identity again, with their password or a passkey, before changing their email, their API token lifetime, their passkeys or their personal access tokens; the grant this returns is good for one such change within this time.
+
+#### REAUTHENTICATION_REVEAL_REUSE_SECONDS
+
+**Type:** int
+
+**Default value:** 600
+
+How long, in seconds from its first use, a re-authentication grant for revealing a resource API key or an offering user's initial password keeps revealing secrets of the same kind, so that a user who reloads the inference playground or reveals a second key is not asked to confirm their identity again. Each reveal is still logged. 0 makes those grants single-use, like every other. A change applies to grants used from then on; one already in use keeps the window its first use set.
 
 #### PASSWORD_FAILURES_PER_ADDRESS_LIMIT
 
@@ -17212,6 +17265,12 @@ Scope: deployment (one value for the whole portal)
 Enabled LEXIS link integrations for offerings.
 
 Scope: user (can also be turned on for selected users by feature rules)
+
+## marketplace.offering_data_quality
+
+Check the data of an offering for its provider: prices, units, billing types and site that make it bill other than intended.
+
+Scope: deployment (one value for the whole portal)
 
 ## marketplace.realtime_updates
 
@@ -23864,7 +23923,7 @@ Sent when a call's workflow notification rule fires: a workflow step started, co
 
 ```txt
 
-    {% if trigger == "deadline_approaching" %}Reminder: {{ step_name }} for "{{ proposal_name }}" is due in {{ days_before }} day{{ days_before|pluralize }}{% elif trigger == "step_started" %}{{ step_name }} has started for "{{ proposal_name }}"{% elif trigger == "step_completed" %}{{ step_name }} completed for "{{ proposal_name }}"{% elif trigger == "step_rejected" %}"{{ proposal_name }}" was rejected at {{ step_name }}{% elif trigger == "step_expired" %}{{ step_name }} for "{{ proposal_name }}" has expired{% elif trigger == "changes_requested" %}Changes requested to "{{ proposal_name }}"{% elif trigger == "changes_submitted" %}Changes submitted to "{{ proposal_name }}"{% elif trigger == "changes_lapsed" %}Changes to "{{ proposal_name }}" were not submitted in time{% elif trigger == "contribution_reopened" %}Your contribution to {{ step_name }} for "{{ proposal_name }}" was reopened{% elif trigger == "contribution_submitted" %}A contribution to {{ step_name }} for "{{ proposal_name }}" was submitted{% else %}Update on "{{ proposal_name }}"{% endif %}
+    {% if trigger == "deadline_approaching" %}Reminder: {{ step_name }} for "{{ proposal_name }}" is due in {{ days_before }} day{{ days_before|pluralize }}{% elif trigger == "step_started" %}{{ step_name }} has started for "{{ proposal_name }}"{% elif trigger == "step_completed" %}{{ step_name }} completed for "{{ proposal_name }}"{% elif trigger == "step_rejected" %}"{{ proposal_name }}" was rejected at {{ step_name }}{% elif trigger == "step_expired" %}{{ step_name }} for "{{ proposal_name }}" has expired{% elif trigger == "changes_requested" %}Changes requested to "{{ proposal_name }}"{% elif trigger == "changes_submitted" %}Changes submitted to "{{ proposal_name }}"{% elif trigger == "changes_lapsed" %}Changes to "{{ proposal_name }}" were not submitted in time{% elif trigger == "contribution_reopened" %}Your contribution to {{ step_name }} for "{{ proposal_name }}" was reopened{% elif trigger == "contribution_submitted" %}A contribution to {{ step_name }} for "{{ proposal_name }}" was submitted{% elif trigger == "contribution_declined" %}A contribution to {{ step_name }} for "{{ proposal_name }}" was declined{% else %}Update on "{{ proposal_name }}"{% endif %}
 
 ```
 
@@ -23894,6 +23953,7 @@ Sent when a call's workflow notification rule fires: a workflow step started, co
 
     {{ message }}{% endif %}
     {% elif trigger == "contribution_submitted" %}A contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been submitted.{% if counts %} {{ counts.submitted }} of {{ counts.expected }} submitted so far.{% endif %}
+    {% elif trigger == "contribution_declined" %}A contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been declined by its contributor. Someone else may need to take it on.
     {% endif %}{% if project_url %}
     The project granted to it is "{{ project_name }}":
     {{ project_url }}
@@ -23949,6 +24009,8 @@ Sent when a call's workflow notification rule fires: a workflow step started, co
             {% if message %}<br><br>{{ message|linebreaksbr }}{% endif %}
         {% elif trigger == "contribution_submitted" %}
             A contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been submitted.{% if counts %} {{ counts.submitted }} of {{ counts.expected }} submitted so far.{% endif %}
+        {% elif trigger == "contribution_declined" %}
+            A contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been declined by its contributor. Someone else may need to take it on.
         {% endif %}
         </p>
 
@@ -24678,7 +24740,7 @@ td:nth-child(4) {
 | `marketplace-openstack.terminate-child-resources-of-terminated-tenants` | `waldur_mastermind.marketplace_openstack.terminate_child_resources_of_terminated_tenants` | 1 day | Reconcile Instance/Volume marketplace resources orphaned under a terminated tenant.<br><br>When a tenant's marketplace Resource is force-terminated without the backend<br>teardown completing (e.g. a staff ``force_destroy`` on an unreachable/erred<br>site, ``marketplace/utils.py`` ``process_order``), the per-tenant<br>Instance/Volume child resources are left non-terminated even though their<br>parent tenant is gone. A terminated tenant can never legitimately have live<br>instances or volumes, so this task marks those child resources TERMINATED to<br>keep the marketplace state consistent.<br><br>Mark-only by design: it does NOT delete plugin rows, release quota, or call<br>the OpenStack backend (which may be unreachable). The child offerings are<br>non-billable, so no invoicing is affected.<br><br>Traceability: for each reconciled resource it records a completed TERMINATE<br>``Order`` (created directly in the DONE state, so no processing/executor and<br>no backend call is triggered) carrying a ``reason`` in its attributes, and<br>routes the state change through ``orders.services.complete_order`` so<br>the standard ``MARKETPLACE_RESOURCE_TERMINATE_SUCCEEDED`` event appears in the<br>resource's audit log. |
 | `marketplace-reset-stuck-updating-resources` | `waldur_mastermind.marketplace.reset_stuck_updating_resources` | 10 minutes | Reset marketplace resources stuck in UPDATING state.<br><br>This task handles two scenarios where a resource remains in UPDATING state:<br><br>1. The resource's UPDATE order has been completed (state=DONE) but the resource<br> state wasn't transitioned to OK due to a race condition.<br><br>2. The resource was set to UPDATING by a backend operation (e.g., sync/pull)<br> without an order, but the operation finished without updating the state.<br> In this case, if no UPDATE order exists or is executing, and the resource<br> has been stuck for more than 1 hour, it is reset to OK.<br><br>For each stuck resource, the task transitions it to OK state. |
 | `notification_about_project_ending` | `waldur_mastermind.marketplace.notification_about_project_ending` | Cron: `0 10 * * * (m/h/dM/MY/d)` | Send notifications about projects ending in 1 day and 7 days. |
-| `notification_about_resource_ending` | `waldur_mastermind.marketplace.notification_about_resource_ending` | Cron: `0 10 * * * (m/h/dM/MY/d)` | Send notifications about resources ending, on the days the offering's<br>resource_expiration_reminders names (7 and 1 by default).<br><br>"Ending" is the resource's effective end date — the earliest of its own end<br>date and the project-driven termination date. Resources whose offering<br>disables the grace period terminate on the raw project end date (earlier than<br>the project's effective end date that notification_about_project_ending<br>announces), so they are pulled in by their project's raw end date even without<br>an own end date — but only when the project has an actual grace window,<br>otherwise raw == effective and the project-ending notice already covers them.<br><br>An offering ``grace_period_days`` above 0 moves the termination date past<br>both raw end dates, so its resources are found by the raw dates shifted back<br>by that length, and the reminder counts down to the date they terminate. |
+| `notification_about_resource_ending` | `waldur_mastermind.marketplace.notification_about_resource_ending` | Cron: `0 10 * * * (m/h/dM/MY/d)` | Send notifications about resources ending, on the days the offering's<br>resource_expiration_reminders names, else RESOURCE_ENDING_EMAIL_REMINDERS<br>(7 and 1 by default).<br><br>"Ending" is the resource's effective end date — the earliest of its own end<br>date and the project-driven termination date. Resources whose offering<br>disables the grace period terminate on the raw project end date (earlier than<br>the project's effective end date that notification_about_project_ending<br>announces), so they are pulled in by their project's raw end date even without<br>an own end date — but only when the project has an actual grace window,<br>otherwise raw == effective and the project-ending notice already covers them.<br><br>An offering ``grace_period_days`` above 0 moves the termination date past<br>both raw end dates, so its resources are found by the raw dates shifted back<br>by that length, and the reminder counts down to the date they terminate. |
 | `notify-managers-of-expired-batches` | `waldur_mastermind.proposal.notify_managers_of_expired_batches` | 30 minutes | Notify call managers when batches expire without response. |
 | `notify-offering-teams-on-round-start` | `waldur_mastermind.proposal.notify_offering_teams_on_round_start` | 1 day | Tell the managers of each offering a call takes in when one of its<br>rounds opens today. |
 | `notify-proposal-creator-on-submission-deadline-approaching` | `waldur_mastermind.proposal.notify_proposal_creator_on_submission_deadline_approaching` | 1 day | No description available |
@@ -30347,6 +30409,8 @@ This is an automated message from the {{ site_name }}. Please do not reply to th
         {% if message %}<br><br>{{ message|linebreaksbr }}{% endif %}
     {% elif trigger == "contribution_submitted" %}
         A contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been submitted.{% if counts %} {{ counts.submitted }} of {{ counts.expected }} submitted so far.{% endif %}
+    {% elif trigger == "contribution_declined" %}
+        A contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been declined by its contributor. Someone else may need to take it on.
     {% endif %}
     </p>
 
@@ -31014,6 +31078,7 @@ You may now edit: {{ unlocked_parts|join:", " }}.{% endif %}{% if due_at %} Plea
 
 {{ message }}{% endif %}
 {% elif trigger == "contribution_submitted" %}A contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been submitted.{% if counts %} {{ counts.submitted }} of {{ counts.expected }} submitted so far.{% endif %}
+{% elif trigger == "contribution_declined" %}A contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been declined by its contributor. Someone else may need to take it on.
 {% endif %}{% if project_url %}
 The project granted to it is "{{ project_name }}":
 {{ project_url }}
@@ -31795,7 +31860,7 @@ This is an automated message from the {{ site_name }}. Please do not reply to th
 
 ```txt
 
-{% if trigger == "deadline_approaching" %}Reminder: {{ step_name }} for "{{ proposal_name }}" is due in {{ days_before }} day{{ days_before|pluralize }}{% elif trigger == "step_started" %}{{ step_name }} has started for "{{ proposal_name }}"{% elif trigger == "step_completed" %}{{ step_name }} completed for "{{ proposal_name }}"{% elif trigger == "step_rejected" %}"{{ proposal_name }}" was rejected at {{ step_name }}{% elif trigger == "step_expired" %}{{ step_name }} for "{{ proposal_name }}" has expired{% elif trigger == "changes_requested" %}Changes requested to "{{ proposal_name }}"{% elif trigger == "changes_submitted" %}Changes submitted to "{{ proposal_name }}"{% elif trigger == "changes_lapsed" %}Changes to "{{ proposal_name }}" were not submitted in time{% elif trigger == "contribution_reopened" %}Your contribution to {{ step_name }} for "{{ proposal_name }}" was reopened{% elif trigger == "contribution_submitted" %}A contribution to {{ step_name }} for "{{ proposal_name }}" was submitted{% else %}Update on "{{ proposal_name }}"{% endif %}
+{% if trigger == "deadline_approaching" %}Reminder: {{ step_name }} for "{{ proposal_name }}" is due in {{ days_before }} day{{ days_before|pluralize }}{% elif trigger == "step_started" %}{{ step_name }} has started for "{{ proposal_name }}"{% elif trigger == "step_completed" %}{{ step_name }} completed for "{{ proposal_name }}"{% elif trigger == "step_rejected" %}"{{ proposal_name }}" was rejected at {{ step_name }}{% elif trigger == "step_expired" %}{{ step_name }} for "{{ proposal_name }}" has expired{% elif trigger == "changes_requested" %}Changes requested to "{{ proposal_name }}"{% elif trigger == "changes_submitted" %}Changes submitted to "{{ proposal_name }}"{% elif trigger == "changes_lapsed" %}Changes to "{{ proposal_name }}" were not submitted in time{% elif trigger == "contribution_reopened" %}Your contribution to {{ step_name }} for "{{ proposal_name }}" was reopened{% elif trigger == "contribution_submitted" %}A contribution to {{ step_name }} for "{{ proposal_name }}" was submitted{% elif trigger == "contribution_declined" %}A contribution to {{ step_name }} for "{{ proposal_name }}" was declined{% else %}Update on "{{ proposal_name }}"{% endif %}
 
 ```
 
@@ -34702,16 +34767,180 @@ The following lifecycle events are supported:
 - Creation;
 - Update - change of plans or limits;
 - Termination;
-- Regular updates - executed once per hour, aka pull script.
+- Regular updates - executed once per hour, aka pull script;
+- Change of resource options.
+
+## Configure the scripts of an offering
+
+An offering of type `Marketplace.Script` keeps its scripts and their settings in `secret_options`.
+
+| Key | Required | Purpose |
+| --- | -------- | ------- |
+| `language` | yes | Name of the image the scripts run in, a key of the `DOCKER_IMAGES` setting |
+| `environ` | no | Additional environment variables, a list of `{"name": ..., "value": ...}` objects |
+| `create` | for creation orders | Script run when a resource is ordered |
+| `update` | for update orders | Script run when the plan or the limits of a resource change |
+| `terminate` | for termination orders | Script run when a resource is terminated |
+| `pull` | no | Script run once per hour for every resource in state OK or Erred |
+| `resource_options_handler` | no | Script run when the options of a resource change |
+
+An order of a type whose script is missing is rejected with `Script is not defined.`
+The termination script is named `terminate`, not `delete`.
+A script may be at most 1 MB long.
+
+### Choose the image with `language`
+
+`language` is not the name of a programming language but a key of the `DOCKER_IMAGES` setting
+in the *Custom Scripts* group of the configuration. Each entry names an image and the command
+that runs the script:
+
+```json
+{
+  "python": {"image": "python:3.12-alpine", "command": "python"},
+  "shell": {"image": "alpine:3", "command": "sh"},
+  "ansible": {"image": "alpine/ansible:2.18.6", "command": "ansible-playbook"}
+}
+```
+
+These three are the built-in entries. An order whose `language` is not a key of `DOCKER_IMAGES` is
+rejected with `Docker image is not allowed.` To use your own image, for example one that already
+contains `kubectl` and `helm`, add an entry for it and use its key as `language`.
+
+!!! warning
+    `waldur.marketplace.script.dockerImages` in the Helm chart replaces the whole setting. List
+    `python`, `shell` and `ansible` there as well if other offerings still use them.
+
+The script is written to a file in the working directory `/work` and started as
+`<command> <file>`. On Kubernetes, each script runs as a Job with a CPU request of 100m and a
+memory request of 256Mi, limited to 500m CPU and 512Mi memory, and is stopped after the
+configured job timeout.
+
+### Set the scripts through the API
+
+`secret_options` is read-only when an offering is created: scripts sent in the body of
+`POST /api/marketplace-provider-offerings/` are not stored. Create the offering first, then set
+the scripts with a second call:
+
+```http
+POST /api/marketplace-provider-offerings/{uuid}/update_integration/
+```
+
+```json
+{
+  "secret_options": {
+    "language": "python",
+    "environ": [
+      {"name": "BASE_DOMAIN", "value": "apps.example.com"}
+    ],
+    "create": "import os\nprint(os.environ['RESOURCE_UUID'])\n",
+    "update": "print('nothing to update')\n",
+    "terminate": "print('removed')\n"
+  }
+}
+```
+
+The call merges `secret_options` key by key: keys that are not sent keep their value, so a single
+script can be replaced without sending the others. A key that is sent replaces its old value as a
+whole, so `environ` must always be sent as the complete list. A script cannot be removed through this call:
+`null` and an empty string are both refused. To retire a script, replace it with one that does
+nothing, such as `pass` for Python.
+
+### Pass your own variables with `environ`
+
+`environ` is a list of objects with `name` and `value`. A dictionary such as
+`{"BASE_DOMAIN": "apps.example.com"}` is refused by the API with
+`Expected a list of items but got type "dict".` Values are passed as strings.
+
+A variable from `environ` replaces a built-in variable of the same name, except
+`RESOURCE_OPTIONS` and `RESOURCE_OPTIONS_OLD`. Waldur sets no credentials for its own API: a
+script that calls the Waldur API needs `WALDUR_API_URL` and `WALDUR_API_TOKEN`, or similar
+variables, in `environ`.
+
+!!! warning "Keep credentials out of the output"
+    - What a script prints is shown to the users who ordered the resource: the output of an order,
+      and the error message of a failed order or of a failed regular update. A token that a
+      script prints, traces (`set -x`) or includes in an error message is readable by them.
+    - `environ` and the scripts are stored unencrypted, and every user who can manage the
+      offering's integration can read them.
+    - Use a token of a dedicated user with only the permissions the scripts need, not one of a
+      service provider owner, and replace it if it has ever appeared in an output.
+
+!!! warning "Treat order data as untrusted input"
+    `ATTRIBUTES`, `RESOURCE_NAME`, `RESOURCE_OPTIONS` and the other names and values come from the
+    users who order or change the resource. Do not pass them to a shell or a template unquoted:
+    check them against the pattern you expect, quote shell variables, and pass arguments to
+    programs as a list rather than as one command string.
+
+## Read order and resource data in a script
+
+Waldur passes the data of the order or the resource as environment variables. Values that are
+dictionaries or lists are JSON-encoded, all other values are strings.
+
+| Variable | create, update, terminate | pull, resource_options_handler |
+| -------- | ------------------------- | ------------------------------ |
+| `ATTRIBUTES` | attributes of the order (JSON) | attributes of the resource (JSON) |
+| `LIMITS` | limits of the order (JSON) | limits of the resource (JSON) |
+| `CUSTOMER_UUID`, `CUSTOMER_NAME` | yes | yes |
+| `PROJECT_UUID`, `PROJECT_NAME` | yes | yes |
+| `OFFERING_UUID`, `OFFERING_NAME` | yes | yes |
+| `PLAN_UUID`, `PLAN_NAME` | yes | yes |
+| `PLAN_COMPONENT_AMOUNTS` | amount of each plan component (JSON) | same |
+| `ORDER_UUID` | UUID of the order | generated, not an order |
+| `CREATOR_EMAIL`, `CREATOR_USERNAME` | user who created the order | not set |
+| `RESOURCE_UUID`, `RESOURCE_NAME` | yes | yes |
+| `RESOURCE_BACKEND_ID` | yes | yes |
+| `RESOURCE_BACKEND_METADATA` | JSON | JSON |
+| `RESOURCE_ATTRIBUTES` | attributes of the resource (JSON) | not set |
+| `RESOURCE_OPTIONS`, `RESOURCE_OPTIONS_OLD` | not set | new and previous options (JSON), `resource_options_handler` only |
+
+The fields of the order form are not separate variables. They are all part of `ATTRIBUTES`, so a
+form field `instance_name` is read like this:
+
+```python
+import json
+import os
+
+attributes = json.loads(os.environ["ATTRIBUTES"])
+instance_name = attributes["instance_name"]
+```
+
+A variable is not set at all when the object it comes from does not exist, for example
+`PLAN_UUID` for a resource without a plan. An empty field arrives as an empty string, a null
+value as the string `None`, except in `RESOURCE_OPTIONS` and `RESOURCE_OPTIONS_OLD`, which hold
+`null` when there are no options. Read optional values with `os.environ.get()`.
 
 ## Script output format
 
 It is possible to control certain aspects of resource management with outputs of the custom scripts.
 Below we list currently supported conventions and their impact.
 
+Waldur reads the log of the container, which holds both standard output and standard error.
+Only the **last line** of that log is interpreted. The order of lines between the two streams is
+not kept: a line written to standard error just before the result can end up after it and be
+read as the result. Write progress messages to standard output, before the result, and print
+nothing to standard error in a script that succeeds:
+
+```python
+print("creating resource", flush=True)
+# ... do the work ...
+print(backend_id, flush=True)
+```
+
+A script that exits with a non-zero code fails the order. A failed creation, plan change or
+termination also marks the resource as erred; a failed change of limits leaves the resource in
+its state. The error message of the order holds only what the script wrote to standard error, so
+write the reason for a failure there before exiting:
+
+```python
+import sys
+
+print("quota exceeded on the backend", file=sys.stderr)
+sys.exit(1)
+```
+
 ### Creation script
 
-You can set the the backend_id of the created resource by passing a single string as the last
+You can set the backend_id of the created resource by passing a single string as the last
 line of the output.
 
 ```python
@@ -34725,17 +34954,48 @@ print(UUID)
 If you want to save additional metadata, then last line of output should consist of 2 space separated strings:
 
 - ID of the created resource that will be saved as backend_id;
-- Base64 encoded metadata object.
+- Base64-encoded JSON object.
 
 ```python
 # for python-based scripts
 import base64
+import json
 import uuid
 
-UUID = uuid.uuid4()
-metadata = {"backend_metadata": {"cpu": 1}}
-print(UUID + ' ' + base64.b64encode(metadata))
+backend_id = str(uuid.uuid4())
+metadata = {
+    "backend_metadata": {"cpu": 1},
+    "endpoints": [
+        {"name": "Web interface", "url": "https://app-1.example.com"},
+    ],
+}
+encoded = base64.b64encode(json.dumps(metadata).encode("utf-8")).decode("ascii")
+print(f"{backend_id} {encoded}")
 ```
+
+Only two keys of the object are used:
+
+- `backend_metadata` - a dictionary stored as the backend metadata of the resource;
+- `endpoints` - a list of `{"name": ..., "url": ...}` objects shown as access endpoints of the
+  resource. An entry without `name` or `url` is skipped. When the service provider has a list of
+  allowed domains, an endpoint whose domain is not in it is skipped too. A URL longer than
+  200 characters or a name longer than 150 characters is not skipped: it fails the order, and
+  the resource is marked as erred.
+
+Other keys, such as `usages` or `report`, are ignored here; they belong to the regular updates
+script.
+
+The order fails if the last line has more than two words, for example a sentence such as
+`Resource has been deployed.`, if it is blank, if the second word is not a base64-encoded JSON
+object, or if the backend_id before it is `null`. A single word `null` is not refused: it is
+stored as the backend_id. A script that prints nothing at all succeeds, and the resource is
+created without a backend_id.
+
+### Update and termination scripts
+
+The output of these scripts is stored on the order but not interpreted. The order succeeds when
+the script exits with code 0. A termination script should succeed when the resource is already
+gone, so that a repeated termination does not leave the resource erred.
 
 ### Regular updates script
 
@@ -34745,11 +35005,22 @@ In all cases the last line should include a base64-encoded string containing a d
 - "usages" for usage reporting;
 - "report" for updating resource report.
 
+Unlike the creation script, the last line holds only the encoded object, without a backend_id.
+If the last line is not a base64-encoded JSON object, or the script fails, the resource is marked as
+erred. Usage can only be reported for a resource that has a plan: reporting `usages` for a
+resource without one marks the resource as erred. Usage and report entries that fail validation,
+such as an unknown component type, are only written to the Waldur log. Usage is accepted only for
+a resource in state OK, Updating or Terminating: the usage of an erred resource is dropped, and
+because the script itself succeeded, the resource is set back to OK. Usage replaces the value
+already reported for the current billing period. A script that prints nothing changes neither
+usage nor report.
+
 Examples of Python-based scripts are:
 
 ```python
 # for python-based scripts
 import base64
+import json
 
 info = {
   "usages": [
@@ -34770,6 +35041,7 @@ print(base64.b64encode(info_json_encoded).decode("utf-8"))
 ```python
 # for python-based scripts
 import base64
+import json
 
 info = {
   "report": [
@@ -34789,11 +35061,17 @@ print(base64.b64encode(info_json_encoded).decode("utf-8"))
 
 ## Example scripts
 
+!!! warning "Outdated examples"
+    The scripts below were written for an earlier version of `waldur-api-client` and do not run
+    against the current one, and the built-in images do not contain that package. Read them as an
+    outline of the calls involved, not as scripts to copy. To run such a script, add an image
+    with `waldur-api-client` installed to `DOCKER_IMAGES`.
+
 Each of the scripts below require access to remote Waldur instance.
-Credentials for this passed as environment variables to the scripts with keys:
+Waldur does not pass credentials to the scripts. Add them to `environ` of the offering with keys:
 
 - `WALDUR_API_URL` - URL of remote Waldur API including `/api/` path, example: `http://localhost/api/`
-- `WALDUR_API_TOKEN` - token for a remote user with permissions of service provider owner
+- `WALDUR_API_TOKEN` - token for a remote user with only the permissions the script needs
 
 ### Script for resource creation
 
@@ -34802,7 +35080,7 @@ Please, add the necessary variables to the local offering's environment:
 
 - `REMOTE_CUSTOMER_NAME` - name of the pre-created customer in the remote Waldur
 - `REMOTE_OFFERING_UUID` - UUID of the remote offering for creation of the remote resource
-- `PROJECT_NAME` - name of the remote project to be created
+- `REMOTE_PROJECT_NAME` - name of the remote project to be created
 - `PI_EMAILS` - optional comma-separated list of emails receiving invitations to the project after creation of the remote resource
 - `REMOTE_PROJECT_CREDIT_AMOUNT` - optional amount of credit applied to the remote project
 
@@ -63523,6 +63801,7 @@ Individual questions with configurable types, ordering, conditional user guidanc
 - **Country**: Country selection (supports `in`/`not_in` operators for regional triggers)
 - **Rating**: Rating scale input (e.g., 1-5, 1-10) with min/max validation
 - **Datetime**: Combined date and time input (ISO 8601 format)
+- **Title**, **Instructions**, **Section**: Layout elements that take no answer (see below)
 
 **Features:**
 
@@ -63531,6 +63810,18 @@ Individual questions with configurable types, ordering, conditional user guidanc
 - Conditional user guidance display
 - Required/optional questions
 - Ordered display
+
+#### TITLE, INSTRUCTIONS and SECTION Layout Elements
+
+These types structure a form and are never answered. Their text is the question's `description`.
+
+- **Title** is a heading; **Instructions** is a block of explanatory text.
+- **Section** is a heading that questions join through `Question.section`. A question in a section is still answered and counted on its own; hiding the section (through its own dependencies) hides its questions.
+- They are never required, never counted in completion progress, and take no review triggers or conditional guidance. An answer sent to one is refused.
+- They may have dependencies, but no dependency may point at one. A section cannot depend on a question inside it.
+- Only the forms of a call can have them: checklists of type `proposal_compliance` or `workflow_step`. A checklist that holds them keeps to these types.
+- Sections don't nest. A question inside a repeating group cannot set a section; the repeating group itself may sit in one.
+- A question that already has answers or dependents cannot become a layout element, and a section that holds questions keeps its type.
 
 #### NUMBER, YEAR, and RATING Question Type Validation
 
@@ -72569,6 +72860,123 @@ the round would delete them with it. `ProtectedRoundSerializer.has_proposals`
 tells clients whether deletion is possible; it counts every proposal, including
 those the viewer cannot see.
 
+### Call team: per call or per round
+
+A call names its panel members and reviewers in one of two places, set by the
+call's `team_scope`:
+
+- `call` (default): on the call, the same people for every round
+  (`CALL.PANEL_MEMBER`, `CALL.REVIEWER`).
+- `round`: on each round, its own (`ROUND.PANEL_MEMBER`, `ROUND.REVIEWER`),
+  granted at `/api/call-rounds/{uuid}/add_user/` and listed at
+  `/api/call-rounds/{uuid}/list_users/`. Each round also has its own panel
+  chair and vice-chair (`/api/call-rounds/{uuid}/set_panel_chairs/`) and its
+  own reviewer pool: an invitation names the round (`round`), and the pool is
+  listed per round with `round_uuid`. `/api/call-rounds/{uuid}/copy_team/`
+  copies another round's team.
+
+Call managers are named on the call in both cases and run every round. Who
+may change a round's team is whoever may change the call's: the call's
+`CALL.CREATE_PERMISSION` and friends, held on the call, its managing
+organisation or the organisation.
+
+Access does not depend on the setting. What a panel member or a reviewer is
+for is a permission their role carries -- `PROPOSAL.EVALUATE` for the panel,
+`PROPOSAL.REVIEW` for the reviewer pool -- checked on the proposal's round and
+on its call, as an organisation owner's and a project admin's permissions are
+checked on a project and its organisation. A panel member granted on one round
+reads that round's submitted proposals and no others; one granted on the call
+reads every round's. A custom call role carrying one of these permissions
+counts the same way. A site-wide grant puts nobody on a call's team.
+
+The setting decides only where the roles may be granted: a panel member's or a
+reviewer's role on the call is refused while the team is per round, and one on
+a round while it is the call's. `team_scope` can be changed only before any
+round of the call has begun evaluation (past its cut-off, or with a proposal
+whose workflow has started), and set to per round only once the call has a
+round to take its team. Changing it moves the team: to per round, only the
+rounds named in `team_rounds` get the call's panel members, reviewers, panel
+chair seats and accepted reviewer pool, and no round does when none is named.
+Being on a call's team is not a reason to read a round's proposals: a round's
+team is given round by round, once its members may read them (on EuroHPC
+calls, once their contract for that cut-off is signed). Back to the call, the
+call gets everyone any round had, and the seats of the first round that named
+them. A moved role keeps its expiry: the
+latest of the person's grants, none if any of them was permanent. A change
+that would give someone a role they could not be given directly -- a
+suspended reviewer, a deactivated user, someone the round's restrictions turn
+away -- is refused with who and why, and nothing moves: fix those first, or
+switch to per round naming no round, which grants nothing, and give each
+round its team as it is ready. Unanswered
+pool invitations at the level left behind expire, to be sent again where the
+team now is. Moving the team to the rounds also cancels the call's open
+invitations to a panel member's or a reviewer's role: accepting one would be
+refused.
+
+A call's panels stay defined on the call. On a call whose team is per round,
+a panel's members for a proposal are those who also sit on the panel of the
+proposal's round. Its rosters are kept when someone's round role ends: they
+sit on their panel again once given the next round, and count for no round
+they were not given. On a call whose team is named on the call, revoking the
+panel member role still takes its holder off the call's panels.
+
+### Expert contracts
+
+An office that may give experts access to a round's proposals only once
+their contract is fully signed keeps the contracts in the call:
+`/api/proposal-expert-contracts/`, written by those who may change the
+call's configuration (`CALL.UPDATE` on the call or its managing
+organisation). A contract names the expert, the call and a round (null for
+the whole call), and carries `signed_on` (empty until fully signed),
+`reference` and `notes`. Each expert has one per round, and one for the whole
+call; each round's are separate, since an expert of one cut-off may apply in
+the next.
+
+- `is_signed` and `has_access` (the expert holds a panel member's or a
+  reviewer's role where the contract covers) are filterable, so
+  `is_signed=true&has_access=false` lists who may now be given access.
+- `uncontracted/?call_uuid=…[&round_uuid=…]` lists the panel members' and
+  reviewers' roles held without a signed contract covering them: granted
+  before the call asked for contracts, or whose contract was unsigned since.
+  Nothing is revoked on its own.
+
+With `requires_expert_contract` on the call (off by default):
+
+- A panel member's or a reviewer's role on a round, or on the call, is
+  granted only to someone with a signed contract for that round or for the
+  whole call; on the call itself, only for the whole call. Through the API,
+  an invitation's acceptance or a permission request alike. Call managers
+  and offering managers (technical reviewers) need none.
+- An evaluator role on a proposal, such as a rapporteur's, needs a signed
+  contract for the proposal's round. The panel chair a step would assign is
+  not assigned without one, and the step says why.
+- Copying a round's team leaves out who has no contract for the target round
+  (`skipped` in the response). Moving the call's team to its rounds, or back,
+  is refused while anyone in it has no contract for where it goes, naming
+  them; moving it to no round is never refused.
+- An accepted reviewer pool invitation gives its reviewer role once the
+  contract is recorded as signed.
+
+Contracts travel with exports and imports; duplicating a call keeps the
+setting but not the contracts, which are for the source call's rounds.
+
+### What a panel member reads
+
+A call's `panel_reads` says which proposals a panel member reads as the panel:
+
+- `all` (default): every submitted proposal of the rounds they sit for.
+- `own_panel`: only the submitted proposals routed to a panel they sit on or
+  chair (`Proposal.panel`). Whoever holds the panel chair or vice-chair seat
+  of the round, or of the call on a call whose team is the call's, still reads
+  every proposal of the round: the panel of panels, such as the Super Panel of
+  Regular Access. A proposal not routed to any panel is read by the seats and
+  the call's managers only, as is the round's ranking and its meeting notes.
+
+Sitting on a panel opens nothing by itself: only someone holding the panel
+member role for the proposal's round counts. The same rule decides who acts
+on a step through the panel member role, who is mailed about it, and who
+sees the proposal's applicant team.
+
 ### Panels
 
 A call may route its proposals to panels (`CallPanel`: `key`, `name`,
@@ -72707,6 +73115,16 @@ wording names its step by key, and is copied only together with the steps.
 assessment, a review, a report, again after it was reopened). Its mail never
 names who handed it in; recipients who read the step's dashboard labels are
 told how many contributions are in, the applicant is not.
+
+`contribution_declined` fires once per contribution its contributor declines;
+a contribution the call's managers withdraw, or a slot its delegate hands back,
+is not announced. Its mail never names who declined. A new step whose
+contributors are named people tells the call managers by default, and on a
+panel step the panel chair too. A step of assigned reviewers does not: a
+reviewer sends back the review itself, which `review_rejected` announces. The
+bundled call templates carry the same rule on each such step; the EuroHPC
+templates also tell whoever assigns that step's contributors, so the one who
+has to find a replacement hears of it.
 
 A call copies the holders of the proposal roles in `Call.applicant_cc_roles`
 (for example `PROPOSAL.MANAGER`, the principal investigator, and
@@ -82162,6 +82580,10 @@ follow three boundary rules when interacting with marketplace contexts:
 - **Upstream `models` are Published Language for reads**: downstream apps may
   import marketplace domain `models` and `enums` to filter, join and annotate
   `QuerySet`s downward (`PUBLIC_SURFACE` in `scripts/marketplace_metrics.py`).
+- **Upstream rules are called, not copied**: a downstream serializer that
+  refuses what a marketplace command would refuse calls the aggregate's
+  `*_checks` module (`orders.order_checks`, `resources.resource_checks`,
+  `catalog.offering_checks`), which is public as `services` is.
 - **State changes go exclusively through upstream `services`**: downstream apps
   do not construct `Order` rows or mutate `Order`, `Resource` and `Offering`
   fields directly; they invoke `orders.services` (placement, review, execution
@@ -82394,6 +82816,13 @@ adapters in one step without scanning multi-thousand-line modules:
   upstream events and signals.
 - `permissions.py`: declarative permission predicates (`@access.describes` and
   `permission_factory` checks).
+- `<aggregate>_checks.py` (`orders/order_checks.py`,
+  `resources/resource_checks.py`, `catalog/offering_checks.py`): the rules one aggregate keeps. Commands call
+  them inside their lock and transaction; a serializer or a view's
+  `*_validators` may call them for an early refusal, never as the only guard.
+  They check and clean, and may read rows and lock them; they never save a
+  row, call a state transition, publish an event or register `on_commit`. Not
+  a bare `checks.py`: that name is Django's system checks.
 - `views/` (or `views.py`), `serializers/` (or `serializers.py`), `filters.py`:
   thin DRF and OpenAPI HTTP adapters that validate input, delegate mutations to
   `services.py`, and serialize output.
@@ -82413,6 +82842,22 @@ adapters in one step without scanning multi-thousand-line modules:
   (approving, rejecting and creating orders), `resources` (terminating a
   resource, its end date, its team), `maintenance` and `site_agent`. Only
   checks several domains share go into the kernel `permissions`.
+- **Domain checks** go in the `<aggregate>_checks.py` of the aggregate whose
+  rule it is, whoever triggers it; a term of the glossary keeps its own module
+  (`catalog.limits`, `catalog.spending_periods`, `catalog.releases`), which
+  the checks call. A function's verb says what it does:
+
+  | Prefix | Does | Lives in |
+  |---|---|---|
+  | `check_*` | raises `ValidationError` | `*_checks`, glossary modules |
+  | `clean_*` | returns the value normalised, may raise | `*_checks` |
+  | `*_problem` | returns the refusal or `None`, never raises | `queries`, `*_checks` |
+  | `may_*`, `check_*_permission` | decides who may act | `permissions.py` |
+  | `validate_*`, `validate()` | DRF field and object hooks, `Model.clean` | `serializers`, `models` |
+
+  `marketplace/tests/test_check_placement.py` refuses a module-level rule in
+  `views.py`, `utils.py` or `services`, and a module-level `validate_*` in
+  `serializers.py` or `permissions.py`.
 - **Component limits**: the rules an offering sets on its components
   (precision, bounds, derived limits, increase-only components) are
   `catalog.limits`; checking a resource's limits against its allocation,
@@ -85277,6 +85722,10 @@ are support, or because they have a role on that object.
 | `INVITATION.LIST` | Every invitation |
 | `SERVICE_ACCOUNT.MANAGE` | Every project service account |
 | `PROJECT.COURSE_ACCOUNT_MANAGE` | Every course account |
+
+`PROPOSAL.EVALUATE` and `PROPOSAL.REVIEW` on a site role open nothing: they say
+what a call's panel members and reviewers are for, and count only held on a
+call or one of its rounds (see the call team in the proposal guide).
 
 `PROJECT.CREATE` does not list organizations. Creating a project still needs an
 organization the user can see. Support plus `PROJECT.CREATE` can create one in
@@ -137519,7 +137968,7 @@ td:nth-child(4) {
 | `recalculate_count_quota` | `Django Signal (post_delete)` | `marketplace.Order` | Recalculate count quota when an instance is created or deleted. |
 | `recompute_completions_on_dependency_change` | `Django Signal (post_save)` | `checklist.QuestionDependency` | Adding, changing or removing a dependency changes which questions are shown. |
 | `recompute_completions_on_dependency_change` | `Django Signal (post_delete)` | `checklist.QuestionDependency` | Adding, changing or removing a dependency changes which questions are shown. |
-| `recompute_completions_on_question_change` | `Django Signal (post_save)` | `checklist.Question` | A question that becomes required, or whose dependencies combine |
+| `recompute_completions_on_question_change` | `Django Signal (post_save)` | `checklist.Question` | A question that becomes required, whose dependencies combine |
 | `recompute_completions_on_question_delete` | `Django Signal (post_delete)` | `checklist.Question` | No description |
 | `release_held_invitations_when_early_acceptance_is_enabled` | `Django Signal (post_save)` | `structure.Customer` | Send invitations a future start date was holding, once the organisation allows it. |
 | `remember_question_visibility_fields` | `Django Signal (pre_save)` | `checklist.Question` | Keep the fields completion depends on, to tell on save whether they changed. |
@@ -137654,7 +138103,7 @@ td:nth-child(4) {
 | `cleanup_admin_announcement_on_maintenance_deletion` | `Django Signal (pre_delete)` | `marketplace.MaintenanceAnnouncement` | Ensure AdminAnnouncement is cleaned up when MaintenanceAnnouncement is deleted. |
 | `cleanup_agent_identity_queue` | `Django Signal (pre_delete)` | `marketplace_site_agent.AgentIdentity` | Delete the linked EventConsumer when an AgentIdentity is deleted. |
 | `clear_account_creation_failure` | `Django Signal (post_save)` | `marketplace.OfferingUser` | An account that exists is no longer missing: drop why it was. |
-| `clear_panel_chair_on_role_revoked` | `Custom Signal (role_revoked)` | `—` | Drop ``Call.panel_chair`` or ``Call.panel_vice_chair`` when its holder |
+| `clear_panel_chair_on_role_revoked` | `Custom Signal (role_revoked)` | `—` | Drop the panel chair or vice-chair seat of the call, or of the round, |
 | `close_assignments_on_leaving_pool` | `Django Signal (post_save)` | `proposal.CallReviewerPool` | A pool entry that stops being accepted, by whatever path, ends the |
 | `close_course_accounts_after_project_removal` | `Django Signal (pre_delete)` | `structure.Project` | No description |
 | `close_customer_service_accounts_on_customer_deletion` | `Django Signal (pre_delete)` | `structure.Customer` | Close service accounts associated with a customer when the customer is deleted. |
@@ -137736,7 +138185,7 @@ td:nth-child(4) {
 | `forget_ended_connection` | `Django Signal (pre_save)` | `oauth2_provider.Grant` | Before a new code, drop the record of the client's connection if it has |
 | `forward_attachment_to_children` | `Django Signal (post_save)` | `support.Attachment` | Forward new attachments from parent issues to child issues. |
 | `forward_comment_to_children` | `Django Signal (post_save)` | `support.Comment` | Forward new public comments from parent issues to child issues. |
-| `grant_role_on_acceptance` | `Django Signal (post_save)` | `proposal.CallReviewerPool` | An accepted pool entry gives its reviewer the call's reviewer role. |
+| `grant_role_on_acceptance` | `Django Signal (post_save)` | `proposal.CallReviewerPool` | An accepted pool entry gives its reviewer the reviewer role on the call, |
 | `handle_openstack_tenant_order_creation` | `Django Signal (post_save)` | `marketplace.Order` | No description |
 | `handle_openstack_tenant_order_termination` | `Django Signal (post_save)` | `marketplace.Order` | No description |
 | `handle_user_role_revoked` | `Custom Signal (role_revoked)` | `—` | Handle user role revocation by removing users from robot accounts |
@@ -137748,8 +138197,8 @@ td:nth-child(4) {
 | `import_resource_metadata_when_resource_is_created` | `Django Signal (post_save)` | `marketplace.Resource` | Import OpenStack resource metadata when marketplace resource is created |
 | `import_usage_on_tenant_quotas_pulled` | `Custom Signal (tenant_quotas_pulled)` | `openstack.Tenant` | No description |
 | `init_resource_parent` | `Django Signal (post_save)` | `marketplace.Resource` | Initialize the parent resource for a newly created resource. |
-| `join_pool_on_role_grant` | `Custom Signal (role_granted)` | `—` | Whoever is given the call's reviewer role is in its pool, accepted. |
-| `leave_pool_on_role_revoke` | `Custom Signal (role_revoked)` | `—` | Whoever loses the call's reviewer role is no longer an accepted member |
+| `join_pool_on_role_grant` | `Custom Signal (role_granted)` | `—` | Whoever is given the reviewer role on the call, or on a round of it, |
+| `leave_pool_on_role_revoke` | `Custom Signal (role_revoked)` | `—` | Whoever loses the reviewer role on the call, or on a round of it, is |
 | `lift_slurm_actions_upon_policy_deletion` | `Django Signal (post_delete)` | `policy.SlurmPeriodicUsagePolicy` | Lift the pause and downscale a deleted SLURM policy held. |
 | `log_access_subnet_offering_scope_deletion` | `Django Signal (post_delete)` | `marketplace.AccessSubnetOfferingScope` | Log an access subnet losing an offering scope. |
 | `log_access_subnet_offering_scope_save` | `Django Signal (post_save)` | `marketplace.AccessSubnetOfferingScope` | Log an access subnet gaining an offering scope. |
@@ -139924,8 +140373,11 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`BaseChecklistMixin`](#basechecklistmixin) | `waldur_core.checklist.mixins` | Base mixin providing common checklist functionality |
 | [`ReviewerChecklistMixin`](#reviewerchecklistmixin) | `waldur_core.checklist.mixins` | Mixin for ViewSets that provide checklist review functionality to reviewers |
 | [`UserChecklistMixin`](#userchecklistmixin) | `waldur_core.checklist.mixins` | Mixin for ViewSets that provide checklist functionality to end users |
+| [`DependenciesInfoMixin`](#dependenciesinfomixin) | `waldur_core.checklist.serializers` | Serves a question's ``dependencies_info``: the conditions on other questions'... |
 | [`LatestAnswerTestMixin`](#latestanswertestmixin) | `waldur_core.checklist.tests.test_latest_answers` | No description available |
+| [`LayoutMixin`](#layoutmixin) | `waldur_core.checklist.tests.test_layout_elements` | No description available |
 | [`RepeatingGroupMixin`](#repeatinggroupmixin) | `waldur_core.checklist.tests.test_repeating_group` | No description available |
+| [`TopLevelRuleMixin`](#toplevelrulemixin) | `waldur_core.checklist.tests.test_repeating_group` | A group whose required "Cores" column is shown only while the top-level quest... |
 | [`ChecklistEditGuardMixin`](#checklisteditguardmixin) | `waldur_core.checklist.views` | Runs the checklist edit guards before a question, option or dependency is wri... |
 | [`ConstanceTableMixin`](#constancetablemixin) | `waldur_core.configuration.tests.utils` | Gives a test django-constance's settings table |
 | [`ExcludedFieldsAdminMixin`](#excludedfieldsadminmixin) | `waldur_core.core.admin` | This mixin allows to toggle display of fields in Django model admin according... |
@@ -140032,6 +140484,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`DeploymentPresetsMixin`](#deploymentpresetsmixin) | `waldur_mastermind.demo_presets.tests.test_demo_preset_deployment` | Built-in presets in one temporary directory and the deployment's in another, ... |
 | [`PreviewTestMixin`](#previewtestmixin) | `waldur_mastermind.demo_presets.tests.test_demo_preset_preview` | No description available |
 | [`PresetSettingsTestMixin`](#presetsettingstestmixin) | `waldur_mastermind.demo_presets.tests.test_demo_preset_settings` | No description available |
+| [`MediaTestMixin`](#mediatestmixin) | `waldur_mastermind.demo_presets.tests.test_media` | No description available |
 | [`AudienceRulesMixin`](#audiencerulesmixin) | `waldur_mastermind.feedback.serializers` | Writes nested audience rules: each save replaces the owner's rules |
 | [`FeedbackTestMixin`](#feedbacktestmixin) | `waldur_mastermind.feedback.tests.test_feedback` | No description available |
 | [`PeriodMixin`](#periodmixin) | `waldur_mastermind.invoices.models` | Make subclasses preserve the alters_data attribute on overridden methods |
@@ -140078,6 +140531,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`LimitActionPermissionMixin`](#limitactionpermissionmixin) | `waldur_mastermind.marketplace.tests.test_order_creation_permission` | No description available |
 | [`OrderResourceVisibilityMixin`](#orderresourcevisibilitymixin) | `waldur_mastermind.marketplace.tests.test_order_resource_visibility` | No description available |
 | [`ServiceTestMixin`](#servicetestmixin) | `waldur_mastermind.marketplace.tests.test_order_services` | No description available |
+| [`GuardedRevealMixin`](#guardedrevealmixin) | `waldur_mastermind.marketplace.tests.test_reveal_reauthentication` | What holds for every reveal |
 | [`ScopeHelperAgreementMixin`](#scopehelperagreementmixin) | `waldur_mastermind.marketplace.tests.test_scope_helpers_by_permission` | Each helper must list exactly the scopes has_permission allows |
 | [`GrantMixin`](#grantmixin) | `waldur_mastermind.marketplace.tests.test_slug_permissions` | No description available |
 | [`SpendingLimitsSetupMixin`](#spendinglimitssetupmixin) | `waldur_mastermind.marketplace.tests.test_spending_limits` | No description available |
@@ -140107,6 +140561,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`PolicyEventsMixin`](#policyeventsmixin) | `waldur_mastermind.policy.views` | Log policy changes made through the API |
 | [`AllocationOrderFieldsMixin`](#allocationorderfieldsmixin) | `waldur_mastermind.proposal.serializers` | How the order that provisions an allocated item went |
 | [`CallNotArchivedCreateMixin`](#callnotarchivedcreatemixin) | `waldur_mastermind.proposal.serializers` | Provide the ``validate_call_not_archived`` hook used by ``ActionMethodMixin |
+| [`PoolRoundSerializerMixin`](#poolroundserializermixin) | `waldur_mastermind.proposal.serializers` | The round of a pool invitation: on a call whose team is per round, every invi... |
 | [`_RoundStepChoiceMixin`](#_roundstepchoicemixin) | `waldur_mastermind.proposal.serializers` | Names a call step of the round's call by step_uuid or its key |
 | [`ApplicantCapacityMixin`](#applicantcapacitymixin) | `waldur_mastermind.proposal.tests.test_applicant_capacity` | No description available |
 | [`ApplicantIdentityTestMixin`](#applicantidentitytestmixin) | `waldur_mastermind.proposal.tests.test_applicant_identity_paths` | No description available |
@@ -140129,6 +140584,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`ReviewerSuggestionsTestMixin`](#reviewersuggestionstestmixin) | `waldur_mastermind.proposal.tests.test_proposal_reviewer_suggestions` | No description available |
 | [`EvaluatorRoleTestMixin`](#evaluatorroletestmixin) | `waldur_mastermind.proposal.tests.test_proposal_roles` | A call with a rapporteur role, picked from its panel members in an assignment... |
 | [`ProposalTeamMixin`](#proposalteammixin) | `waldur_mastermind.proposal.tests.test_proposal_team` | No description available |
+| [`ApplicantFormMixin`](#applicantformmixin) | `waldur_mastermind.proposal.tests.test_repeating_group` | No description available |
 | [`DeclineReasonTestMixin`](#declinereasontestmixin) | `waldur_mastermind.proposal.tests.test_review_decline_reason` | No description available |
 | [`ReviewRolesMixin`](#reviewrolesmixin) | `waldur_mastermind.proposal.tests.test_reviewer_pool_visibility` | No description available |
 | [`CallSetupMixin`](#callsetupmixin) | `waldur_mastermind.proposal.tests.test_reviewer_registry` | No description available |
@@ -140231,9 +140687,25 @@ Default permissions are IsAdminUser but should be overridden with app-specific p
 
 **Base classes:** `BaseChecklistMixin`
 
+### DependenciesInfoMixin
+
+**Module:** `waldur_core.checklist.serializers`
+
+**Description:**
+
+Serves a question's ``dependencies_info``: the conditions on other
+questions' answers that show it. Declare the field as a
+``SerializerMethodField``.
+
 ### LatestAnswerTestMixin
 
 **Module:** `waldur_core.checklist.tests.test_latest_answers`
+
+**Description:** No description available.
+
+### LayoutMixin
+
+**Module:** `waldur_core.checklist.tests.test_layout_elements`
 
 **Description:** No description available.
 
@@ -140242,6 +140714,17 @@ Default permissions are IsAdminUser but should be overridden with app-specific p
 **Module:** `waldur_core.checklist.tests.test_repeating_group`
 
 **Description:** No description available.
+
+### TopLevelRuleMixin
+
+**Module:** `waldur_core.checklist.tests.test_repeating_group`
+
+**Description:**
+
+A group whose required "Cores" column is shown only while the
+top-level question "Runs in parallel" is answered yes.
+
+**Base classes:** `RepeatingGroupMixin`
 
 ### ChecklistEditGuardMixin
 
@@ -141571,6 +142054,12 @@ another, set as its extra directory.
 
 **Description:** No description available.
 
+### MediaTestMixin
+
+**Module:** `waldur_mastermind.demo_presets.tests.test_media`
+
+**Description:** No description available.
+
 ### AudienceRulesMixin
 
 **Module:** `waldur_mastermind.feedback.serializers`
@@ -142042,6 +142531,15 @@ the first site alone.
 
 **Description:** No description available.
 
+### GuardedRevealMixin
+
+**Module:** `waldur_mastermind.marketplace.tests.test_reveal_reauthentication`
+
+**Description:**
+
+What holds for every reveal. A subclass names the secret, its owner,
+the reveal's URL and action, and how to make its stored value unreadable.
+
 ### ScopeHelperAgreementMixin
 
 **Module:** `waldur_mastermind.marketplace.tests.test_scope_helpers_by_permission`
@@ -142396,6 +142894,17 @@ The hook is looked up by name on the serializer and called with the parent
 Call. It keeps archived calls read-only across their nested-create surface
 (offerings / resource templates / workflow steps).
 
+### PoolRoundSerializerMixin
+
+**Module:** `waldur_mastermind.proposal.serializers`
+
+**Description:**
+
+The round of a pool invitation: on a call whose team is per round,
+every invitation is for one of its rounds; otherwise for the call.
+
+**Base classes:** `Serializer`
+
 ### _RoundStepChoiceMixin
 
 **Module:** `waldur_mastermind.proposal.serializers`
@@ -142564,6 +143073,12 @@ assignment step right after the administrative check.
 ### ProposalTeamMixin
 
 **Module:** `waldur_mastermind.proposal.tests.test_proposal_team`
+
+**Description:** No description available.
+
+### ApplicantFormMixin
+
+**Module:** `waldur_mastermind.proposal.tests.test_repeating_group`
 
 **Description:** No description available.
 
@@ -145343,7 +145858,7 @@ the account it was created for:
 
 ## Revealing it
 
-`GET /api/marketplace-offering-users/<uuid>/reveal_initial_password/` returns
+`POST /api/marketplace-offering-users/<uuid>/reveal_initial_password/` returns
 `{"password": "..."}` with `Cache-Control: no-store`, and logs
 `marketplace_offering_user_initial_password_revealed`. It answers `409` when
 nothing is stored or the value cannot be decrypted with the configured keys.
@@ -145352,8 +145867,9 @@ Only the offering user's own user reveals it, signed in as themselves:
 
 | Caller | Result |
 | --- | --- |
-| The member, with their API token or session | `200` |
-| The member, with an OIDC access token | `200` |
+| The member, with their API token or session, and a re-authentication grant | `200` |
+| The member, with their API token or session, and no grant | `401` challenge |
+| The member, with an OIDC access token | `200`, no grant needed |
 | The member, with a personal access token | `403`, whatever its scopes |
 | Staff impersonating the member | `403` |
 | Anyone else who can see the offering user: service provider, staff, support | `403` |
@@ -145372,9 +145888,27 @@ Only the offering user's own user reveals it, signed in as themselves:
   with the member's OIDC token can reveal the password. This is a deliberate
   choice, kept consistent with API keys.
 
-The reveal does not yet ask for step-up re-authentication, so a stolen session
-or API token is enough to read it. The API key reveal has the same gap; both are
-tracked in waldur/waldur-mastermind#1296.
+- **Step-up re-authentication.** The API token is what every sign-in returns,
+  so holding it or a session is not enough. The request needs a grant for the
+  `reveal_initial_password` action in the `X-Reauthentication-Grant` header
+  (see [Re-authentication](personal-access-tokens.md#re-authentication)), or
+  gets the `401` `reauthentication_required` challenge. Once used, the grant
+  keeps revealing initial passwords, and nothing else, until
+  `REAUTHENTICATION_REVEAL_REUSE_SECONDS` (default 600) after that first use;
+  every reveal is still logged, and `0` makes it single-use.
+  A member who signs in only through an identity provider, with no password or
+  passkey to confirm with, reveals without one, and the reveal is recorded as
+  `reauthentication_waived`. A password counts only while local sign-in
+  (`LOCAL_SIGNIN`) is enabled, so with it disabled such a member is waived even
+  if a password is set. A member who had a local credential and lost it is not
+  waived, nor is a service account. An OIDC access token cannot obtain a grant,
+  so it reveals without one, as for an API key. A reveal sent with no grant
+  gets the challenge without a `reauthentication_refused` event; a grant that
+  is not valid for it is recorded as refused (see
+  [Resource API keys](resource-api-keys.md#revealing-a-key-needs-re-authentication)).
+- **`POST`, not `GET`**, because a reveal is not a safe read: it writes an audit
+  event and hands out a live secret, which prefetchers, link scanners and
+  cross-site requests must not be able to trigger.
 
 ---
 
@@ -145997,14 +146531,14 @@ The `create`, `destroy`, `rotate`, and `set_network_acl` actions reject requests
 
 ### Re-authentication
 
-Creating a token, rotating one, and widening a token's network ACL (see [Network ACLs](#network-acls)) each need a re-authentication grant: proof that the user has just confirmed who they are, which holding their session or API token alone is not. Without a valid grant the request gets a 401 whose body has `"code": "reauthentication_required"`, the `action` the grant must be for, and the `methods` the user can confirm with.
+Creating a token, rotating one, and widening a token's network ACL (see [Network ACLs](#network-acls)) each need a re-authentication grant: proof that the user has just confirmed who they are, which holding their session or API token alone is not. Without a valid grant the request gets a 401 whose body has `"code": "reauthentication_required"`, the `action` the grant must be for, the `methods` the user can confirm with, and `reuse_seconds`: how long after its first use a grant for that action keeps working (0 when the first use uses it up), so a client knows whether to keep it.
 
 Get a grant for that action, then send it in the `X-Reauthentication-Grant` header of the request:
 
 - **Password:** `POST /api/reauthentication/password/` with `{"action": "<action>", "password": "<current password>"}`. The 201 response carries the `grant` and its `expires_at`.
 - **Passkey:** `POST /api/reauthentication/passkey/begin/` with `{"action": "<action>"}` returns a WebAuthn challenge; `POST /api/reauthentication/passkey/finish/` with the `action`, the `ceremony` and the signed `credential` returns the grant.
 
-The actions are `create_personal_access_token` (create and rotate) and `widen_personal_access_token_networks`. A grant is single-use, bound to the user and to one action, and expires after `REAUTHENTICATION_GRANT_LIFETIME_SECONDS`. A grant is neither issued nor accepted for a request that is not the user's own sign-in: staff impersonating the user, a personal access token and an OIDC access token get 403.
+The actions are `create_personal_access_token` (create and rotate) and `widen_personal_access_token_networks`. Revealing a resource API key (`reveal_api_key`) and an offering user's initial password (`reveal_initial_password`) take grants the same way; see [Resource API keys](resource-api-keys.md#revealing-a-key-needs-re-authentication) for which credentials reveal without one. A grant is single-use, bound to the user and to one action, and expires after `REAUTHENTICATION_GRANT_LIFETIME_SECONDS`. A reveal grant is the exception: once used, it keeps working for the same action until `REAUTHENTICATION_REVEAL_REUSE_SECONDS` after that first use. A grant is neither issued nor accepted for a request that is not the user's own sign-in: staff impersonating the user, a personal access token and an OIDC access token get 403 on the changes above. The reveals are the exception: a personal access token issued with `RESOURCE.REVEAL_API_KEY`, and an OIDC access token, reveal without a grant.
 
 A user who signs in only through an identity provider has no password or passkey to re-authenticate with: their account was registered through the provider, has no passkey, and either has no usable password or local sign-in (`LOCAL_SIGNIN`) is disabled. Until re-authentication through the identity provider exists, `create_personal_access_token` is waived for them — creating, rotating, and (for staff) creating a dedicated agent user go through without a grant, and each is recorded as a `reauthentication_waived` event. A token carrying `STAFF.ACCESS` or `SUPPORT.ACCESS` is never created or rotated under the waiver, so a stolen session cannot turn into a long-lived global credential; such users create a dedicated agent user instead. Widening a token's networks is not waived.
 
@@ -152539,8 +153073,10 @@ inference offering that is not enough: usage cannot be attributed to a person, a
 single key cannot be limited, and a leaked key can only be rotated. So a key may
 carry an **assignee**, and then only that person can reveal it. Staff and
 support are no exception: a revealed key is a working credential that spends
-against its holder's limit, so neither reads one directly. Staff who need a key
-impersonate a user who may reveal it, and the audit event names them.
+against its holder's limit, so neither reads one directly, and a reveal while
+impersonating a user is refused. Signed in with the API token or a session, a
+reveal also needs step-up re-authentication (see [Revealing a key needs
+re-authentication](#revealing-a-key-needs-re-authentication)).
 
 **A resource under per-key management starts with no keys.** Where the offering
 manages keys one by one (`enable_api_key_provisioning`, below) and the agent's
@@ -153140,21 +153676,22 @@ Consumer side. The actions marked *governance* need the offering's
   provider-org member, who can reach the write actions, holds no such role. Staff
   and support are held to the same rules: `is_staff` and a site-wide grant of
   the permission do not count, only a role on the project or its organization
-  does. Staff reveal any other key by impersonating its assignee or, for an
-  unassigned key, a member who may. A personal access token reveals a key only
+  does, and a reveal while impersonating a user is refused with `403`. Signed in
+  with the API token or a session, the request also needs a re-authentication
+  grant (see [Revealing a key needs
+  re-authentication](#revealing-a-key-needs-re-authentication)). A personal
+  access token reveals a key only
   when it carries `RESOURCE.REVEAL_API_KEY` and is unbound or bound to the key's
   resource, project or organization (not its offering or service provider), and
   its user is then held to the rules above; any other token gets
-  `403`, the assignee's own included. An OIDC
-  access token is admitted: with `OIDC_ACCESS_TOKEN_ENABLED` it is what HomePort
+  `403`, the assignee's own included. A token admitted needs no grant. An OIDC
+  access token is admitted, without a grant: with `OIDC_ACCESS_TOKEN_ENABLED` it is what HomePort
   itself signs in with, and Waldur does not yet tell it from a token issued to
   another client of the identity provider. Only an `OK` key is revealed — a transitional
   or paused key's stored value may not match the gateway. **Audited** — each
   reveal emits the `marketplace_resource_api_key_revealed` event identifying
-  the key. Under impersonation it reads "… has been revealed to *user*,
-  impersonated by *staff*", and its context carries `user_impersonator_uuid`
-  and `user_impersonator_username`. Staff and support still list every key and
-  read its details, without the secret.
+  the key. Staff and support still list every key and read its details,
+  without the secret.
 - `POST /{uuid}/rotate/` — the `rotate` command. Available on every backend,
   and to the key's assignee as well as to whoever holds
   `RESOURCE.MANAGE_CONSUMER_API_KEY`.
@@ -153349,6 +153886,59 @@ token, so no existing token gains it.
 
 A token bound to organizations, projects, offerings or resources lists only the
 keys of resources its bindings reach, as it does resources themselves.
+
+### Revealing a key needs re-authentication {#revealing-a-key-needs-re-authentication}
+
+A key works outside Waldur, and the API token is what every sign-in returns, so
+holding the token or a session proves nothing about who is asking. A reveal
+made with either needs a re-authentication grant for the `reveal_api_key`
+action in the `X-Reauthentication-Grant` header, as creating a personal access
+token does (see [Re-authentication](personal-access-tokens.md#re-authentication)).
+Without a valid one the request gets the `401` `reauthentication_required`
+challenge and nothing is revealed. HomePort shows its "Confirm it's you"
+dialog on the challenge and retries with the grant.
+
+Unlike the grants for account changes, a `reveal_api_key` grant is not used up
+by its first reveal. From that first use it reveals the user's keys, any of
+them and nothing else, until `REAUTHENTICATION_REVEAL_REUSE_SECONDS` (default
+600) have passed. The window is fixed: reusing the grant does not extend it.
+So a user who reloads the inference playground, or reveals a second key, is
+not asked again within ten minutes, and each reveal is still logged with the
+grant's `reauthentication_grant_used` event. A grant for `reveal_initial_password`
+never reveals a key, nor the other way round. Set the window to `0` to make
+reveal grants single-use, so each reveal asks again.
+
+| Caller | Grant needed |
+| --- | --- |
+| API token or session | Yes |
+| Personal access token issued with `RESOURCE.REVEAL_API_KEY` | No: creating it needed one |
+| OIDC access token (`OIDC_ACCESS_TOKEN_ENABLED`) | No: it cannot obtain one |
+| Staff impersonating a user | Refused with `403`, with or without one |
+
+A user who signs in only through an identity provider, and so has no password
+or passkey to confirm with, reveals without a grant, and each such reveal is
+recorded as `reauthentication_waived`. The rules are those of the token
+actions (see
+[Re-authentication](personal-access-tokens.md#re-authentication)):
+
+- the account was registered through the provider and has no passkey;
+- a password counts only while local sign-in (`LOCAL_SIGNIN`) is enabled, so
+  with local sign-in disabled such a user is waived even if a password is set;
+- an account that had a local credential and lost it is not waived, nor is a
+  service account, which single sign-on may still sign someone in to.
+
+The deprecated `GET` is guarded as `POST` is.
+
+A reveal sent with no grant gets the challenge without a
+`reauthentication_refused` event. HomePort sends a kept grant only once the
+first request is challenged, so each reuse begins with such a request, and
+recording it would fill the user's log with refusals that never happened. A
+grant that is not valid for the reveal is recorded as refused, and so is a
+reveal by a user with no method to confirm with who is not waived.
+
+The S3 bucket browser signs its requests with the key's stored secret and asks
+for no grant: it never returns the secret, but it uses it on the caller's
+behalf.
 
 ### Upgrading from `RESOURCE.MANAGE_USERS`
 
@@ -156458,6 +157048,16 @@ Example configurations:
 - Last ~1/3 of reminders → `high` urgency
 
 **Note**: One action is created per resource and updated as it moves through milestones (no duplicates)
+
+### Reminder Emails
+
+The same per-offering schedule also drives the `marketplace.notification_about_resource_ending` email, which the daily `notification_about_resource_ending` task sends to the resource's project users. The email is off by default; enable the notification to send it. For each resource, the email uses the first of these that names any days:
+
+1. The offering's `plugin_options.resource_expiration_reminders`
+2. The `RESOURCE_ENDING_EMAIL_REMINDERS` setting (default `[7, 1]`)
+3. 7 days and 1 day before the end
+
+The email does not use `USER_ACTIONS_DEFAULT_EXPIRATION_REMINDERS`, and the dashboard does not use `RESOURCE_ENDING_EMAIL_REMINDERS`. To give both the same deployment-wide schedule, set both settings to the same list. `RESOURCE_ENDING_EMAIL_REMINDERS` takes whole days from 1 to 3650, at most 10 of them, and a change takes effect on the next daily run. Every day on the schedule emails each project user once per resource.
 
 ## Creating Custom Providers
 
@@ -164670,7 +165270,7 @@ waldur-cli marketplace offering list [OPTIONS]
 | --- | --- | --- |
 | `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `accessible` (boolean), `accessible_via_calls` (boolean), `allowed_customer_uuid` (string), `attributes` (string), `billable` (boolean), `can_create_offering_user` (boolean), `category_group_uuid` (string), `category_uuid` (string), `collapse_child_offerings` (boolean), `consumer_customer_uuid` (string), `created` (string), `created_before` (string), `customer` (string), `customer_uuid` (string), `description` (string), `has_active_terms_of_service` (boolean), `has_terms_of_service` (boolean), `keyword` (string), `modified` (string), `modified_before` (string), `name` (string), `name_exact` (string), `offering_group_uuid` (string), `open_for_proposals` (boolean), `organization_group_uuid` (string), `parent_uuid` (string), `project_uuid` (string), `query` (string), `resource_customer_uuid` (string), `resource_project_uuid` (string), `scope_uuid` (string), `service_manager_uuid` (string), `shared` (boolean), `slug` (string), `state` (string), `tag` (string), `tag_name` (string), `tag_names_and` (string), `tags_and` (string), `type` (string), `user_has_consent` (boolean), `user_has_offering_user` (boolean), `uuid_list` (string). |
 | `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: access_url, account_settings, agent_configuration, aggregated_offering_count, attributes, backend_id, backend_metadata, billable, billing_mode_components, billing_period_applies, billing_type_classification, can_update_integration, can_update_options, category, category_title, category_uuid, citation_count, compliance_checklist, compliance_checklist_details, components, config_drive_default, country, created, customer, customer_name, customer_uuid, datacite_doi, default_access_subnets, description, documentation_url, effective_available_limits, endpoints, files, full_description, getting_started, has_compliance_requirements, helpdesk_url, image, integration_guide, is_accessible, latitude, longitude, name, offering_group, offering_group_title, offering_group_uuid, open_for_proposals, options, order_count, organization_groups, parent_description, parent_name, parent_uuid, partitions, paused_reason, plans, plugin_options, privacy_policy_link, profile_name, profile_uuid, project, project_name, project_uuid, promotion_campaigns, qos_profiles, quotas, resource_options, scope, scope_error_message, scope_name, scope_resource, scope_resource_name, scope_resource_uuid, scope_state, scope_uuid, screenshots, secret_options, service_attributes, shared, slug, software_catalogs, state, supplier_details, tags, thumbnail, total_cost, total_cost_estimated, total_customers, type, url, user_has_consent, user_has_offering_user, uuid, vendor_details. |
-| `--order FIELDS` | string | Sort server-side (comma-separated, `-` prefix for descending). Valid: -created, -name, -state, -total_cost, -total_cost_estimated, -total_customers, -type, created, name, state, total_cost, total_cost_estimated, total_customers, type. |
+| `--order FIELDS` | string | Sort server-side (comma-separated, `-` prefix for descending). Valid: -created, -name, -state, -type, created, name, state, type. |
 | `--jmespath EXPR` | string | Reshape the already-fetched result client-side (https://jmespath.org). |
 | `--limit N` | integer | Stop after this many items. |
 | `--format FORMAT` | string | table, json, tsv, toon, or ndjson. |
