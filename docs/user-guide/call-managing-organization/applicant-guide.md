@@ -190,6 +190,22 @@ dates, file uploads, confirmations and more (see
 **conditional**: answering one may reveal a follow-up, flagged with a
 *Shown based on: …* hint naming the answer that triggered it.
 
+A question may also hold your answer to limits, which the form states next to
+it:
+
+- **How many options or files**: such as *Choose 1 to 2 options* or *Upload
+  at least 2 files*. A question below its minimum still counts as unanswered,
+  though you can save the draft.
+- **Pages of a PDF**: an upload hint such as *PDF, max. 3 pages*. A longer
+  file is refused when you save, with a message naming it.
+- **Rules across the rows of a table**: a column may have a total, such as
+  shares adding up to 100%, shown under the rows as you type, or answers that
+  may not repeat from row to row. A row that repeats an answer is flagged in
+  its cell.
+
+Web links in a question's guidance open in a new tab, so your unsaved answers
+stay in the form.
+
 ### Project team
 
 Expand **Project team** to add colleagues who should have access to the resulting
