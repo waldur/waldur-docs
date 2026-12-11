@@ -26,7 +26,7 @@ Checklists in Waldur serve multiple purposes:
 
 ## Supported question types
 
-Waldur supports 18 question types for building forms:
+Waldur supports 19 question types for building forms:
 
 | Question Type | Description | Validation |
 |---|---|---|
@@ -49,6 +49,10 @@ Waldur supports 18 question types for building forms:
 | **Likert** | Agreement scale with labelled ends | 3, 5 or 7 points; optional N/A |
 | **Rich text** | Formatted long text | Optional character limit |
 | **Repeating group** | A block of questions answered once per row | Optional minimum and maximum rows |
+
+The forms of a call can also hold three layout elements, which take no answer:
+**Title**, **Instructions** and **Section**. See
+[Titles, instructions and sections](#titles-instructions-and-sections).
 
 ## Repeating groups
 
@@ -94,6 +98,55 @@ The proposal page shows a submitted group as a table:
 Reviews, workflow step answers and exports show a group's answer one line per
 row, each cell as *question: answer*. Exporting a call carries its groups and
 their questions with it.
+
+## Titles, instructions and sections
+
+A long applicant or evaluation form reads better in parts. Three elements lay
+it out without asking anything:
+
+| Element | Shows |
+|---|---|
+| **Title** | A heading |
+| **Instructions** | A block of text, such as how to fill in the next questions |
+| **Section** | A heading with the questions placed in it below it |
+
+They are offered in the forms of calls: the applicant form (proposal
+compliance) and workflow step forms. Add them as questions of these types. The
+title, the instructions or the section name is the question text, and **User
+guidance** appears below it.
+
+![A form laid out with a title, instructions and sections](../img/layout-elements-applicant-form.png)
+
+To put a question in a section, add the section first, then choose it under
+**Section** when you add or edit the question. The field appears once the form
+has a section. A section's questions are shown together under its heading, in
+their question order, wherever the section stands in the form. Titles and
+instructions can be placed in a section too, and so can a repeating group: its
+own questions follow it there. Sections cannot be placed inside other sections.
+
+![Choosing the section a question is shown under](../img/layout-elements-section-picker.png)
+
+Layout elements are never answered, so:
+
+- they cannot be required, trigger a review, or show guidance for an answer;
+- they do not count towards the completion percentage, and never block
+  submitting a proposal or completing a step;
+- no question can be shown or hidden based on them.
+
+A layout element can itself be shown or hidden based on other questions. A
+hidden section hides its questions too: a required question in a hidden section
+no longer has to be answered. A section cannot depend, directly or through
+other questions, on a question inside it.
+
+The compliance answers on a proposal, as call managers and reviewers read them,
+keep the form's titles and sections as headings. Instructions are left out
+there, and so are headings with no answers under them and questions hidden by
+the applicant's other answers.
+
+A workflow step's form keeps its layout elements when it is read-only. Question
+counts, evaluation exports and contributors' submitted answers leave them out.
+Exporting a call carries them with it, and keeps which section each question is
+in.
 
 ## File upload configuration
 
