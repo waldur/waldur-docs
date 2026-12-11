@@ -373,9 +373,14 @@ responding to: the reviews and the evaluators' questions the call lists for
 the step. Reviews appear without the reviewers' names or their private
 comments.
 
-Fill in the response form, click **Save answers**, then **Submit response**.
-You are asked to confirm, as a response cannot be changed afterwards. Any of the proposal's managers
-can submit the response; the whole team reads it once it is submitted.
+Fill in the response form and click **Submit response**. You are asked to
+confirm, as a response cannot be changed afterwards; the answers in the form
+are saved with it. If an answer is refused, the response is not submitted and
+the form shows what to correct. **Save answers** keeps a draft without
+submitting, and leaving the page with answers not saved asks first. Any of the
+proposal's managers can submit the response; the whole team reads it once it
+is submitted. A response submitted with nothing in the form reads *Submitted
+without a response*.
 
 ![Responding to the reviews](../img/applicant-response-to-reviews.png)
 
