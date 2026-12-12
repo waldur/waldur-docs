@@ -93,6 +93,10 @@ organise your workload:
 
 ![The Tasks tab of My reviews](../img/reviewer-tasks.png)
 
+**Calendar feed**, above the task list, gives you a link to subscribe to in your own
+calendar app: the due dates of the steps you take part in, across your calls. See
+[Your calendar feed](call-calendar.md#your-calendar-feed).
+
 The reviewer tabs appear once you review for a call — you hold a reviewer or
 panel member role, or have been invited to a pool or assigned a review. Without
 them the page shows **Tasks** alone.

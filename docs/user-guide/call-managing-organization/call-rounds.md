@@ -32,6 +32,10 @@ the round's lifecycle actions, and **Delete**.
 A round only schedules submission, review and allocation. How many reviewers a
 proposal needs, the minimum score, who decides and when resources are allocated
 are set on the call's [workflow steps](workflow-configuration.md#per-step-settings).
+When each step is due in a round, on the organization's working calendar, is the
+round's [schedule](working-calendar.md#a-rounds-schedule), which can be adjusted for
+one round alone; the call's **Calendar** tab shows its dates by month (see
+[Call calendar and calendar feed](call-calendar.md)).
 
 A round can only be deleted while it has **no proposals at all**, in any state —
 drafts, and rejected or cancelled proposals, included. Deleting a round would
