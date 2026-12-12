@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-12T09:18:50.278370Z
+Generated: 2026-12-12T17:55:56.061947Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -17033,6 +17033,20 @@ the log row after the send returns, so a message the relay refuses raises first 
 logged. `sendtestemail` uses Django's own send path and never appears here either. Browse the log
 under **Support → Email logs** in the UI, or query `/api/email-logs/` directly. Each entry carries
 the subject, body and recipient list.
+
+Support users can read the log, so it does not keep what would let them act as the recipient. In
+the mails that carry a secret, the log shows `[removed]` where the message had it:
+
+- a generated password;
+- an invitation link;
+- the links that approve or reject a requested invitation;
+- an email verification link;
+- a reviewer pool invitation link;
+- a support feedback link;
+- a chat unsubscribe link.
+
+The message itself goes out unchanged. Log entries written before this was in place were cleaned
+when the database was upgraded.
 
 An empty log therefore has two readings, and the worker logs distinguish them: SMTP errors there
 mean the transport is at fault; silence means no message was ever generated — go back to
