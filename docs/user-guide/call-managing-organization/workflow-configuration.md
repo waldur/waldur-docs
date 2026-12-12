@@ -120,7 +120,7 @@ Every step has these settings:
 | **Step enabled** | A disabled step is skipped by proposals submitted while it is disabled. |
 | **Outcomes** | The step's outcome set (see [Step kinds](#step-kinds)). |
 | **On a negative outcome** | Shown when the outcome set has a negative outcome: **Reject the proposal** (default), **Cancel the proposal**, or **Continue to the next step**. |
-| **Estimated duration (days)** | Deadline for completing the step. Optional — when unset, the step has no deadline. |
+| **Estimated duration (days)** | Deadline for completing the step. Optional — when unset, the step has no deadline. Counts working days when the organization's [working calendar](working-calendar.md) does, and a round can give the step its own duration or a fixed due date (see [A round's schedule](working-calendar.md#a-rounds-schedule)). |
 | **Responsible role** | Who completes the step: Call manager, Offering manager, Reviewer, Panel member, **Panel chair or vice-chair** (marked on the call's **Team** tab), Applicant, or the holders of an **Evaluator role** of the call (pick the role in the field that appears). |
 | **Transition mode options** | **Advance immediately on completion** moves to the next step as soon as the step is completed; **Hold for manual advance** parks the proposal so a manager advances it explicitly. |
 | **Checklist**, **Checklist required** | An evaluation form for the step, and whether it must be answered before the step can be completed. |
@@ -362,6 +362,11 @@ When the last enabled step completes with a positive outcome, the proposal is **
 A contribution has its own status: **Pending**, **In progress**, **Submitted**, **Declined**, **Withdrawn** (withdrawn by a call manager, or closed when the step was decided or the contributor joined the applicant team), **Expired** (the step ended before it was submitted) or **Paused** (while the step runs, its contributor no longer holds the role or has a conflict of interest; it comes back if they regain their standing).
 
 ### Deadline handling
+
+A step's deadline comes from the round's schedule: its duration counted on the
+organization's [working calendar](working-calendar.md), or a fixed due date set for
+the round. With working days counted, a deadline falls at the end of a working day in
+the organization's time zone.
 
 Deadlines are enforced automatically. An hourly job checks active steps against their deadlines:
 

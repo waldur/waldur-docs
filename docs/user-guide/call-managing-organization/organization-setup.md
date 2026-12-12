@@ -33,11 +33,15 @@ limit on how many proposals one applicant may hold with the organisation.
       - Click **Add** to confirm the assignment
 
 Once the organisation manages calls, its **Call management** tab has the sections
-**Dashboard**, **Calls**, **Proposals**, **Reviews**, **Reports** and **Team** (see
-[Dashboards and reports](dashboards-and-reports.md)). An owner without a call role lands on
+**Dashboard**, **Calls**, **Proposals**, **Reviews**, **Reports**, **Team** and
+**Working calendar** (see [Dashboards and reports](dashboards-and-reports.md)). An owner without a call role lands on
 **Calls** and does not see **Dashboard** or **Reports**. On deployments that run their calls
 outside Waldur (the `marketplace.call_only` feature), **Proposals**, **Reviews** and **Reports**
 are not shown.
+Owners also choose whether the organization's calls count deadlines in working days, on
+the **Working calendar** tab of **Call management** (see
+[Working calendar and round schedule](working-calendar.md)).
+
 Continue with [Creating and configuring a call](creating-a-call.md).
 
 ## Limiting proposals per applicant
