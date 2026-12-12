@@ -265,6 +265,20 @@ logged. `sendtestemail` uses Django's own send path and never appears here eithe
 under **Support → Email logs** in the UI, or query `/api/email-logs/` directly. Each entry carries
 the subject, body and recipient list.
 
+Support users can read the log, so it does not keep what would let them act as the recipient. In
+the mails that carry a secret, the log shows `[removed]` where the message had it:
+
+- a generated password;
+- an invitation link;
+- the links that approve or reject a requested invitation;
+- an email verification link;
+- a reviewer pool invitation link;
+- a support feedback link;
+- a chat unsubscribe link.
+
+The message itself goes out unchanged. Log entries written before this was in place were cleaned
+when the database was upgraded.
+
 An empty log therefore has two readings, and the worker logs distinguish them: SMTP errors there
 mean the transport is at fault; silence means no message was ever generated — go back to
 [Enabling notifications](#3-enabling-notifications).
