@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-12T03:04:01.007716Z
+Generated: 2026-12-12T09:18:50.278370Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -14206,13 +14206,13 @@ Options for docker client. See also: <https://docker-py.readthedocs.io/en/stable
 
 **Default value:** {'mem_limit': '512m'}
 
-Options for docker runtime. See also: <https://docker-py.readthedocs.io/en/stable/containers.html#docker.models.containers.ContainerCollection.run>
+Options for the script containers, passed to docker-py's containers.create: <https://docker-py.readthedocs.io/en/stable/containers.html#docker.models.containers.ContainerCollection.create>. remove, detach, stdout, stderr, stream and auto_remove are ignored. read_only is not supported: the script is copied into the container before it starts.
 
 #### DOCKER_SCRIPT_DIR
 
 **Type:** str
 
-Path to folder on executor machine where to create temporary submission scripts. If None, uses OS-dependent location. OS X users, see <https://github.com/docker/for-mac/issues/1532>
+Not used: scripts are copied into their container. Kept so that existing configuration stays valid.
 
 #### DOCKER_REMOVE_CONTAINER
 
@@ -14236,7 +14236,7 @@ Key is command to execute script, value is a dictionary of image name and comman
 
 **Default value:** waldur-docker-compose_waldur_script_launchzone
 
-A name of the shared volume to store scripts
+Not used: scripts are copied into their container rather than shared through a volume. Kept so that existing configuration stays valid.
 
 #### K8S_NAMESPACE
 
@@ -14261,6 +14261,22 @@ Path to Kubernetes configuration file
 **Default value:** 1800
 
 Timeout for execution of one Kubernetes job in seconds
+
+#### K8S_JOB_EPHEMERAL_STORAGE_LIMIT
+
+**Type:** str
+
+**Default value:** 1Gi
+
+Local disk a script Job may use: its writable layer, logs and scratch files, as a Kubernetes quantity such as 1Gi. The kubelet evicts a pod that exceeds it, and the order fails. Empty means no limit.
+
+#### SCRIPT_PULL_MIN_INTERVAL
+
+**Type:** int
+
+**Default value:** 300
+
+Seconds a user must wait after requesting a pull of a script offering's resource before requesting another one. 0 turns the limit off.
 
 ### Notifications
 
@@ -82783,6 +82799,26 @@ model.
 | `resources.resource_api_keys` | `api_keys.resource_api_keys` | whether a resource has API keys, and how many per state |
 | `api_keys.agent_commands` | `site_agent.api_key_commands` | carrying a command on an API key to the agents, and whether one received it |
 
+Before adding a `hooks` slot for a question about a provider app, look for an
+existing contract that already carries it, named for the concept rather than
+the vendor:
+
+- what an offering type declares about itself is in its `plugins.PluginSpec`:
+  `usage.utils` reads the components stored in MB (`Component.factor` 1024)
+  from the OpenStack tenant type's spec;
+- what an external user directory knows is `waldur_core.users`'
+  `ExternalProfileProvider`: its `get_username` answers an offering whose
+  username policy follows the directory. The `waldur.users.E001` check fails
+  when the directory app is installed but did not register it.
+
+A question that only one domain asks of an app above the marketplace is a
+`Slot` in that domain, typed with a `Protocol` and frozen dataclasses, not a
+kernel hook: the domain lists it in its own `SLOTS`, and `marketplace.checks.SLOTS`
+adds those to the kernel's for `waldur.marketplace.E001`.
+`catalog.options.k8s_sites.site_infrastructure` (a site's flavors and a VPC's
+networks for the Kubernetes site checks) is answered by
+`marketplace_openstack.k8s_site_infrastructure`.
+
 **Domain events.** The upstream domain publishes a frozen dataclass with
 `waldur_core.core.events.publish(event)`, and the downstream one subscribes in
 `ready()` in one of two tiers:
@@ -82862,6 +82898,28 @@ composed class: it is the one routed, and the base lacks the domain actions.
 
 A new action goes into the mixin of the domain it acts on, or into the base
 when it acts on the base domain's object alone.
+
+An app above the marketplace (a provider integration, `waldur_pid`) can't be
+composed in the app shell, because the shell doesn't import it. It mounts its
+views and admin actions itself, and the marketplace names none of them:
+
+- **Admin actions**: the app's `admin.py` defines them and a function that
+  gets the registered admin with `admin.site.get_model_admin(model)` and
+  extends its `actions`, or `extra_actions` on `ResourceAdmin`, the list-page
+  buttons. The app's `ready()` calls that function: `django.contrib.admin`
+  precedes every app, so autodiscovery has registered all admins by then,
+  whatever the order of the apps after it. Importing the marketplace admin at
+  module level instead loads it, and the serializers it imports, out of turn,
+  which reorders fields that `pre_serializer_fields` receivers add.
+  `waldur_pid.admin` adds the DataCite actions to the offering admin.
+  `marketplace_openstack.admin` adds "Restore OpenStack limits" and the
+  lost-instances button to the resource admin. An `ExecutorAdminAction` added
+  as an object is named by `name=`, for example `RestoreLimits(name="restore_limits")`.
+- **Routes**: the app registers its own viewset on the marketplace prefix with
+  a basename of its own. `waldur_openstack.instance_reports.OpenStackInstanceReportViewSet`
+  serves `/api/marketplace-stats/openstack_instances/` and
+  `openstack_instances_aggregate/` next to `stats.views.StatsViewSet`.
+  Paths, operation ids and schema components don't change.
 
 **Serializer fields from another domain.** An offering's detail serializers
 show data other domains own (`software_catalogs`, `partitions`,
@@ -83754,12 +83812,34 @@ that may create chat rooms). Once the load is done it queues a member sync for
 each room it kept, which invites whoever the new data adds. A room the import
 has only started to create, with `MATRIX_AUTO_CREATE_PROJECT_ROOMS`, gives way
 to the kept one; a room of the project's own on the homeserver is kept instead.
-Records without a counterpart in the new data are dropped, as before, also by
-a load that keeps the users (`--skip-users`).
+
+The account of a user, or the room of a project, that the new data does not
+have is parked until a later load brings that username or project back; accounts
+are stored encrypted. So after switching to another preset and back, the demo
+users have their accounts, rooms and messages again.
+
+While Matrix chat is enabled, a load with cleanup then creates a room for every
+project that has none, as `waldur provision_matrix_rooms` does, and the room
+invites the project's members. To show how a room is created, create a project
+first: with `MATRIX_AUTO_CREATE_PROJECT_ROOMS` off, it has no room. A load with
+`--no-cleanup` creates no rooms, as the database may hold projects that are not
+the demo's.
+
+A demo account is in a chat only through a role on a project, or as the owner
+of an organization that has one; `ShippedPresetsTest` checks that every account
+of a built-in preset has either. For accounts that should not see any of the
+preset's projects, such as call reviewers,
+`python scripts/add_demo_chat_project.py <preset>.json` adds an empty "Demo
+chat" project with them as members.
+
+With Matrix single sign-on, a demo user who had no Matrix account before the
+load joins their projects' rooms when they first sign in through the identity
+provider, as Waldur gives nobody an account before that.
 
 A load sends no notifications, publishes no messages to site agents and
-queues no billing tasks; the only thing it queues, once it is done, is the
-member sync of the Matrix rooms it kept. It fails if the cleanup cannot delete everything,
+queues no billing tasks; the only things it queues, once it is done, are the
+member sync of the Matrix rooms it kept and the creation of the missing ones.
+It fails if the cleanup cannot delete everything,
 rather than importing over a half-cleaned database.
 
 After loading, the command displays user credentials:
@@ -102055,6 +102135,100 @@ structural changes before activation wherever you can — see
 
 ---
 
+### Call calendar and calendar feed
+<!-- Source: docs/user-guide/call-managing-organization/call-calendar.md -->
+
+# Call calendar and calendar feed
+
+A call's dates (rounds opening, cut-offs, every step's due date and the decision
+dates) can be read on a month calendar in the portal, and followed in the calendar
+app you already use through a personal calendar feed.
+
+## The call's calendar
+
+**Available to:** the call's team (those who configure the call), staff and support
+
+Open the call and its **Calendar** tab, next to **Rounds**.
+
+[Image: A call's calendar for December, with the cut-off and the holidays shaded]
+
+The month shows:
+
+- **Round opens**, **Cut-off** and **Decision due** on the round's dates, at their
+  time;
+- ***step* due** on the day each step of the round is due, as the
+  [round's schedule](working-calendar.md#a-rounds-schedule) plans it;
+- the **days off** of the [working calendar](working-calendar.md) shaded: weekends,
+  public holidays, the organization's closures and the call's own days off. Hover a
+  shaded day for its name.
+
+A step due after the round's decision date is marked with ⚠. Days and times are
+those of the organization's time zone, which the note under the month names.
+
+Use the arrows beside the month's name to move through the months, and **Today**
+to come back to the current one. When the call has more than one round, the round
+selector shows one round or **All rounds**; with all of them, each entry names its
+round.
+
+[Image: The following month, with the steps' due dates after the holidays]
+
+The panel, reviewers and applicants do not see the calendar: it shows the call's
+whole plan. They follow the dates of their own work through the calendar feed.
+
+## Your calendar feed
+
+**Available to:** everyone who manages a call or takes part in one
+
+The **Calendar feed** button, on the call's **Calendar** tab and on the **Tasks** tab
+of **My reviews** (**My tasks** for those without a reviewer role), opens your
+personal feed: a link a calendar app subscribes to.
+There is one link per person, across all of their calls.
+
+[Image: The Calendar feed button on the Tasks tab]
+
+The feed holds:
+
+- for the calls you manage: their rounds' dates and every step's due date, linked
+  to the call's page;
+- for the calls where you take part in a step, for example as a reviewer or a panel
+  member: the due dates of those steps, linked to your reviews.
+
+It has no proposals, no applicants and no scores, only dates. Rounds that have
+closed or whose cut-off was more than a year ago, and archived calls, are left out.
+
+### Making the link
+
+1. Click **Calendar feed**, then **Make a link**.
+2. Copy the **Calendar link** with **Copy link**. It is shown only this once.
+3. In your calendar app, add a calendar **from a URL** (it may be called
+   *subscribe*, *add by URL* or *internet calendar*) and paste the link.
+
+[Image: A new calendar link, shown once]
+
+Calendar apps fetch a subscribed calendar on their own schedule, from every few
+minutes to once a day, so a change in the portal reaches them with that delay.
+
+!!! warning
+    Anyone who has the link can read the dates of your calls, without signing in.
+    Keep it to yourself, as you would a password.
+
+### Replacing or revoking the link
+
+When you open **Calendar feed** again, it shows when the link was made and, once a
+calendar app has read it, when one last did, but not the link itself.
+
+[Image: An active calendar feed]
+
+- **Replace link** makes a new link and stops the old one. Use it when the link
+  may have been seen by someone else, or when you lost it: calendars subscribed to
+  the old link stop receiving updates until you subscribe them to the new one.
+- **Revoke** stops the link without making a new one.
+
+Both ask for confirmation first. A feed also stops when your account is
+deactivated.
+
+---
+
 ### Running the evaluation
 <!-- Source: docs/user-guide/call-managing-organization/call-manager-workflow.md -->
 
@@ -102471,6 +102645,10 @@ the round's lifecycle actions, and **Delete**.
 A round only schedules submission, review and allocation. How many reviewers a
 proposal needs, the minimum score, who decides and when resources are allocated
 are set on the call's [workflow steps](workflow-configuration.md#per-step-settings).
+When each step is due in a round, on the organization's working calendar, is the
+round's [schedule](working-calendar.md#a-rounds-schedule), which can be adjusted for
+one round alone; the call's **Calendar** tab shows its dates by month (see
+[Call calendar and calendar feed](call-calendar.md)).
 
 A round can only be deleted while it has **no proposals at all**, in any state —
 drafts, and rejected or cancelled proposals, included. Deleting a round would
@@ -104003,11 +104181,15 @@ limit on how many proposals one applicant may hold with the organisation.
       - Click **Add** to confirm the assignment
 
 Once the organisation manages calls, its **Call management** tab has the sections
-**Dashboard**, **Calls**, **Proposals**, **Reviews**, **Reports** and **Team** (see
-[Dashboards and reports](dashboards-and-reports.md)). An owner without a call role lands on
+**Dashboard**, **Calls**, **Proposals**, **Reviews**, **Reports**, **Team** and
+**Working calendar** (see [Dashboards and reports](dashboards-and-reports.md)). An owner without a call role lands on
 **Calls** and does not see **Dashboard** or **Reports**. On deployments that run their calls
 outside Waldur (the `marketplace.call_only` feature), **Proposals**, **Reviews** and **Reports**
 are not shown.
+Owners also choose whether the organization's calls count deadlines in working days, on
+the **Working calendar** tab of **Call management** (see
+[Working calendar and round schedule](working-calendar.md)).
+
 Continue with [Creating and configuring a call](creating-a-call.md).
 
 ## Limiting proposals per applicant
@@ -104763,6 +104945,10 @@ organise your workload:
 | **Calls** | Calls whose reviewer pool you have joined and, under **My panels**, the panels you chair or sit on, with their evaluation sheets (see [Panel evaluation sheets](data-export.md)) to download |
 
 [Image: The Tasks tab of My reviews]
+
+**Calendar feed**, above the task list, gives you a link to subscribe to in your own
+calendar app: the due dates of the steps you take part in, across your calls. See
+[Your calendar feed](call-calendar.md#your-calendar-feed).
 
 The reviewer tabs appear once you review for a call — you hold a reviewer or
 panel member role, or have been invited to a pool or assigned a review. Without
@@ -105864,7 +106050,7 @@ Every step has these settings:
 | **Step enabled** | A disabled step is skipped by proposals submitted while it is disabled. |
 | **Outcomes** | The step's outcome set (see [Step kinds](#step-kinds)). |
 | **On a negative outcome** | Shown when the outcome set has a negative outcome: **Reject the proposal** (default), **Cancel the proposal**, or **Continue to the next step**. |
-| **Estimated duration (days)** | Deadline for completing the step. Optional — when unset, the step has no deadline. |
+| **Estimated duration (days)** | Deadline for completing the step. Optional — when unset, the step has no deadline. Counts working days when the organization's [working calendar](working-calendar.md) does, and a round can give the step its own duration or a fixed due date (see [A round's schedule](working-calendar.md#a-rounds-schedule)). |
 | **Responsible role** | Who completes the step: Call manager, Offering manager, Reviewer, Panel member, **Panel chair or vice-chair** (marked on the call's **Team** tab), Applicant, or the holders of an **Evaluator role** of the call (pick the role in the field that appears). |
 | **Transition mode options** | **Advance immediately on completion** moves to the next step as soon as the step is completed; **Hold for manual advance** parks the proposal so a manager advances it explicitly. |
 | **Checklist**, **Checklist required** | An evaluation form for the step, and whether it must be answered before the step can be completed. |
@@ -106107,6 +106293,11 @@ A contribution has its own status: **Pending**, **In progress**, **Submitted**, 
 
 ### Deadline handling
 
+A step's deadline comes from the round's schedule: its duration counted on the
+organization's [working calendar](working-calendar.md), or a fixed due date set for
+the round. With working days counted, a deadline falls at the end of a working day in
+the organization's time zone.
+
 Deadlines are enforced automatically. An hourly job checks active steps against their deadlines:
 
 - When a step's deadline passes, the step is marked **Overdue** and records an **Expired** outcome
@@ -106156,6 +106347,146 @@ The **Checklist required** toggle controls how strictly the checklist is enforce
 A technical-assessment checklist, for example, pairs a single-select decision question with a free-text rationale — in the demo call, *Technical feasibility decision* (**Feasible – sufficient resources** / **Feasible with conditions** / **Not feasible**) and *Assessment rationale*.
 
 See [Checklists and forms](checklists-and-forms.md) for details on configuring evaluation checklists.
+
+---
+
+### Working calendar and round schedule
+<!-- Source: docs/user-guide/call-managing-organization/working-calendar.md -->
+
+# Working calendar and round schedule
+
+A step's duration can count **working days**: weekends, public holidays and the
+organization's closures are skipped, and a deadline falls at the end of a working
+day in the organization's time zone. A five-day check that starts on Christmas Eve
+in Luxembourg is then due at the end of Monday 4 January, not on 29 December.
+
+The calendar belongs to the call-managing organization, so all of its calls count
+the same way. Each round then has a **schedule**: when every step is planned to
+start and be due, which a call manager can adjust for that round alone.
+
+## Setting the organization's working calendar
+
+**Performed by:** Organization owner or staff
+
+Open the organization's **Call management** tab and its **Working calendar**
+section. Owners and staff change the calendar there; the organization's call
+organisers and call managers see it without the edit buttons.
+
+[Image: The Working calendar section of Call management]
+
+| Setting | Meaning |
+|---|---|
+| **Count working days** | On: step durations count working days, and a deadline ends at the end of a working day. Off (the default): durations are calendar days from the moment a step starts, as before. |
+| **Weekend days** | Weekdays that are not worked. Saturday and Sunday by default. |
+| **Public holidays of** | The country, and optionally the **Region**, whose public holidays are not worked. Leave it empty for none. |
+| **Closures** | Periods the organization does not work besides weekends and public holidays, such as a winter closure. |
+| **Public holidays worked** | Public holidays the organization works anyway. |
+| **Time zone** | The zone a deadline counted in working days ends in, at the end of its working day. |
+
+A call can add **days off of its own** on top of the organization's (the call's
+`extra_non_working_days` in the API). They count only for that call.
+
+### Upcoming days off
+
+**Upcoming days off**, at the top of the section, lists the days a deadline
+skips in the coming year: each closure day and public holiday, less the public
+holidays the organization works, with its weekday and name. Switch on
+**Include weekends** to list the weekend days too. A call's own days off are not
+in this list; they show on the call's calendar.
+
+[Image: The organization's upcoming days off]
+
+The same list is available from the API as
+`GET /api/call-managing-organisations/{uuid}/days-off/` (`start`, `end` of at most
+366 days, and `include_weekends`).
+
+!!! note
+    Changing the calendar does not move deadlines that are already running. The
+    round's **Steps** tab lists the steps the new calendar would now date
+    differently, and a call manager moves them with
+    [Apply the schedule](#moving-running-deadlines).
+
+## A round's schedule
+
+**Performed by:** Call manager
+
+A round plans each of the call's evaluation steps from its start: the round's
+cut-off, or the start of its evaluation once that has begun. Each step starts when
+the step before it is due (or together with it, when it **runs alongside the
+previous step**) and is due when its duration has run out on the working calendar.
+
+A step's due date in a round comes from the first of these that is set:
+
+1. **The round's fixed due date** — a date set for this round. A date that falls on
+   a non-working day moves to the end of the next working day.
+2. **The round's duration** — a duration for this round only.
+3. **The call's duration** — the step's **Estimated duration (days)** on the call's
+   [workflow steps](workflow-configuration.md#per-step-settings).
+
+A step with none of them has no deadline.
+
+### Seeing the schedule
+
+The **Timeline** tab of the call's **Validation** page shows a round's steps as
+bars along its dates (choose the round above the chart), with the non-working days
+shaded and named, and each step's due date and where it comes from. A line above
+it says whether durations count working days, and in which time zone.
+
+[Image: A round's timeline on the working calendar]
+
+The panel's **Export** downloads the timeline as **PNG** or **SVG**, or the
+whole validation as the **Validation report** PDF. The **Diagram** tab's Export
+offers the same for the workflow diagram.
+
+On the call's **Rounds** tab, expand a round and open its **Steps** tab: it lists
+the same steps with their **Due in this round** date, in the organization's time
+zone, and where that date comes from. Its **Due date** button opens the same
+dialog as a click on the timeline.
+
+### Changing a step in one round
+
+Click a step on the timeline (or tab to it and press Enter) to open **Schedule of *step* in *round***, and choose
+what its **Due date comes from**:
+
+- **The call's duration** — no change for this round.
+- **A duration for this round** — enter the **Duration in working days** (or in
+  days, when the calendar does not count working days). It is counted from when
+  the step starts; the steps after it move with it.
+- **A fixed due date** — the step's deadline for every proposal of the round.
+
+[Image: Changing the schedule of a step in one round]
+
+Only this round changes. Proposals already at the step get the new deadline at
+once, and their reminders are sent again; later steps take it into account when
+they start.
+
+### Warnings
+
+Once a schedule is saved, the timeline and the **Steps** tab flag the dates that
+need a look:
+
+| Warning | Meaning |
+|---|---|
+| **Moved off a non-working day** | The fixed date fell on a day off and was moved to the end of the next working day. |
+| **Due after the round's decision date** | The step ends after the round's planned decision: its allocation date, or the cut-off plus the call's target decision days. |
+| **Due before the step starts** | A fixed date lies before the step can start. |
+| **No duration** | The step has neither a duration nor a fixed date, so it has no deadline. |
+
+### Moving running deadlines
+
+Each running step records how it got its deadline: counted from a duration, the
+round's due date, or set otherwise. When the working calendar changes after steps
+have started, the round's **Steps** tab says that a running deadline differs from
+the schedule, and **Apply the schedule** moves those steps' deadlines to the dates
+the schedule now gives them. Their reminders
+are sent again. Deadlines set otherwise, such as by hand, stay.
+
+## See also
+
+- [Call calendar and calendar feed](call-calendar.md): the round's dates on a month
+  calendar, and in your own calendar app
+- [Deadline handling](workflow-configuration.md#deadline-handling): what happens
+  when a deadline passes
 
 ---
 
@@ -132065,6 +132396,10 @@ was `uuid` or `email_local`. After a database reset, `waldur link_matrix_account
 up under the ID derived now and misses them, and their next chat creates a new, empty account. Link each
 of them by hand before they next open chat: `waldur link_matrix_account <username> <their old matrix id>`.
 
+A user added to a project before they first sign in to Waldur through this IdP, such as an imported one, is
+refused an account at that point and left out of the project's room. Their first sign-in gives them the
+account and brings them into the rooms of all their projects.
+
 Waldur provisions a user's Matrix account when they open its chat or are added to a project room. Tuwunel
 also remembers the account an IdP identity first signed in to, so a stray account created by an earlier
 test login keeps winning. Waldur also refuses to provision a user whose Matrix ID such a stray account
@@ -137758,6 +138093,7 @@ accepted limitations. For the resource API key lifecycle specifically, see
 | `marketplace.ResourceApiKey.key_ciphertext` | whole value | see [Resource API Keys](resource-api-keys.md#encryption-at-rest) |
 | `marketplace.ResourceOptionSecret.value` | whole value | the value of a resource's secret option, such as a VPN pre-shared key or an API token; see [custom options](guides/marketplace-custom-options.md#secret) |
 | `matrix_chat.MatrixUserProfile.recovery_key` | whole value | Matrix secret-storage recovery key; see the Matrix appservice setup guide |
+| `matrix_chat.ParkedMatrixProfile.profile_data` | whole value | the Matrix profile, recovery key included, of a user a demo preset load deleted, until a load brings the username back |
 | `matrix_chat.MatrixBotIdentity.pickle_key` | whole value | key the Matrix bot's crypto store is pickled under; without it the store is unreadable |
 | `matrix_chat.MatrixBotIdentity.cross_signing_seeds` | whole value | the Matrix bot's cross-signing private keys |
 | `matrix_chat.MatrixBotIdentity.access_token` | whole value | the Matrix bot's access token for its own device |
@@ -138613,6 +138949,7 @@ td:nth-child(4) {
 | `on_user_demoted` | `Django Signal (post_save)` | `core.User` | Take former staff and support out of the rooms they joined with Join. |
 | `on_user_pre_delete` | `Django Signal (pre_delete)` | `core.User` | Sign out, remove from rooms and lock the Matrix account of a deleted user. |
 | `on_user_reactivated` | `Django Signal (post_save)` | `core.User` | Unlock a reactivated user's Matrix account and bring them back to their rooms. |
+| `on_user_signs_in_through_sso` | `Django Signal (post_save)` | `core.User` | Bring a user into their rooms once they sign in through the homeserver's |
 | `plan_component_has_been_updated` | `Django Signal (post_save)` | `marketplace.PlanComponent` | Log plan component updates. |
 | `plan_has_been_created_or_updated` | `Django Signal (post_save)` | `marketplace.Plan` | Log plan creation, update, and archiving events. |
 | `populate_volume_metadata_on_resource_creation` | `Django Signal (post_save)` | `marketplace.Resource` | No description |
@@ -138880,7 +139217,7 @@ td:nth-child(4) {
 
 ## Summary
 
-Total unique handlers found: 846
+Total unique handlers found: 847
 
 - **waldur_auth_saml2**: 1 handlers
 - **waldur_auth_social**: 2 handlers
@@ -138888,7 +139225,7 @@ Total unique handlers found: 846
 - **waldur_core**: 355 handlers
 - **waldur_freeipa**: 13 handlers
 - **waldur_lexis**: 1 handlers
-- **waldur_mastermind**: 419 handlers
+- **waldur_mastermind**: 420 handlers
 - **waldur_openportal**: 10 handlers
 - **waldur_openstack**: 22 handlers
 - **waldur_openstack_replication**: 1 handlers
@@ -140725,8 +141062,11 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`ReviewerChecklistMixin`](#reviewerchecklistmixin) | `waldur_core.checklist.mixins` | Mixin for ViewSets that provide checklist review functionality to reviewers |
 | [`UserChecklistMixin`](#userchecklistmixin) | `waldur_core.checklist.mixins` | Mixin for ViewSets that provide checklist functionality to end users |
 | [`DependenciesInfoMixin`](#dependenciesinfomixin) | `waldur_core.checklist.serializers` | Serves a question's ``dependencies_info``: the conditions on other questions'... |
+| [`ColumnRuleMixin`](#columnrulemixin) | `waldur_core.checklist.tests.test_column_rules` | No description available |
+| [`CountLimitMixin`](#countlimitmixin) | `waldur_core.checklist.tests.test_count_limits` | No description available |
 | [`LatestAnswerTestMixin`](#latestanswertestmixin) | `waldur_core.checklist.tests.test_latest_answers` | No description available |
 | [`LayoutMixin`](#layoutmixin) | `waldur_core.checklist.tests.test_layout_elements` | No description available |
+| [`PageCountCacheMixin`](#pagecountcachemixin) | `waldur_core.checklist.tests.test_pdf_page_limit` | Each test counts afresh: the page counts of a process are kept |
 | [`RepeatingGroupMixin`](#repeatinggroupmixin) | `waldur_core.checklist.tests.test_repeating_group` | No description available |
 | [`TopLevelRuleMixin`](#toplevelrulemixin) | `waldur_core.checklist.tests.test_repeating_group` | A group whose required "Cores" column is shown only while the top-level quest... |
 | [`ChecklistEditGuardMixin`](#checklisteditguardmixin) | `waldur_core.checklist.views` | Runs the checklist edit guards before a question, option or dependency is wri... |
@@ -140913,6 +141253,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`AllocationOrderFieldsMixin`](#allocationorderfieldsmixin) | `waldur_mastermind.proposal.serializers` | How the order that provisions an allocated item went |
 | [`CallNotArchivedCreateMixin`](#callnotarchivedcreatemixin) | `waldur_mastermind.proposal.serializers` | Provide the ``validate_call_not_archived`` hook used by ``ActionMethodMixin |
 | [`PoolRoundSerializerMixin`](#poolroundserializermixin) | `waldur_mastermind.proposal.serializers` | The round of a pool invitation: on a call whose team is per round, every invi... |
+| [`ReadRestrictedSerializerMixin`](#readrestrictedserializermixin) | `waldur_mastermind.proposal.serializers` | ``field`` narrows what its own list or object returns when read, and nothing ... |
 | [`_RoundStepChoiceMixin`](#_roundstepchoicemixin) | `waldur_mastermind.proposal.serializers` | Names a call step of the round's call by step_uuid or its key |
 | [`ApplicantCapacityMixin`](#applicantcapacitymixin) | `waldur_mastermind.proposal.tests.test_applicant_capacity` | No description available |
 | [`ApplicantIdentityTestMixin`](#applicantidentitytestmixin) | `waldur_mastermind.proposal.tests.test_applicant_identity_paths` | No description available |
@@ -141048,6 +141389,18 @@ Serves a question's ``dependencies_info``: the conditions on other
 questions' answers that show it. Declare the field as a
 ``SerializerMethodField``.
 
+### ColumnRuleMixin
+
+**Module:** `waldur_core.checklist.tests.test_column_rules`
+
+**Description:** No description available.
+
+### CountLimitMixin
+
+**Module:** `waldur_core.checklist.tests.test_count_limits`
+
+**Description:** No description available.
+
 ### LatestAnswerTestMixin
 
 **Module:** `waldur_core.checklist.tests.test_latest_answers`
@@ -141059,6 +141412,14 @@ questions' answers that show it. Declare the field as a
 **Module:** `waldur_core.checklist.tests.test_layout_elements`
 
 **Description:** No description available.
+
+### PageCountCacheMixin
+
+**Module:** `waldur_core.checklist.tests.test_pdf_page_limit`
+
+**Description:**
+
+Each test counts afresh: the page counts of a process are kept.
 
 ### RepeatingGroupMixin
 
@@ -143255,6 +143616,22 @@ The round of a pool invitation: on a call whose team is per round,
 every invitation is for one of its rounds; otherwise for the call.
 
 **Base classes:** `Serializer`
+
+### ReadRestrictedSerializerMixin
+
+**Module:** `waldur_mastermind.proposal.serializers`
+
+**Description:**
+
+``field`` narrows what its own list or object returns when read, and
+nothing else.
+
+Not a write: validation reads fields a narrowed write would drop (the
+review's reviewer, the proposal's round). Nor rows nested in another
+view's answer (a round's proposals, a step's reviews), which the
+request's ``field`` names the fields of that answer for.
+
+**Base classes:** `RestrictedSerializerMixin`
 
 ### _RoundStepChoiceMixin
 
