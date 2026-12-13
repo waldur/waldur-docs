@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-13T09:34:06.809016Z
+Generated: 2026-12-13T14:41:51.046986Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -908,6 +908,29 @@ waldur:
 
 See the event retention page of the Waldur admin guide for how the cleanup
 runs on a large table and how to choose a period.
+
+### Notification record retention
+
+Waldur keeps a record of each notification per recipient: what each user was
+sent, or would have been sent had the notification been switched on, and
+whether they read it in the portal. A daily Celery beat task deletes records
+older than `waldur.notificationRetentionDays`, which defaults to 365 days in
+the image:
+
+```yaml
+waldur:
+  notificationRetentionDays: 90
+```
+
+- Whole days. Unset keeps the image default of 365; `0` keeps the records
+  forever. The chart refuses to render anything but a whole number.
+- It is rendered into `override.conf.py` as
+  `WALDUR_CORE["NOTIFICATION_DELIVERY_RETENTION_DAYS"]`. It is a deployment
+  setting: staff cannot change it from the UI or through
+  `waldur.settingsOverrides`.
+- A user's records are deleted with the user, whatever the period.
+- As with event retention, restart the worker, beat and API deployments after
+  changing only this value.
 
 ## High Availability Considerations
 
@@ -14366,6 +14389,12 @@ Minutes the announcement banner stays visible after maintenance completes
 
 How maintenance notifications are delivered.
 
+#### NOTIFICATIONS_MATCH_BY_ADDRESS
+
+**Type:** bool
+
+Show each user, in their list of notifications, the mail sent to their address before it was recorded against their account: only mail sent since they took the address, while no other account has it, and never sensitive mail or mail that carried a secret. Mail sent to a wrong address can then be read by whoever holds that address. It trusts the addresses accounts hold, including those set by identity providers or staff without proof that the user owns the mailbox: turn it on only where every source of addresses verifies them. Turning it off deletes what users have marked as read of that mail.
+
 ### Links
 
 #### DOCS_URL
@@ -25045,7 +25074,7 @@ td:nth-child(4) {
 | `scim-hourly-entitlement-reconciliation` | `waldur_core.users.scim.sync_recent_entitlements` | 1 hour | No description available |
 | `send-action-digest-notifications` | `waldur_core.user_actions.send_action_digest_notifications` | Cron: `0 9 * * * (m/h/dM/MY/d)` | Send daily digest notifications to users with pending actions |
 | `send-assignment-expiry-reminders` | `waldur_mastermind.proposal.send_assignment_expiry_reminders` | 1 day | Send reminder to reviewers before their assignment expires. |
-| `send-messages-about-pending-orders` | `waldur_mastermind.marketplace_site_agent.send_messages_about_pending_orders` | 1 hour | Send a message about pending orders created 1 hour ago.<br><br>Uses MessageStateTracker to skip sending if order state hasn't changed<br>since the last notification, preventing redundant messages from hourly<br>task execution. |
+| `send-messages-about-pending-orders` | `waldur_mastermind.marketplace_site_agent.send_messages_about_pending_orders` | 1 hour | Resend the orders a site agent has yet to act on.<br><br>Covers pending-provider orders created over an hour ago and executing<br>orders left unchanged for over an hour: an executing order placed by a<br>policy or an integration is published once on creation, and if that<br>message is lost nothing else would tell the agent about it.<br><br>Executing orders are resent only within EXECUTING_ORDER_RESEND_WINDOW of<br>their creation. An order stuck in executing for longer is left to the<br>provider: resending it would have an agent that takes events only act on<br>it now, terminating or creating an allocation long after it was asked.<br><br>Uses MessageStateTracker to skip sending if order state hasn't changed<br>since the last notification: an unchanged order is retried at most once<br>per the tracker's cache lifetime, not on every hourly run. |
 | `send-notifications-about-upcoming-ends` | `invoices.send_notifications_about_upcoming_ends` | 1 day | Send notifications about upcoming end dates of fixed payment profiles. |
 | `send-offering-team-digests` | `waldur_mastermind.proposal.send_offering_team_digests` | 1 day | A daily digest of the open work of each person's offering teams, to<br>the offering managers and to those slots are handed to, when something<br>opened since yesterday or fell overdue. |
 | `send-operator-report` | `waldur_core.structure.send_operator_report` | Cron: `0 10 * * * (m/h/dM/MY/d)` | Daily task: on OPERATOR_REPORT_DAY_OF_WEEK, mail the report on the<br>previous 7 days. ``force`` with ``period_end`` ("YYYY-MM-DD") re-sends a<br>given week on any day, for a week whose report did not go out. |
@@ -39942,6 +39971,18 @@ usage either, and the service manager restarts it.
 **Changes apply on restart.** The configuration is read once per process, as the file is. After
 changing the agent configuration in Waldur, restart the agent processes of the offering.
 
+**Restart-needed warning.** Each agent process reports the version it loaded to Waldur and checks
+again every `WALDUR_SITE_AGENT_CONFIGURATION_CHECK_PERIOD_MINUTES` (default 10), through
+`POST marketplace-site-agent-identities/<uuid>/report_configuration/`. Waldur records the version
+per agent process, so the offering's Integration page can show which agents are behind. When
+Waldur serves another version, the agent logs one warning per check that names the offering, both
+versions and what changed. Roles are named with their backends (`role reporting_backend (slurm ->
+cscs-dwdi-compute)`), settings, backend settings and policy keys by key only, and components with
+the fields that changed. A value is never logged. The agent keeps running what it loaded and the
+warning stops once it is restarted. Against a Waldur without the endpoint the agent logs one info
+message and stops checking that offering. The agent's own token is enough
+(**OFFERING.MANAGE_AGENT**).
+
 **Drift warning for local offerings.** When the agent starts, each offering with
 `configuration_source: local` is compared with what Waldur would serve for it, best effort. Every
 difference is logged as one warning naming the offering and what differs: per component
@@ -40539,6 +40580,7 @@ These are read from the environment, not from the configuration file. All are op
 | `WALDUR_SITE_AGENT_STOMP_UNHEALTHY_AFTER_MINUTES` | `15` | `event_process` | How long a STOMP consumer may stay down before the agent stops touching its liveness heartbeat (see [Architecture](architecture.md#stomp-connection-watchdog-and-liveness)). Accepts a fraction. |
 | `WALDUR_SITE_AGENT_STOMP_HANDLER_STUCK_AFTER_MINUTES` | `30` | `event_process` | A message handler running longer than this counts as a stuck queue and, past the STOMP unhealthy threshold, withholds the liveness heartbeat (see [Architecture](architecture.md#message-handling-and-acknowledgement)). Accepts a fraction. |
 | `WALDUR_SITE_AGENT_RESOURCE_STATUS_RECONCILIATION_MINUTES` | `60` | `event_process` | Minutes between passes that re-apply every resource's paused/downscaled status (see [Architecture](architecture.md#resource-status-reconciliation)). `0` disables it. Accepts a fraction. |
+| `WALDUR_SITE_AGENT_CONFIGURATION_CHECK_PERIOD_MINUTES` | `10` | all modes | Minutes between restart-needed checks of offerings with `configuration_source: waldur` (see [Configuration source](#configuration_source)). `0` disables it. Accepts a fraction. |
 | `WALDUR_SITE_AGENT_HEARTBEAT_PATH` | `/tmp/waldur-site-agent-heartbeat` | all modes, `waldur_site_healthz` | File the agent touches as its liveness heartbeat and the probe reads. Give each agent process sharing a `/tmp` its own path. |
 | `SENTRY_ENVIRONMENT` | — | Sentry SDK | Environment tag on Sentry events; read by the Sentry SDK itself when `sentry_dsn` is set. |
 
@@ -64561,8 +64603,10 @@ given the request, it returns the checklists that request may edit. A grant in
 `CHECKLIST_READ_GRANTS` returns the checklists it may only read. Those users see
 only those checklists, their questions, options and dependencies. In the ones
 they may edit, they may rename a checklist, change and copy its questions, and
-change its options and dependencies, a dependency only within one checklist;
-and they change nothing in a checklist someone has answered. Creating and
+change its options and dependencies, a dependency only within one checklist.
+Once someone has answered a checklist, they change it only in ways that keep
+the answers valid (`waldur_core.checklist.answered_changes`; the rules are in
+[Proposals](proposals.md#a-calls-own-forms)). Creating and
 deleting a checklist, and changing its type or organization, stay with staff.
 The proposal app grants whoever may update a call the forms the call owns to
 edit, and the other forms it uses to read (see
@@ -74917,9 +74961,28 @@ form or a step's, archived calls included, and see no other form.
 - A call's `compliance_checklist_shared` says whether its application form is
   shared: not the call's own, or used by another call too. Only staff edit a
   shared form.
-- The forms of an archived call, and forms people have answered, stay with
-  staff. So do creating, copying and deleting forms, changing a form's type
-  or organization, and moving a question to another form.
+- The forms of an archived call stay with staff. So do creating, copying and
+  deleting forms, changing a form's type or organization, and moving a
+  question to another form.
+- Once someone has answered a form, its editors change it only in ways that
+  keep the answers valid. A refusal is a 400 naming the question. Staff are
+  not limited, except that nobody deletes an answered question.
+
+  | Change | Once the form has answers |
+  |---|---|
+  | Wording, help text, guidance, titles, instructions, sections, order | Allowed |
+  | Add an optional question, or an option to a question | Allowed |
+  | Any change to an optional question nobody has answered | Allowed |
+  | Add or copy a required question, or make a question required | Refused |
+  | Answer type, limits or repeating group of an answered question | Refused |
+  | Conditions or condition logic of an answered or required question, or of a section holding one | Refused |
+  | Move an answered or required question into or out of a section with conditions | Refused |
+  | Delete an answered question, one of its options, or a question such conditions use | Refused |
+
+  A question of a repeating group counts as answered once the group has
+  answers. A required question keeps its conditions because showing it,
+  unanswered, would leave forms already sent incomplete. The checklist's `answered_completions_count` and each admin
+  question's `has_answers` tell the editor what is locked.
 
 ### Automatic Checklist Assignment
 
@@ -106943,6 +107006,24 @@ have started, the round's **Steps** tab says that a running deadline differs fro
 the schedule, and **Apply the schedule** moves those steps' deadlines to the dates
 the schedule now gives them. Their reminders
 are sent again. Deadlines set otherwise, such as by hand, stay.
+
+### In the dry run and the mail previews
+
+The **Dry run** tab of the call's **Validation** page and the mail previews date
+deadlines as the call would, on this calendar and from the round's schedule.
+
+- **Dry run** counts from day 0, when evaluation starts, and shows each day's date
+  beside its number. A running step's **Due** row gives its deadline day and date,
+  the duration counted (working days when the calendar counts them) and where it
+  comes from: the call's duration, the round's, or the round's fixed due date. A
+  "deadline approaching" reminder goes out its number of calendar days before that
+  date, as the real reminder does.
+- **A mail's preview** names the deadline the step has in the round's schedule,
+  with its **Deadline** row saying where it comes from. A step with no duration and
+  no fixed date shows an example date.
+
+Both follow the call's latest round. When the call has more than one round, pick
+another under **Round schedule** to check its durations and fixed due dates.
 
 ## See also
 
@@ -155768,7 +155849,7 @@ The dispatcher adds these fields to every message.
 
 #### OrderMessage
 
-Sent on every state transition of an order.
+Sent on every state transition of an order, and on the creation of one placed pending-provider or executing.
 
 Sent by:
 
@@ -155790,7 +155871,7 @@ Sent by:
 
 #### PendingOrderMessage
 
-Periodic resend of pending orders (hourly task).
+Periodic resend (hourly task) of pending-provider orders and of executing orders unchanged for an hour.
 
 Sent by:
 
