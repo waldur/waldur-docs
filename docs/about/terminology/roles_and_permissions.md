@@ -114,6 +114,16 @@ default permissions (an operator can change them):
 | **Call reviewer**          | Call                | Reviews and evaluates submitted proposals within a call. |
 | **Proposal member**       | Proposal            | Manages individual proposals, controlling their status and related workflows. |
 
+### Reason for a role
+
+A role on a call or a proposal can carry an optional reason: why it was granted, such as the
+signed contract an expert's access rests on. It is given in the **Reason** field of the add-member
+dialog and kept with the role, but not written to the event log. Those who manage the call
+team, as well as staff and support, see every member's reason; everyone else sees only the
+reason for their own role. The field and the column are shown while the
+`marketplace.show_call_grant_reason` feature is on, which it is by default.
+See [Call team](../../user-guide/call-managing-organization/call-resources-and-team.md#recording-why-a-role-was-granted).
+
 ## Default roles by scope (reference)
 
 The role names above are friendly labels for the per-installation matrices.
