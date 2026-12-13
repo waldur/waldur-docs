@@ -113,6 +113,28 @@ Amounts are rounded as the invoice rounds them. The units charged (TB × months)
 decimal places, and each price is then rounded **up** to the cent. A discount is rounded up to the
 cent on its own, from the unrounded price.
 
+The purchase, the raise and the later lowering below happen to the same resource, one after
+the other. Each is charged, or credited, for the months left to the end date; a renewal moves the
+end date out and charges the extension.
+
+```d2
+direction: right
+classes: {
+  source:  { style: { fill: "#e8f5e8"; font-color: "#1f2328"; stroke: "#2e7d32" } }
+  derived: { style: { fill: "#fff8e1"; font-color: "#1f2328"; stroke: "#f57f17" } }
+  output:  { style: { fill: "#e1f5fe"; font-color: "#1f2328"; stroke: "#0277bd" } }
+}
+
+buy: 26 Nov 2026\nbuy 50 TB\n€925.87 { class: source }
+raise: 1 Dec 2026\nraise to 200 TB\n€1,899.52 { class: derived }
+lower: 1 Mar 2027\nlower to 100 TB\n−€729.60 { class: derived }
+end: 3 Jul 2027\nend date { class: output }
+renew: Renewal\nnew limit × price\n× extension months { class: derived }
+
+buy -> raise -> lower -> end
+renew -> end: moves it out { style.stroke-dash: 3 }
+```
+
 #### Purchase
 
 26 November 2026 to 3 July 2027 is 7 + 7/30 = 7.2333 months (see [Counting months](#counting-months)).
