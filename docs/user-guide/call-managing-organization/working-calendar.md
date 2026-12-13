@@ -131,6 +131,24 @@ the schedule, and **Apply the schedule** moves those steps' deadlines to the dat
 the schedule now gives them. Their reminders
 are sent again. Deadlines set otherwise, such as by hand, stay.
 
+### In the dry run and the mail previews
+
+The **Dry run** tab of the call's **Validation** page and the mail previews date
+deadlines as the call would, on this calendar and from the round's schedule.
+
+- **Dry run** counts from day 0, when evaluation starts, and shows each day's date
+  beside its number. A running step's **Due** row gives its deadline day and date,
+  the duration counted (working days when the calendar counts them) and where it
+  comes from: the call's duration, the round's, or the round's fixed due date. A
+  "deadline approaching" reminder goes out its number of calendar days before that
+  date, as the real reminder does.
+- **A mail's preview** names the deadline the step has in the round's schedule,
+  with its **Deadline** row saying where it comes from. A step with no duration and
+  no fixed date shows an example date.
+
+Both follow the call's latest round. When the call has more than one round, pick
+another under **Round schedule** to check its durations and fixed due dates.
+
 ## See also
 
 - [Call calendar and calendar feed](call-calendar.md): the round's dates on a month
