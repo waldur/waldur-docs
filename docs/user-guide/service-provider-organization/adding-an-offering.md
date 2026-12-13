@@ -173,7 +173,7 @@ first. Waldur can also hold the agent's configuration for the offering: see
 ### Create a site agent offering from a template
 
 An offering template sets up a site agent offering in one go: its components, plans and prices,
-and the site agent configuration. Staff publish the templates, see
+the site agent configuration and the SLURM periodic usage policy. Staff publish the templates, see
 [Offering templates](../staff-users/offering-templates.md).
 
 1. Click **Add** in the offering list, then **Create from template** in the dialog.
@@ -188,7 +188,8 @@ and the site agent configuration. Staff publish the templates, see
 6. **Review**: check the components, plans and prices and the agent configuration. Waldur checks
    the offering as the site agent would; errors must be resolved before the offering can be
    created, warnings may be intended.
-7. Click **Create**. The offering is created as a draft.
+7. Click **Create**. The offering is created as a draft, with the template's periodic usage
+   policy if it has one.
 
 ![Agent roles step of the new offering from a template](../img/offering-from-template-agent-roles.png)
 
