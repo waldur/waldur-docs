@@ -586,6 +586,36 @@ restart all of them on the host:
 systemctl restart 'waldur-agent-*'
 ```
 
+#### See whether the agent needs a restart
+
+Each of the agent's services reports the configuration version it loaded to Waldur: at start,
+then every 10 minutes (`WALDUR_SITE_AGENT_CONFIGURATION_CHECK_PERIOD_MINUTES`, `0` turns it off).
+When Waldur serves another version, the agent logs a warning that names what changed, never a
+value:
+
+```text
+Offering HPC monthly (<offering UUID>): restart needed - the agent runs configuration version
+<loaded> but Waldur serves <current>; changed: backend setting allocation_prefix; component node
+(unit_factor)
+```
+
+Waldur keeps the version each service loaded. Read it, with what changed since, at
+`GET /api/marketplace-site-agent-identities/<identity UUID>/configuration_status/`; find the
+offering's agent identity with
+`GET /api/marketplace-site-agent-identities/?offering_uuid=<offering UUID>`. It lists one
+row per service of the agent (`agent_mode`), with `loaded_version`, `current_version`,
+`reported_at` and `restart_needed`, and the changes by section and key: a role, a backend
+setting, a component field or the periodic usage policy.
+
+In HomePort, the offering's **Agent configuration** card has a button in its header once an
+agent service has reported: **Restart needed** when a service runs an older version than Waldur
+serves, **Agent runs the current configuration** otherwise. It opens the same list: each
+service, the version it loaded, when it last reported and what changed since. Staff see it too
+under **Administration → Site agents**, in an agent's expanded row.
+
+The report needs a site agent release after 1.0.8. An older agent reports nothing, and the
+version in its log is the only way to tell.
+
 ### Fix an agent that stops at startup
 
 The agent does not start with a configuration it could not load. It exits with status 1 and one
