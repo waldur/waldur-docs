@@ -59,3 +59,26 @@ the panel members, or the panel chair or vice-chair, as the role that completes 
 
 The reviewer pool itself is managed on the call's **Manage → Reviewer pool** tab. See
 [Reviewer management](reviewer-management.md#reviewer-pool-management).
+
+### Recording why a role was granted
+
+Access to proposals often rests on something outside Waldur, such as an expert's signed contract.
+**Add → Member** has an optional **Reason** field for it, for example "Contract EHPC-2026-123
+signed on 2026-12-01". It is kept with the role only: the event log records the grant but not
+its reason, since the reason can name a private arrangement.
+
+!!! note
+    The reason is on by default. An administrator can turn it off with the
+    `marketplace.show_call_grant_reason` feature (see [Features](../../admin-guide/mastermind-configuration/features.md)).
+    The dialog then has no **Reason** field and the team list no **Reason** column.
+
+![Add member dialog with a contract as the reason](../img/cm-call-team-add-reason.png)
+
+The **Reason** column of the call team shows it next to the role's expiration.
+
+![Call team with the Reason column](../img/cm-call-team-reason.png)
+
+A reason can name a private arrangement, so the full column is shown only to those who manage
+the call team: staff, support, and holders of the call's team permission, such as the call
+organisers of the managing organisation. Anyone else who can list the call's team sees only the
+reason for their own role, and a dash for everyone else's.
