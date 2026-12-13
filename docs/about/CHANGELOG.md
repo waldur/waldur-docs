@@ -1,5 +1,55 @@
 # Changelog
 
+## 8.1.5-rc.13 - 2026-12-13
+
+### Highlights
+
+Call managers can now plan round schedules on a working-day calendar, subscribe to call dates through a personal iCal feed, and edit their call's own application and step forms in the new Call forms app. Users can see the notifications sent to them, each with a read state and a retention period, and secrets are now kept out of the email log. Operators can see when a site agent is running an out-of-date configuration and needs a restart, and orders now reach site agents more reliably.
+
+### What's New
+
+- **Working-day schedules**: A round's step deadlines are now counted on the call-managing organization's working calendar. Managers can edit that calendar and its days off, and adjust each step's schedule from the timeline or the Steps panel. Dry runs and mail previews use the same calendar and show their deadlines as dates.
+- **Call calendar and iCal feed**: A call's rounds and dates appear on a month calendar, and each user can manage a personal calendar feed.
+- **Call forms app**: Call managers can edit their own call's application form and step forms in a dedicated app. A new form can start from a template, from another call's form, or blank. Forms that people have already answered still accept safe changes.
+- **Duplicating forms**: Checklists and individual questions can be duplicated, including their onboarding field mappings, and duplicating a call also copies its forms.
+- **Expert workspace**: A new Expert workspace app has a Tasks page. Evaluators can check a proposal for conflicts of interest and report one. Calls support expert contracts, and the reason a role was granted is now recorded and shown.
+- **Search for calls, proposals and reviews**: The top-bar search finds calls, proposals and reviews by free text. Call managers can find every published call and open reviews directly on the review page.
+- **Notification inbox**: Each notification is recorded per recipient, with a read state, an API, filtering by section and a configurable retention period, which can be set from the Helm chart or Docker Compose. When staff turn it on, users can also see the notifications sent to their email address.
+- **Offering templates with usage policies**: Offering templates can include a SLURM periodic usage policy, which is shown in the template list and on the Review step. A template parameter can now fill a required nested agent setting.
+
+### Improvements
+
+- Site agents now record which configuration version each process loaded and are told what has drifted. The UI shows whether an agent needs a restart to load the current configuration.
+- Orders created in the executing or pending-provider state are now published to site agents, and stale executing orders are sent again.
+- Site agent subscription queues now use RabbitMQ quorum queues instead of classic queues.
+- Generate Site Agent Config now lists all of the provider's site agent offerings, and the Waldur API URL in the generated file accepts service-name hosts.
+- Deleting an organization policy now lifts the restrictions it placed on its resources. Pauses and downscales made by staff are recorded, so policies that do not cover a resource leave them in place.
+- A quarterly limit is now billed for the full quarter when a resource is created mid-quarter.
+- Proposal pages show the application form's sections as boxes and group the header actions in one menu. Call managers can open the call's edit page from a proposal.
+- Review actions are offered only to the reviewer and staff, and the review page explains to anyone else whose review they are viewing.
+- When creating a chat room, only organizations with eligible projects are offered. A refresh button was added to the project chat card, and messages from signed-out devices can be read without reloading the page.
+- The mobile filter sheet now matches the design, and the Offerings menu is grouped by category group.
+- Demo presets can load their OpenStack clouds into OpenStack emulators, configurable through Helm and Docker Compose. Every demo account gets a project chat that survives preset reloads.
+- Django has been upgraded to 6.0.11, and orjson has been replaced with the patched meteorjson fork.
+
+### Bug Fixes
+
+- Passwords, tokens and links that contain them are no longer stored in the email log. Notifications whose secret was removed from the stored copy are marked as such.
+- An applicant's answers are now saved when they submit an applicant step.
+- Saving one component's usage through an out-of-date resource no longer overwrites the current usage of the other components.
+- A remote resource creation that never reached a project that has since ended is now cancelled.
+- A dedicated agent user's names are now shortened to fit their database fields.
+- A chat room alias now moves to the project's new room when the old room is left behind. The old dehydrated chat device is kept until its room keys are backed up.
+
+### Core Component Activity
+
+- **Waldur Mastermind**: [62 commits](https://github.com/waldur/waldur-mastermind/compare/8.1.5-rc.12...8.1.5-rc.13) - Working-day round schedules, call calendar feeds, call-owned forms, conflict-of-interest reporting, a notification inbox, site agent configuration drift detection, and an internal rework of how offering option types are declared and validated
+- **Waldur Homeport**: [45 commits](https://github.com/waldur/waldur-homeport/compare/8.1.5-rc.12...8.1.5-rc.13) - Call forms and Expert workspace apps, calendar and schedule editing, call and proposal search, site agent restart status, proposal page layout, mobile filter improvements
+- **Waldur Helm**: [2 commits](https://github.com/waldur/waldur-helm/compare/8.1.5-rc.12...8.1.5-rc.13) - Notification retention setting and the demo presets' OpenStack emulator mapping
+- **Waldur Docker Compose**: [2 commits](https://github.com/waldur/waldur-docker-compose/compare/8.1.5-rc.12...8.1.5-rc.13) - Notification retention setting and the demo presets' OpenStack emulator mapping
+
+---
+
 ## 8.1.5-rc.12 - 2026-12-11
 
 ### Highlights
