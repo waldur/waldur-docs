@@ -13,7 +13,7 @@
         <link rel="prev" href="../adding-an-offering/">
       
       
-        <link rel="next" href="../software-catalogs/">
+        <link rel="next" href="../site-agent-for-several-offerings/">
       
       
         
@@ -2723,6 +2723,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Apply a change to the configuration">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#see-whether-the-agent-needs-a-restart" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        See whether the agent needs a restart
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -2817,6 +2834,34 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../site-agent-for-several-offerings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    One site agent for a cluster sold as several offerings
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -27012,6 +27057,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Apply a change to the configuration">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#see-whether-the-agent-needs-a-restart" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        See whether the agent needs a restart
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -27710,6 +27772,31 @@ agent configuration:</p>
 restart all of them on the host:</p>
 <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1</span></pre></div></td><td class="code"><div><pre><span></span><code>systemctl<span class="w"> </span>restart<span class="w"> </span><span class="s1">'waldur-agent-*'</span>
 </code></pre></div></td></tr></tbody></table></div>
+<h4 id="see-whether-the-agent-needs-a-restart">See whether the agent needs a restart</h4>
+<p>Each of the agent's services reports the configuration version it loaded to Waldur: at start,
+then every 10 minutes (<code>WALDUR_SITE_AGENT_CONFIGURATION_CHECK_PERIOD_MINUTES</code>, <code>0</code> turns it off).
+When Waldur serves another version, the agent logs a warning that names what changed, never a
+value:</p>
+<div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1</span>
+<span class="normal">2</span>
+<span class="normal">3</span></pre></div></td><td class="code"><div><pre><span></span><code>Offering HPC monthly (&lt;offering UUID&gt;): restart needed - the agent runs configuration version
+&lt;loaded&gt; but Waldur serves &lt;current&gt;; changed: backend setting allocation_prefix; component node
+(unit_factor)
+</code></pre></div></td></tr></tbody></table></div>
+<p>Waldur keeps the version each service loaded. Read it, with what changed since, at
+<code>GET /api/marketplace-site-agent-identities/&lt;identity UUID&gt;/configuration_status/</code>; find the
+offering's agent identity with
+<code>GET /api/marketplace-site-agent-identities/?offering_uuid=&lt;offering UUID&gt;</code>. It lists one
+row per service of the agent (<code>agent_mode</code>), with <code>loaded_version</code>, <code>current_version</code>,
+<code>reported_at</code> and <code>restart_needed</code>, and the changes by section and key: a role, a backend
+setting, a component field or the periodic usage policy.</p>
+<p>In HomePort, the offering's <strong>Agent configuration</strong> card has a button in its header once an
+agent service has reported: <strong>Restart needed</strong> when a service runs an older version than Waldur
+serves, <strong>Agent runs the current configuration</strong> otherwise. It opens the same list: each
+service, the version it loaded, when it last reported and what changed since. Staff see it too
+under <strong>Administration → Site agents</strong>, in an agent's expanded row.</p>
+<p>The report needs a site agent release after 1.0.8. An older agent reports nothing, and the
+version in its log is the only way to tell.</p>
 <h3 id="fix-an-agent-that-stops-at-startup">Fix an agent that stops at startup</h3>
 <p>The agent does not start with a configuration it could not load. It exits with status 1 and one
 error line that names the offering and the cause, when:</p>
