@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-13T03:04:00.958720Z
+Generated: 2026-12-13T09:34:06.809016Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -262,6 +262,16 @@ default permissions (an operator can change them):
 | **Call manager**           | Call                | Oversees the entire call process, including managing proposals, approving/rejecting applications, closing rounds, and handling permissions. |
 | **Call reviewer**          | Call                | Reviews and evaluates submitted proposals within a call. |
 | **Proposal member**       | Proposal            | Manages individual proposals, controlling their status and related workflows. |
+
+### Reason for a role
+
+A role on a call or a proposal can carry an optional reason: why it was granted, such as the
+signed contract an expert's access rests on. It is given in the **Reason** field of the add-member
+dialog and kept with the role, but not written to the event log. Those who manage the call
+team, as well as staff and support, see every member's reason; everyone else sees only the
+reason for their own role. The field and the column are shown while the
+`marketplace.show_call_grant_reason` feature is on, which it is by default.
+See [Call team](../../user-guide/call-managing-organization/call-resources-and-team.md#recording-why-a-role-was-granted).
 
 ## Default roles by scope (reference)
 
@@ -1692,14 +1702,29 @@ waldur:
     staffPassword:
       existingSecret: demo-staff
       key: password
+    # The openstack-emulators the presets' OpenStack clouds load into.
+    openstackEmulators:
+      existingSecret: demo-emulators
+      key: emulators
 ```
 
 ```bash
 kubectl create configmap site-presets --from-file=presets/
 kubectl create secret generic demo-staff --from-literal=password='...'
+kubectl create secret generic demo-emulators --from-literal=emulators='{
+  "alpha": {"keystone_url": "http://openstack-alpha:5000/v3",
+            "status_url": "http://openstack-alpha:10000",
+            "username": "admin", "password": "...",
+            "domain": "Default", "project": "admin"}}'
 ```
 
-These three settings are set on the API and the worker whether or not `enabled`
+A preset's OpenStack cloud names the emulator it belongs on (`"emulator":
+"alpha"`). With the mapping set, a load that cleans up first resets every mapped
+emulator and loads its clouds into it, keeping the preset's backend IDs, before
+anything is deleted, so the demo's tenants and VMs have a cloud behind them. An
+emulator that can't be reached fails the load with the database untouched.
+
+These four settings are set on the API and the worker whether or not `enabled`
 is on, because the `waldur demo_presets` command in a pod uses them too. A
 ConfigMap holds at most 1 MiB, which bounds the size of the presets it carries.
 
@@ -12923,6 +12948,7 @@ WALDUR_CORE = {'ATTACHMENT_LINK_MAX_AGE': datetime.timedelta(seconds=3600),
  'DEMO_PRESETS_ALLOWED': [],
  'DEMO_PRESETS_ENABLED': False,
  'DEMO_PRESETS_EXTRA_DIRS': [],
+ 'DEMO_PRESETS_OPENSTACK_EMULATORS': {},
  'DEMO_PRESETS_OVERLAY': '',
  'DEMO_PRESETS_STAFF_PASSWORD': '',
  'EMAIL_CHANGE_MAX_AGE': datetime.timedelta(days=1),
@@ -13093,6 +13119,12 @@ Let staff list, preview and load demo presets through the API and the portal. Lo
 **Type:** List[str]
 
 Directories with the deployment's own demo presets, one JSON file per preset, read by the API and the `waldur demo_presets` command alike. A preset here replaces a built-in one of the same name.
+
+#### DEMO_PRESETS_OPENSTACK_EMULATORS
+
+**Type:** Mapping[str, dict[str, str]]
+
+openstack-emulators the presets' OpenStack clouds load into, by the name a preset's service settings give in `emulator`: each with `keystone_url`, `status_url` (the emulator's status UI), `username`, `password`, `domain` and `project` of its admin. A load that cleans up first resets every one of them and loads its clouds before anything is deleted. Empty leaves the presets' clouds at their placeholder hosts. Never shown by the API.
 
 #### DEMO_PRESETS_OVERLAY
 
@@ -17439,6 +17471,12 @@ Enable push-driven UI updates over the event-consumer WebSocket (experimental). 
 
 Scope: user (can also be turned on for selected users by feature rules)
 
+## marketplace.show_call_grant_reason
+
+In call and proposal teams, let whoever adds a member record why the role is granted, such as the expert's signed contract, and show it in the team list.
+
+Scope: deployment (one value for the whole portal)
+
 ## marketplace.show_call_management_functionality
 
 Show call management: the call-managing organization's workspace, providers' requests for offerings, and proposal reports. Independent of SERVICE_ACCESS_MODE, which governs how applicants reach services.
@@ -21769,6 +21807,68 @@ Tells the managers of an offering a call took in that the call's limits or pools
 
 ```
 
+### proposal.conflict_reported
+
+Notifies call managers that the holder of an evaluator role reported a conflict of interest with a proposal.
+
+#### Templates
+
+=== "proposal/conflict_reported_subject.txt"
+
+```txt
+
+    Conflict of interest reported: {{ proposal_name }}
+
+```
+
+=== "proposal/conflict_reported_message.txt"
+
+```txt
+
+    Dear call manager,
+
+    {{ reported_by }}, {{ role_name }} of the proposal "{{ proposal_name }}" in the call "{{ call_name }}", round "{{ round_name }}", reported a conflict of interest with it ({{ coi_type }}):
+
+    {{ description }}
+
+    Their role gives them no access to the proposal while the conflict stands. Recuse them to take the role away, or dismiss or waive the conflict to give it back.
+
+    You can view the proposal here:
+    {{ proposal_url }}
+
+    This is an automated message from the {{ site_name }}. Please do not reply to this email.
+
+```
+
+=== "proposal/conflict_reported_message.html"
+
+```txt
+
+    <html>
+    <head>
+        <meta charset="UTF-8">
+    </head>
+    <body>
+        <p>Dear call manager,</p>
+        <p>
+            {{ reported_by }}, {{ role_name }} of the proposal "{{ proposal_name }}" in the call "{{ call_name }}", round "{{ round_name }}", reported a conflict of interest with it ({{ coi_type }}):
+        </p>
+        <blockquote>{{ description|linebreaksbr }}</blockquote>
+        <p>
+            Their role gives them no access to the proposal while the conflict stands. Recuse them to take the role away, or dismiss or waive the conflict to give it back.
+        </p>
+        <p>
+            You can view the proposal here:<br>
+            <a href="{{ proposal_url }}">{{ proposal_url }}</a>
+        </p>
+        <p>
+            This is an automated message from the {{ site_name }}. Please do not reply to this email.
+        </p>
+    </body>
+    </html>
+
+```
+
 ### proposal.contribution_delegated
 
 Tells an evaluator or provider that a contribution slot of a workflow step -- a technical assessment, a report -- was handed to them or taken back, or that the person they handed it to accepted or declined it.
@@ -24936,6 +25036,7 @@ td:nth-child(4) {
 | `remove_deleted_robot_accounts` | `waldur_mastermind.marketplace.remove_deleted_robot_accounts` | 1 day | Remove robot accounts that are in DELETED state.<br>This task runs daily to clean up robot accounts that have been marked for deletion. |
 | `resend-stuck-invitations` | `waldur_core.users.resend_stuck_invitations` | 1 hour | Reconcile stuck invitations that were never sent due to errors or broker/worker downtime. |
 | `reset-slurm-policy-periods` | `waldur_mastermind.policy.reset_slurm_policies_on_period_boundary` | Cron: `0 1 * * * (m/h/dM/MY/d)` | Re-evaluate paused/downscaled SLURM resources whose current period has no usage.<br><br>Runs daily (idempotent). For each SlurmPeriodicUsagePolicy, checks whether any<br>active resources are still paused or downscaled while having 0% usage in the<br>current period — which means the pause carried over from a previous period and<br>should be cleared.<br><br>This is safe to re-run: if the resource is already unpaused, re-evaluation<br>with 0% usage is a no-op. If Celery beat was down or the queue was flushed,<br>the next successful run catches up automatically.<br><br>A restricted resource the policy no longer covers is re-evaluated whatever<br>its usage or the policy's period, when the policy may lift one of its<br>flags, so it lifts what it set there even if the change of coverage was<br>missed when it happened. |
+| `restore-event-consumer-queues` | `waldur_core.logging.restore_event_consumer_queues` | 5 minutes | Recreate missing consumer queues and reconnect consumers left deaf.<br><br>Temporary, for site agents older than 1.0.8-rc.7. When their queue is<br>deleted, RabbitMQ cancels their subscription but keeps their connection<br>open; they only log the cancellation, never register again, and stay<br>subscribed to nothing until restarted. They do reconnect and subscribe when<br>their connection drops, so for every registered RabbitMQ consumer this:<br><br>- recreates its queue when it is missing (current type and arguments);<br>- when the queue was missing or has no reader, closes the consumer's<br> connections in its vhost that are older than ``DEAF_CONNECTION_GRACE``.<br> A connection with nothing to read from is deaf; the consumer reconnects<br> and subscribes to the queue that now exists.<br><br>Agents from 1.0.8-rc.7 recover by themselves; closing one of their<br>connections only makes them reconnect. The broker is read in two requests<br>(queues, connections); if either fails nothing is done this run. |
 | `resume-stale-bulk-step-decisions` | `waldur_mastermind.proposal.resume_stale_bulk_step_decisions` | 5 minutes | Dispatch again the bulk step decisions that have stopped moving. |
 | `resume-work-after-archive` | `waldur_mastermind.proposal.resume_work_after_archive` | 1 hour | Carry on what an archived call left standing, once it is active again:<br>the call activated, or -- periodically -- every active call, so the work<br>is picked up whatever activated it and whatever failed before<br>(``workflow_service.resume_after_archive``). Tells the applicant of a<br>decision as usual. Returns how many steps were carried on. |
 | `retry-attachment-forwarding` | `waldur_mastermind.support.retry_attachment_forwarding` | 15 minutes | Push again the copies the forwarding tasks could not deliver.<br><br>A copy left waiting once a task's retries are spent, because its desk was<br>down for longer, or left claimed by a worker that died mid-push, would<br>otherwise stay hidden and off its desk for good. Each is pushed again<br>until it has had ``MAX_PUSH_ATTEMPTS`` pushes, and is then given up as<br>``ERRED`` and noted on the processing log of the routed ticket. |
@@ -24953,7 +25054,7 @@ td:nth-child(4) {
 | `send-round-report-reminders` | `waldur_mastermind.proposal.send_round_report_reminders` | 1 day | Remind the authors of draft round reports of a step due in<br>``ROUND_REPORT_REMINDER_DAYS`` days, once per lead time, recorded in the<br>round step's ledger. Returns how many reports were reminded of. |
 | `send-scheduled-broadcast-notifications` | `waldur_mastermind.notifications.send_scheduled_broadcast_messages` | 12 hours | Send broadcast messages that have been scheduled for delivery. |
 | `send-version-update-notification` | `waldur_core.send_version_update_notification` | Cron: `0 9 * * * (m/h/dM/MY/d)` | Email VERSION_UPDATE_NOTIFICATION_EMAILS when a newer Waldur release exists.<br><br>The version is chosen the way the "Upgrade available" dialog chooses it<br>from the changelog index, but without the dialog's fallback to the latest<br>GitHub tag when the index cannot be fetched: that tag may be a release<br>candidate, which a stable deployment must not be told to upgrade to, and<br>unlike the dialog an email cannot be taken back on the next check.<br><br>Each address receives each release once: VersionUpdateNotification records<br>who was told about which version, so an address added later still gets the<br>current release and the daily run stays quiet otherwise. |
-| `send-workflow-step-deadline-reminders` | `waldur_mastermind.proposal.send_workflow_step_deadline_reminders` | 1 day | Fire ``deadline_approaching`` rules for active steps whose lead time is today.<br><br>A reminder is sent when the deadline falls ``days_before`` calendar days<br>after today (``deadline.date() - now.date()``) and is recorded in the<br>instance ledger so the daily beat cannot repeat it. Steps<br>already past their deadline are left to ``mark_expired_workflow_steps``. |
+| `send-workflow-step-deadline-reminders` | `waldur_mastermind.proposal.send_workflow_step_deadline_reminders` | 1 day | Fire ``deadline_approaching`` rules for active steps whose lead time is today.<br><br>A reminder is sent when the deadline falls ``days_before`` calendar days<br>after today, both dates read in the time zone of the managing<br>organization's working calendar, and is recorded in the<br>instance ledger so the daily beat cannot repeat it. Steps<br>already past their deadline are left to ``mark_expired_workflow_steps``. |
 | `send_telemetry` | `waldur_mastermind.marketplace.send_metrics` | 1 day | Send anonymous usage metrics and telemetry data to the Waldur team. |
 | `start-evaluation-for-closed-rounds` | `waldur_mastermind.proposal.start_evaluation_for_closed_rounds` | 1 hour | Start the evaluation of proposals held for their round's cut-off.<br><br>A call that evaluates at the cut-off leaves each proposal ``submitted``<br>with its steps pending. Once the round's cut-off has passed, this activates<br>the first pending step of every such proposal, one transaction per<br>proposal so a single failure does not hold back the rest of the batch.<br><br>The candidates are not filtered on the call's current setting: only a<br>held submission leaves a proposal ``submitted`` with a pending step, so a<br>proposal held just before a manager switched the call back is still<br>started rather than stranded. Idempotent: a started proposal is<br>``in_review`` and is not picked up again.<br><br>The rounds whose cut-off has passed enter ``evaluating`` first, so the<br>batch starts under a round that says it is being evaluated. |
 | `structure-set-erred-stuck-resources` | `waldur_core.structure.SetErredStuckResources` | 1 hour | This task marks all resources which have been provisioning for more than 3 hours as erred. |
@@ -25035,6 +25136,7 @@ td:nth-child(4) {
 | `waldur-rancher-sync-rancher-group-bindings` | `waldur_rancher.sync_rancher_group_bindings` | 1 hour | Sync group bindings in Rancher with the groups in Waldur. |
 | `waldur-rancher-sync-rancher-roles` | `waldur_rancher.sync_rancher_roles` | 1 hour | Synchronize Rancher roles with local role templates for clusters and projects. |
 | `waldur-rancher-update-clusters-nodes` | `waldur_rancher.pull_all_clusters_nodes` | 1 day | Pull node information for all Rancher clusters and update their states. |
+| `waldur-remote-cancel-unpushed-orders-past-end-date` | `waldur_mastermind.marketplace_remote.cancel_unpushed_orders_past_end_date` | 1 day | Cancel a remote creation that never reached the remote Waldur.<br><br>An EXECUTING create with no backend id has not been submitted. The order<br>pull cannot finish it, and once the project end date is past the remote<br>Waldur will not create the project either. Cancelling terminates the<br>resource, which lets the expired project close. A remote project that<br>already exists is left for later (#1614). A remote that cannot be reached<br>is left for the next run. |
 | `waldur-remote-notify-about-pending-project-update-requests` | `waldur_mastermind.marketplace_remote.notify_about_pending_project_update_requests` | 7 days | Notify about pending project update requests.<br><br>This task sends email notifications to project owners about pending<br>project update requests that have been waiting for more than a week.<br>Runs weekly via celery beat. |
 | `waldur-remote-offerings-sync` | `waldur_mastermind.marketplace_remote.remote_offerings_sync` | 1 day | Synchronize remote offerings based on RemoteSynchronisation configurations.<br><br>This task processes active remote synchronization configurations,<br>running synchronization for each configured remote marketplace.<br>Runs daily via celery beat. |
 | `waldur-remote-pull-erred-orders` | `waldur_mastermind.marketplace_remote.pull_erred_orders` | 1 day | Pull and synchronize erred remote marketplace orders.<br><br>This task specifically handles erred local orders that may have been<br>resolved in remote Waldur instances. It synchronizes UPDATE and TERMINATE<br>order states and adjusts local resource states accordingly.<br>Runs daily via celery beat. |
@@ -30294,6 +30396,35 @@ This is an automated message from {{ site_name }}. Please do not reply to this e
 
 ```
 
+### conflict_reported_message.html (waldur_mastermind.proposal)
+
+```html
+
+<html>
+<head>
+    <meta charset="UTF-8">
+</head>
+<body>
+    <p>Dear call manager,</p>
+    <p>
+        {{ reported_by }}, {{ role_name }} of the proposal "{{ proposal_name }}" in the call "{{ call_name }}", round "{{ round_name }}", reported a conflict of interest with it ({{ coi_type }}):
+    </p>
+    <blockquote>{{ description|linebreaksbr }}</blockquote>
+    <p>
+        Their role gives them no access to the proposal while the conflict stands. Recuse them to take the role away, or dismiss or waive the conflict to give it back.
+    </p>
+    <p>
+        You can view the proposal here:<br>
+        <a href="{{ proposal_url }}">{{ proposal_url }}</a>
+    </p>
+    <p>
+        This is an automated message from the {{ site_name }}. Please do not reply to this email.
+    </p>
+</body>
+</html>
+
+```
+
 ### assignment_batch_expired_subject.txt (waldur_mastermind.proposal)
 
 ```txt
@@ -30680,6 +30811,25 @@ This is an automated message from {{ site_name }}.
 ```txt
 
 New proposal submitted: {{ proposal_name }}
+
+```
+
+### conflict_reported_message.txt (waldur_mastermind.proposal)
+
+```txt
+
+Dear call manager,
+
+{{ reported_by }}, {{ role_name }} of the proposal "{{ proposal_name }}" in the call "{{ call_name }}", round "{{ round_name }}", reported a conflict of interest with it ({{ coi_type }}):
+
+{{ description }}
+
+Their role gives them no access to the proposal while the conflict stands. Recuse them to take the role away, or dismiss or waive the conflict to give it back.
+
+You can view the proposal here:
+{{ proposal_url }}
+
+This is an automated message from the {{ site_name }}. Please do not reply to this email.
 
 ```
 
@@ -31556,6 +31706,14 @@ Offering request {{ decision }}: {{ offering_name }}
 <p><em>This is an automated message from {{ site_name }}. Please do not reply to this email.</em></p>
 </body>
 </html>
+
+```
+
+### conflict_reported_subject.txt (waldur_mastermind.proposal)
+
+```txt
+
+Conflict of interest reported: {{ proposal_name }}
 
 ```
 
@@ -41735,7 +41893,8 @@ it writes to the log, and when the liveness check fails so that a restart takes 
 
 The behaviour and timings below were measured against RabbitMQ 4.4.1 (and 3.13 for the error
 texts) in a three-node cluster behind a load balancer, with Waldur Mastermind registering the
-queues.
+queues. Those measurements were taken while Waldur still created classic queues; what changed with
+the move to quorum queues is described where it applies.
 
 ## How event mode is wired
 
@@ -41745,20 +41904,30 @@ queues.
   (`stomp_ws_host`, default path `/rmqws-stomp`).
 - Waldur answers with the queue and a RabbitMQ user for the agent. The agent logs in as that user
   with its Waldur API token as the password.
-- Waldur creates a **classic, durable** queue with:
+- Waldur creates a **quorum** queue with:
 
   | Argument | Value | Consequence |
   |---|---|---|
+  | `x-queue-type` | `quorum` | The queue is replicated across the cluster's nodes |
   | `x-message-ttl` | 1 hour | A message nobody consumes within an hour expires |
   | `x-max-length` | 10 000 | Beyond that, new messages are refused |
-  | `x-overflow` | `reject-publish-dlx` | Refused and expired messages are dead-lettered to `waldur.dlq.messages` |
+  | `x-overflow` | `reject-publish` | Refused messages are discarded |
+  | `x-dead-letter-routing-key` | `waldur.dlq.messages` | Expired messages are dead-lettered under this name |
 
   Waldur does not declare a `waldur.dlq.messages` queue, and each agent's queue lives in a vhost of its own,
   so dead-lettered messages are **discarded** unless you declare a queue of that name in the agent's vhost.
   The periodic reconciliation catches up on what they carried.
 
-  A classic queue lives on **one** RabbitMQ node: the one that served Waldur's management API call
-  when the queue was created. That is often not the node the agent's WebSocket connects to.
+  RabbitMQ also gives a quorum queue a delivery limit (20 by default in RabbitMQ 4): a message that
+  is delivered and not acknowledged that many times, because its handler keeps crashing the agent
+  for example, is dropped.
+
+  A quorum queue has a replica on several nodes and keeps working while a majority of them is up.
+  Before, Waldur created classic queues, which live on **one** node: the one that served Waldur's
+  management API call when the queue was created.
+- Waldur replaces a queue created with other arguments, such as a classic queue from before the
+  move, when the agent registers it again or when an operator runs
+  `waldur migrate_subscription_queues`. See [Waldur replaces the queue](#waldur-replaces-the-queue).
 - Messages are acknowledged after their handler returns, one at a time. A message that was being
   handled when its connection or subscription went away is delivered again later, so a handler can
   see the same event twice.
@@ -41773,7 +41942,8 @@ queues.
 | The node that holds the agent's queue hangs (frozen, cut off by a network partition) | Nothing arrives and no error either; the connection times out and the agent reconnects about every 30 seconds | Seconds after the node answers again | Withheld only if it lasts longer than `STOMP_UNHEALTHY_AFTER_MINUTES` |
 | The whole broker or the proxy is unreachable | Retries the connection with a growing backoff (up to 2 minutes); after 10 failed attempts the listener stops and the watchdog retries once a minute | Within the current backoff, at most about 2 minutes | Withheld after `STOMP_UNHEALTHY_AFTER_MINUTES` |
 | The broker refuses the agent's login (its RabbitMQ user was deleted or replaced) | Re-registers the queue and logs in as the RabbitMQ user Waldur returns | Seconds | Unaffected |
-| The agent's queue is deleted | Asks Waldur to register the queue again on every reconnect, but Waldur does not create it again | **Not on its own**, and not by a restart either: see [below](#the-agents-queue-is-deleted) | Withheld after `STOMP_UNHEALTHY_AFTER_MINUTES` |
+| The agent's queue is deleted | Asks Waldur to register the queue again; Waldur creates it again | Within the current backoff; agents older than 1.0.8-rc.7 within about 6 minutes: see [below](#the-agents-queue-is-deleted) | Unaffected unless Waldur cannot create the queue |
+| Waldur replaces the queue (classic to quorum) | Subscribes again to the new queue | Seconds: see [below](#waldur-replaces-the-queue) | Unaffected |
 | A message handler hangs | Later messages on that queue wait; the connection stays up | Needs the handler to return or a restart | Withheld after `STOMP_HANDLER_STUCK_AFTER_MINUTES` plus `STOMP_UNHEALTHY_AFTER_MINUTES` |
 
 Messages published while the agent is not consuming wait in the queue, as long as the queue's node
@@ -41785,6 +41955,9 @@ default 60) catches up on orders and memberships missed that way.
 ### The queue's node goes down
 
 This is the case that used to leave agents connected but silent until someone restarted them.
+It was measured with classic queues, where stopping the one node that held the queue made the
+queue unavailable. A quorum queue stays available while a majority of its replicas is up, so the
+sequence below applies when that majority is lost.
 
 RabbitMQ cancels the agent's subscription when the node that holds its queue stops, but keeps the
 agent's own connection open. The agent receives:
@@ -41839,19 +42012,35 @@ after the user was deleted. Older agents keep retrying the deleted user until th
 
 When the queue is deleted on its own (by hand or by a script; a broker reset that also loses the users
 recovers by itself, as above), RabbitMQ cancels the subscription and answers every new one with `not_found …
-no queue …`. The agent asks Waldur to register the queue again, but Waldur's registration only checks the
-queue's RabbitMQ user and does not create a queue it believes exists. The agent keeps trying (backing off to
-once every 2 minutes) and its liveness fails, so a liveness probe restarts it about every 20 minutes; a
-restart registers the same way and does not help.
+no queue …`. The agent asks Waldur to register the queue again, and Waldur creates the queue with the
+current arguments as part of that registration. The agent subscribes on its next attempt, within its
+current backoff. If Waldur cannot create the queue, the registration fails with a 503 and the agent
+keeps retrying it.
 
-To recover, **delete the agent's RabbitMQ user** in the RabbitMQ management UI or with
-`rabbitmqctl delete_user <user>`. The user is the one the agent's connections log in as, and the only user
-besides the admin with permissions on the agent's vhost. The agent's next login is refused, it registers
-the queue again, and Waldur creates both a new user and the queue with the right arguments. The agent uses
-the new user from its next connection attempt: within its current backoff, at most about 2 minutes.
+Agents older than 1.0.8-rc.7 do not register again: they log the cancellation and stay connected
+without a subscription. For them, Waldur runs a check every 5 minutes
+(`restore_event_consumer_queues`). It creates registered queues that are missing, and closes the
+connections of an agent whose queue has no consumer, once the connection is more than a minute old.
+The older agent reconnects on its own and subscribes to the queue again, so it recovers within
+about 6 minutes. This check is temporary and will be removed once such agents are no longer in use.
 
-Waldur's hourly `cleanup_dangling_agent_queues` task does not help here: it only notices a missing user,
-not a missing queue.
+With a Waldur older than the move to quorum queues, registration does not create a missing queue.
+There, delete the agent's RabbitMQ user (`rabbitmqctl delete_user <user>`): its next login is
+refused, it registers again, and Waldur creates both a new user and the queue.
+
+### Waldur replaces the queue
+
+A queue's type cannot be changed in place, so Waldur deletes a queue created with other arguments
+(a classic queue, for example) and creates it again as a quorum queue. It does so when the agent
+registers the queue again and when an operator runs `waldur migrate_subscription_queues`; messages
+waiting in the old queue are lost, and the periodic reconciliation catches up on them.
+
+RabbitMQ cancels the agent's subscription when the old queue is deleted. A 1.0.8 agent subscribes
+again on the same connection. After the new queue exists, Waldur also closes the connections that
+were consuming from the old one, so agents older than 1.0.8-rc.7, which do not subscribe again by
+themselves, reconnect and subscribe to the new queue. An older agent that subscribed only a few
+seconds before the replacement may not be listed as a consumer yet and is not disconnected; the
+5-minute check above recovers it.
 
 ### Liveness and restarts
 
@@ -41888,7 +42077,7 @@ queue and `STOMP_UNHEALTHY_AFTER_MINUTES` set to 3:
 | The queue's node frozen for 2 minutes (`docker pause`) | Subscribed again within 2 seconds of the node answering; liveness unaffected |
 | The whole cluster stopped for 2 minutes | Delivered 19 seconds after the cluster was back |
 | The agent's RabbitMQ user deleted | Connected as a new user 2 to 4 seconds later |
-| The agent's queue deleted | No recovery until its RabbitMQ user was deleted as well; then within the backoff |
+| The agent's queue deleted | Before the move to quorum queues: no recovery until its RabbitMQ user was deleted as well. Since: Waldur creates the queue again when the agent registers |
 | Connections closed and the queue deleted and recreated, 15 times at random intervals | Recovered; nothing lost |
 | 10 050 messages published while the agent was stopped | The queue kept 10 000 and refused the other 50 (discarded, no dead-letter queue); all 10 000 handled within 35 seconds of the restart |
 | SIGTERM while waiting in a reconnect backoff | Exited in 1.4 seconds |
@@ -41898,7 +42087,7 @@ queue and `STOMP_UNHEALTHY_AFTER_MINUTES` set to 3:
 
 | Message | Meaning |
 |---|---|
-| `Broker cancelled the subscription to queue …; subscribing again` | The queue was deleted or its node stopped; the agent subscribes again on the same connection |
+| `Broker cancelled the subscription to queue …; subscribing again` | The queue was deleted or replaced, or its node stopped; the agent subscribes again on the same connection |
 | `Subscribed to queue … again` | RabbitMQ confirmed that subscription |
 | `Received an error not_found … no queue …` | The queue does not exist; RabbitMQ closes the connection |
 | `Received an error not_found … process is stopped by supervisor` | The queue exists but its node is down; RabbitMQ closes the connection |
@@ -41919,8 +42108,10 @@ queue and `STOMP_UNHEALTHY_AFTER_MINUTES` set to 3:
   delays delivery to the agents whose queues live on that node by seconds.
 - **Keep an outage of a queue's node under an hour.** Messages already in the queue survive a
   restart (they are persistent), but they expire after an hour and are discarded.
-- **Do not delete an agent's queue.** If it happened, delete the agent's RabbitMQ user too (see
-  [below](#the-agents-queue-is-deleted)).
+- **Do not delete an agent's queue.** If it happened, Waldur creates it again when the agent
+  registers, or within 5 minutes for older agents (see [above](#the-agents-queue-is-deleted)).
+- **After upgrading Waldur to quorum queues**, run `waldur migrate_subscription_queues` to replace
+  the remaining classic queues at once (see [above](#waldur-replaces-the-queue)).
 - **Behind a proxy or load balancer**, give WebSocket connections a long read timeout (the agent
   sends heartbeats every 10 seconds) and let the proxy try the next node when one refuses the
   connection.
@@ -64362,9 +64553,22 @@ User responses linked to ChecklistCompletion objects, stored as JSON with automa
 
 ## API Endpoints
 
-### Admin Endpoints (Staff Only)
+### Admin Endpoints
 
-- `GET /api/checklists-admin/` - List checklists (staff only)
+Staff manage every checklist here. An app may let others edit some checklists
+by registering a grant in `CHECKLIST_EDIT_GRANTS` (`waldur_core.checklist.utils`):
+given the request, it returns the checklists that request may edit. A grant in
+`CHECKLIST_READ_GRANTS` returns the checklists it may only read. Those users see
+only those checklists, their questions, options and dependencies. In the ones
+they may edit, they may rename a checklist, change and copy its questions, and
+change its options and dependencies, a dependency only within one checklist;
+and they change nothing in a checklist someone has answered. Creating and
+deleting a checklist, and changing its type or organization, stay with staff.
+The proposal app grants whoever may update a call the forms the call owns to
+edit, and the other forms it uses to read (see
+[Proposals](proposals.md#a-calls-own-forms)).
+
+- `GET /api/checklists-admin/` - List checklists
   - **Filter Parameters:**
     - `checklist_type` - Filter by single checklist type
       - Supported values: `project_compliance`, `proposal_compliance`, `offering_compliance`, `project_metadata`
@@ -64374,10 +64578,10 @@ User responses linked to ChecklistCompletion objects, stored as JSON with automa
       - Example: `?checklist_type__in=project_compliance&checklist_type__in=offering_compliance`
       - Returns checklists matching any of the provided types (OR logic)
 - `POST /api/checklists-admin/` - Create checklist (staff only)
-- `GET /api/checklists-admin/{uuid}/` - Checklist details (staff only)
-- `PUT/PATCH /api/checklists-admin/{uuid}/` - Update checklist (staff only)
+- `GET /api/checklists-admin/{uuid}/` - Checklist details
+- `PUT/PATCH /api/checklists-admin/{uuid}/` - Update checklist
 - `DELETE /api/checklists-admin/{uuid}/` - Delete checklist (staff only)
-- `GET /api/checklists-admin/{uuid}/questions/` - List checklist questions (staff only)
+- `GET /api/checklists-admin/{uuid}/questions/` - List checklist questions
 - `POST /api/checklists-admin/{uuid}/duplicate/` - Copy the checklist as
   "<name> (copy)", of the same type and organization, with its questions, their
   options and their conditions (staff only). The copy's conditions, sections,
@@ -64386,8 +64590,9 @@ User responses linked to ChecklistCompletion objects, stored as JSON with automa
   organization and intent fields. Answers are not copied.
 - `POST /api/checklists-admin-questions/{uuid}/duplicate/` - Copy a question
   right after it in its checklist as "<text> (copy)", with its options and its
-  own conditions (staff only). It starts without the original's onboarding
-  field mapping. A repeating group is copied with its questions; a section is
+  own conditions (staff, and those who may edit the checklist). It starts
+  without the original's onboarding field mapping. A repeating group is copied
+  with its questions; a section is
   copied without the questions shown under it. Conditions of other questions on
   it are not copied. Refused while the checklist is locked.
 
@@ -64411,16 +64616,16 @@ GET /api/checklists-admin/?checklist_type__in=project_compliance&checklist_type_
 GET /api/checklists-admin/?checklist_type=offering_compliance&is_shared=true
 ```
 
-- `GET /api/checklists-admin-questions/` - List all questions (staff only)
-- `POST /api/checklists-admin-questions/` - Create question (staff only)
-- `GET /api/checklists-admin-questions/{uuid}/` - Question details (staff only)
-- `PUT/PATCH /api/checklists-admin-questions/{uuid}/` - Update question (staff only)
-- `DELETE /api/checklists-admin-questions/{uuid}/` - Delete question (staff only)
+- `GET /api/checklists-admin-questions/` - List all questions
+- `POST /api/checklists-admin-questions/` - Create question
+- `GET /api/checklists-admin-questions/{uuid}/` - Question details
+- `PUT/PATCH /api/checklists-admin-questions/{uuid}/` - Update question
+- `DELETE /api/checklists-admin-questions/{uuid}/` - Delete question
 
-- `GET /api/checklists-admin-question-options/` - List question options (staff only)
-- `POST /api/checklists-admin-question-options/` - Create option (staff only)
-- `GET /api/checklists-admin-question-dependencies/` - List question dependencies (staff only)
-- `POST /api/checklists-admin-question-dependencies/` - Create question dependency (staff only)
+- `GET /api/checklists-admin-question-options/` - List question options
+- `POST /api/checklists-admin-question-options/` - Create option
+- `GET /api/checklists-admin-question-dependencies/` - List question dependencies
+- `POST /api/checklists-admin-question-dependencies/` - Create question dependency
 - Full CRUD operations on question options and dependencies
 
 ### Integration via ViewSet Mixins
@@ -65408,7 +65613,9 @@ Content-Type: application/json
 
 Access control is implemented through:
 
-- **Staff Administration**: Direct checklist management restricted to staff users
+- **Staff Administration**: Direct checklist management restricted to staff users,
+  and to those an app grants some checklists to edit (`CHECKLIST_EDIT_GRANTS`)
+  or read (`CHECKLIST_READ_GRANTS`)
 - **App-level Integration**: Checklist access controlled via host application permissions
 - **Mixin-based Permissions**: Apps define their own permission requirements for checklist actions
 - **Review Segregation**: Separate permissions for users vs reviewers to hide sensitive review logic
@@ -71741,6 +71948,38 @@ POST /api/reviewer-invitations/{token}/accept/
 4. Accepts invitation (NOT blocked by declared conflicts)
 5. Manager reviews self-declared conflicts via normal COI management
 
+### Conflicts Reported by an Evaluator Role's Holder
+
+A conflict is recorded against the person (`user`), and against their
+reviewer profile (`reviewer`) when they have one: the holder of an evaluator
+role on a proposal, such as a rapporteur, needs no profile to report one.
+
+While an assignment waits for its holder to confirm having no conflict
+(`awaits_coi_confirmation`), `GET /api/proposal-role-assignments/{uuid}/`
+carries a `conflict_check` block, so the holder can decide before the
+proposal opens to them: its name and summary, its applicant team with only
+the attributes the call's applicant visibility config shows evaluators (full
+name, organisation, affiliations), and the offerings it requests. Null once
+confirmed, or while a conflict stands.
+
+The holder confirms with `confirm_no_conflict`, or reports a conflict, before
+or after confirming:
+
+```http
+POST /api/proposal-role-assignments/{uuid}/report_conflict/
+{
+    "coi_type": "REL_SUPERVISOR",
+    "description": "The PI was my doctoral student until 2024."
+}
+```
+
+The conflict is recorded as `pending` and `self_disclosed`, the severity from
+the call's COI type handling unless given. From then on the role gives no
+access to the proposal, and its contribution slots end. The call's managers
+(those not on the applicant team) receive `proposal.conflict_reported`.
+Recusing the holder revokes the role; dismissing or waiving the conflict
+gives the access back, after the holder confirms if the step asks for it.
+
 ## Best Practices
 
 1. **Run detection early**: Trigger COI detection as soon as the reviewer pool is finalized
@@ -73271,8 +73510,9 @@ actions.
 
 A duplicated call uses the source call's step forms and application form
 (`compliance_checklist`). With `copy_forms` on the duplicate request it gets
-its own copies instead, named `<form> (<new call>)` and owned by the call's
-organization: the application form always, the step forms when
+its own copies instead, named `<form> (<new call>)`, of the call's
+organization and the new call's own ([A call's own forms](#a-calls-own-forms)):
+the application form always, the step forms when
 `copy_workflow_steps` is set. A form two steps use is copied once and both
 steps use the copy. Answers are never copied.
 
@@ -74650,6 +74890,36 @@ Question.objects.create(
     order=2
 )
 ```
+
+### A call's own forms
+
+A form (checklist) belongs to the whole portal, to an organization, or to one
+call (`CallOwnedForm`). Whoever may update a call (`CALL.UPDATE`: its call
+managers, and the call organizers of its organization) edits and copies the
+questions, and edits the options and dependencies, of the call's own forms
+through the checklist administration (`/api/checklists-admin*`). There they also
+read, without changing them, the other forms the call uses as its application
+form or a step's, archived calls included, and see no other form.
+
+- A form that an imported call document defines is the imported call's own,
+  and so are the copies a call duplicated with `copy_forms` gets. On upgrade,
+  a form became a call's own where that call alone used it and the form
+  belonged to the call's organization.
+- No other call can take up a call's own form. `step_checklists` and
+  `available_compliance_checklists` leave out other calls' own forms when
+  given `call_uuid`, the call being configured; without it, they leave out
+  those of the calls the caller does not configure.
+- An archived call keeps its forms but no longer keeps other calls from them:
+  any call may take them up again. Activated again, the call edits them as
+  long as no other call has taken them up.
+- A call duplicated without `copy_forms` keeps using its source's forms.
+  While two calls use a form, only staff edit it.
+- A call's `compliance_checklist_shared` says whether its application form is
+  shared: not the call's own, or used by another call too. Only staff edit a
+  shared form.
+- The forms of an archived call, and forms people have answered, stay with
+  staff. So do creating, copying and deleting forms, changing a form's type
+  or organization, and moving a question to another form.
 
 ### Automatic Checklist Assignment
 
@@ -79835,6 +80105,7 @@ The class attributes say what the type takes part in:
 | `references_offering_type` | For a picker of existing resources: the offering type whose resources its backend IDs name |
 | `Policy` | The serializer of what a provider configures for the type, merged into the `default_configs` object of an option definition in the API |
 | `policy_keys`, `validate_policy()` | The `default_configs` keys the type validates itself when an offering is saved |
+| `exclusive_config_key` | Top-level config key on `OptionFieldSerializer` exclusive to this type; stripped from definitions of any other type |
 
 `build_field()` makes the value's field from `value_field`, the option's
 `default`/`required` and `field_kwargs()`. Override `build_field()` only for a
@@ -79871,15 +80142,15 @@ offering's options to pick its own type's:
 
 | Hook | When it runs | Runner |
 |------|--------------|--------|
-| `check_definition(attrs)` | The provider saves one option of this type (`OptionFieldSerializer`) | called on the option's own type |
+| `check_definition(attrs)` | The provider saves one option of this type (`OptionFieldSerializer`) | `check_option_definition` |
 | `check_value(value, option)` | A value the field accepted (`validate_options`) | `run_value_checks` |
 | `check_values(options, validated_data, stored)` | Accepted values checked across options in the same form (`validate_options`) | `run_cross_value_checks` |
 | `check_option_references(options, order_options, *, field)` | Cross-option references when an offering's options or resource options are saved | `run_option_reference_checks` |
 | `can_seed_from(resource_option, order_option)` | Whether a new resource's option may take its initial value from an order attribute of the same name | `can_seed_resource_option` |
 | `check_offering(options, customer, *, resource_options)` | An offering's options or resource options are saved or imported | `run_offering_checks` |
 | `check_order_options(options)` | An offering's order options are saved | `run_order_option_checks` |
-| `check_in_project(options, attributes, project, *, enforce_limits)` | An order is placed, edited or approved: checks against the ordering project | `run_project_checks` |
-| `project_checked_options(options)` | Names of options checked in a project, which cannot be requested through a call | `project_checked_options` |
+| `check_in_project(options, attributes, project, *, enforce_limits, provider, user, stored)` | An order or resource option change is checked against the project | `run_project_checks` |
+| `check_without_project(options, values)` | A request without a project (call, proposal, template) refuses project-bound options, raising errors keyed by option name | `run_without_project_checks` |
 
 A resource option that takes its value from an order option subclasses
 `PairedResourceOption` and implements `pair()` (pairing when the offering is
@@ -86372,6 +86643,62 @@ the app because CI selects tests by the app a change touches.
 - Basic permission queries (`get_users_with_permission`, `get_scope_ids`) include all roles regardless of expiration
 - Expiration checking is explicit via `has_user(expiration_time=False)`, not implicit in `has_permission()`
 - Use `has_user(expiration_time=current_time)` for time-based validation
+
+### Grant reason
+
+A grant can record why it was made, for example the signed contract a
+reviewer's access to a call rests on ("Contract EHPC-2026-123 signed on
+2026-12-01"). Every `add_user` action of a scope using `UserRoleMixin`
+(organisations, projects, offerings, calls, ...) and the site-wide
+`/api/global-user-roles/` accept an optional `reason` (at most 500
+characters). It is stored on the grant as `UserRole.grant_reason` and returned
+by `list_users`. It is kept out of the audit events: project and proposal event
+feeds reach members who may not see it, so the `role_granted` event says "Manual
+role assignment via API" as before. Nor is it in `/api/user-permissions/`, whose
+serializer is also every user's `permissions` in `/api/users/`.
+
+In code, `permissions.utils.add_user(..., grant_reason=...)` stores a reason
+without logging it. A system's own account of a grant, `reason=...` ("SRAM
+project rule …", "Accepted the call's reviewer pool invitation."), goes into
+the event as before and is stored as the grant's reason when no `grant_reason`
+is given. Copying a call team to another round, or moving it between the call
+and its rounds, keeps each grant's reason; a move that merges several rounds'
+grants joins their different reasons with "; ".
+
+The portal asks for and shows a reason only in call and proposal teams, and
+only while the `marketplace.show_call_grant_reason` feature is on, which it is
+by default. Turned off, the add-member dialog has no reason field and the team
+list no column. Organization, project and offering teams have neither. The API
+accepts and returns reasons for every scope either way, so integrations and
+auto-provisioning rules can still record one.
+
+Without a reason the grant's `grant_reason` stays empty. The event's generic
+"Manual role assignment via API" or "System-initiated role assignment" is not
+stored.
+
+A reason is changed in two places, and kept everywhere else:
+
+- `update_user` with a non-empty `reason` replaces it; the `role_updated`
+  event does not record it. Left out or blank, the grant keeps its reason. The
+  action sets `expiration_time` as sent, so send it along.
+- `/api/user-permissions/<uuid>/restore/` with a non-empty `grant_reason`
+  replaces it. Its `reason` says why the grant is restored, for the event, and
+  leaves the stored reason alone. Without a `grant_reason` the restored grant
+  keeps the reason it was first made for. A rule of auto-provisioning that
+  restores a grant it revoked stores its own reason, as on a fresh grant.
+
+`export_structure` / `import_structure` carry it in `user_roles`.
+
+**Who sees it.** A reason may name a contract or another private
+arrangement, so `list_users` shows other members' reasons only to those who
+manage the team: staff, support, and holders of the scope's add-member
+permission (`CREATE_PERMISSIONS` for the scope type) on its organization, on
+the scope or on a management parent. Everyone else who may list the team sees
+the reason on their own grant only; the others' read as empty, the same as a
+grant made without one. A viewset extends this through
+`UserRoleMixin.can_see_grant_reasons`; the proposal team adds those overseeing
+the call. Reviewer-only viewers of a proposal team get no `grant_reason`
+field at all, as they get no expiry.
 
 ### Error Handling
 
@@ -93942,6 +94269,7 @@ Whatever the setting, an app is only ever listed for the users its
     "visibleTo": {
       "features": ["marketplace.show_call_management_functionality"],
       "roles": ["OFFERING.MANAGER", "OFFERING.EVALUATOR"],
+      "positions": [],
       "staffOnly": false
     }
   }
@@ -93955,8 +94283,26 @@ Whatever the setting, an app is only ever listed for the users its
   Without one, or with a name the set lacks, the menu shows the title's
   initials. A new icon is added to that set.
 - **`features`**: feature flags (`section.key`) that must all be on.
-- **`roles`**: the user must hold one of these roles (any scope); empty
-  means every signed-in user. Staff and support always pass.
+- **`roles`**: the user must hold one of these roles (any scope); empty,
+  with no `positions` either, means every signed-in user. Staff and support
+  always pass.
+- **`positions`**: kinds of expert position on a call, of which the user
+  holds one on a call that is not archived; `users/me` answers them as
+  `call_positions`. An app is offered for one of its `roles` **or** one of
+  its `positions`. Most of a call's experts hold no role a role check would
+  find, so an app for them names these:
+
+  | Position          | Held by                                                                                                                                |
+  | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+  | `evaluator_role`  | an evaluator role on a proposal (a lead or second rapporteur), not revoked; one still to confirm having no conflict of interest counts |
+  | `panel_chair`     | the panel chair or vice-chair of a call or a round, or a panel's chair                                                                 |
+  | `expert_contract` | an expert contract on the call, signed or not                                                                                          |
+  | `reviewer_pool`   | an accepted place in the call's reviewer pool                                                                                          |
+
+  Like the roles, positions decide what the menu offers, not what the user
+  may do: granting a role just to list an app would also grant access, which
+  expert contracts must control.
+
 - **`staffOnly`**: staff and support only, whatever `roles` says.
 
 The registry is `micro-apps.json` next to the portal's `index.html`,
@@ -93971,8 +94317,8 @@ written by `scripts/micro-apps-registry.mjs`:
   lists only the links.
 
 The visibility rules are evaluated in the browser from `users/me` (the
-user's active roles, the user's own feature flags and `micro_apps`) and the
-runtime feature flags; they decide what the menu offers, not who may use an
+user's active roles, `call_positions`, the user's own feature flags and
+`micro_apps`) and the runtime feature flags; they decide what the menu offers, not who may use an
 app. `AppShell` also shows "not available" to a signed-in user whose
 `micro_apps` entry for the app is `false`, or who has no entry for it while
 `user.show_micro_apps` is off for them; staff and support can open an app
@@ -102704,6 +103050,29 @@ the panel members, or the panel chair or vice-chair, as the role that completes 
 
 The reviewer pool itself is managed on the call's **Manage → Reviewer pool** tab. See
 [Reviewer management](reviewer-management.md#reviewer-pool-management).
+
+### Recording why a role was granted
+
+Access to proposals often rests on something outside Waldur, such as an expert's signed contract.
+**Add → Member** has an optional **Reason** field for it, for example "Contract EHPC-2026-123
+signed on 2026-12-01". It is kept with the role only: the event log records the grant but not
+its reason, since the reason can name a private arrangement.
+
+!!! note
+    The reason is on by default. An administrator can turn it off with the
+    `marketplace.show_call_grant_reason` feature (see [Features](../../admin-guide/mastermind-configuration/features.md)).
+    The dialog then has no **Reason** field and the team list no **Reason** column.
+
+[Image: Add member dialog with a contract as the reason]
+
+The **Reason** column of the call team shows it next to the role's expiration.
+
+[Image: Call team with the Reason column]
+
+A reason can name a private arrangement, so the full column is shown only to those who manage
+the call team: staff, support, and holders of the call's team permission, such as the call
+organisers of the managing organisation. Anyone else who can list the call's team sees only the
+reason for their own role, and a dash for everyone else's.
 
 ---
 
@@ -138811,6 +139180,7 @@ td:nth-child(4) {
 | `add_award` | `Custom Signal (pre_serializer_fields)` | `OrderDetailsSerializer` | No description |
 | `add_awarded_proposal` | `Custom Signal (pre_serializer_fields)` | `ProjectSerializer` | No description |
 | `add_call_managing_organization_uuid` | `Custom Signal (pre_serializer_fields)` | `CustomerSerializer` | Add a call managing organization UUID field to the serializer. |
+| `add_call_positions` | `Custom Signal (pre_serializer_fields)` | `UserMeSerializer` | No description |
 | `add_customer_credit` | `Custom Signal (pre_serializer_fields)` | `CustomerSerializer` | Add a customer credit field to the serializer. |
 | `add_customer_unallocated_credit` | `Custom Signal (pre_serializer_fields)` | `CustomerSerializer` | Add a customer unallocated credit field to the serializer. |
 | `add_has_active_helpdesk` | `Custom Signal (pre_serializer_fields)` | `CustomerSerializer` | Add a flag telling whether the customer's provider has an active helpdesk. |
@@ -139313,7 +139683,7 @@ td:nth-child(4) {
 
 ## Summary
 
-Total unique handlers found: 847
+Total unique handlers found: 848
 
 - **waldur_auth_saml2**: 1 handlers
 - **waldur_auth_social**: 2 handlers
@@ -139321,7 +139691,7 @@ Total unique handlers found: 847
 - **waldur_core**: 355 handlers
 - **waldur_freeipa**: 13 handlers
 - **waldur_lexis**: 1 handlers
-- **waldur_mastermind**: 420 handlers
+- **waldur_mastermind**: 421 handlers
 - **waldur_openportal**: 10 handlers
 - **waldur_openstack**: 22 handlers
 - **waldur_openstack_replication**: 1 handlers
@@ -141160,12 +141530,14 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`DependenciesInfoMixin`](#dependenciesinfomixin) | `waldur_core.checklist.serializers` | Serves a question's ``dependencies_info``: the conditions on other questions'... |
 | [`ColumnRuleMixin`](#columnrulemixin) | `waldur_core.checklist.tests.test_column_rules` | No description available |
 | [`CountLimitMixin`](#countlimitmixin) | `waldur_core.checklist.tests.test_count_limits` | No description available |
+| [`FormMixin`](#formmixin) | `waldur_core.checklist.tests.test_duplicate` | A form with a select question, a question shown for one of its options, a sec... |
 | [`LatestAnswerTestMixin`](#latestanswertestmixin) | `waldur_core.checklist.tests.test_latest_answers` | No description available |
 | [`LayoutMixin`](#layoutmixin) | `waldur_core.checklist.tests.test_layout_elements` | No description available |
 | [`PageCountCacheMixin`](#pagecountcachemixin) | `waldur_core.checklist.tests.test_pdf_page_limit` | Each test counts afresh: the page counts of a process are kept |
 | [`RepeatingGroupMixin`](#repeatinggroupmixin) | `waldur_core.checklist.tests.test_repeating_group` | No description available |
 | [`TopLevelRuleMixin`](#toplevelrulemixin) | `waldur_core.checklist.tests.test_repeating_group` | A group whose required "Cores" column is shown only while the top-level quest... |
 | [`ChecklistEditGuardMixin`](#checklisteditguardmixin) | `waldur_core.checklist.views` | Runs the checklist edit guards before a question, option or dependency is wri... |
+| [`ChecklistEditorMixin`](#checklisteditormixin) | `waldur_core.checklist.views` | Staff reach every checklist |
 | [`ConstanceTableMixin`](#constancetablemixin) | `waldur_core.configuration.tests.utils` | Gives a test django-constance's settings table |
 | [`ExcludedFieldsAdminMixin`](#excludedfieldsadminmixin) | `waldur_core.core.admin` | This mixin allows to toggle display of fields in Django model admin according... |
 | [`ExtraActionsMixin`](#extraactionsmixin) | `waldur_core.core.admin` | Allows to add extra actions to admin list page |
@@ -141311,8 +141683,6 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`AgentConfigurationTrustTestMixin`](#agentconfigurationtrusttestmixin) | `waldur_mastermind.marketplace.tests.test_agent_configuration_trust` | An offering with a SLURM agent configuration, its owner, service provider man... |
 | [`CustomerRuleMixin`](#customerrulemixin) | `waldur_mastermind.marketplace.tests.test_customer_order_auto_approval` | An offering whose plan costs 50 a month, and helpers for both rules |
 | [`DerivedLimitsOrderMixin`](#derivedlimitsordermixin) | `waldur_mastermind.marketplace.tests.test_derived_limits` | No description available |
-| [`CustomerVpcMixin`](#customervpcmixin) | `waldur_mastermind.marketplace.tests.test_k8s_customer_vpc` | No description available |
-| [`SitesMixin`](#sitesmixin) | `waldur_mastermind.marketplace.tests.test_k8s_sites` | Three OpenStack tenant offerings with overlapping flavors |
 | [`LimitChangeOrderQuoteMixin`](#limitchangeorderquotemixin) | `waldur_mastermind.marketplace.tests.test_limit_change_order_quote` | No description available |
 | [`SecretAbsenceMixin`](#secretabsencemixin) | `waldur_mastermind.marketplace.tests.test_network_options` | No description available |
 | [`LimitActionPermissionMixin`](#limitactionpermissionmixin) | `waldur_mastermind.marketplace.tests.test_order_creation_permission` | No description available |
@@ -141325,6 +141695,8 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`OrderValidationTokenScopeMixin`](#ordervalidationtokenscopemixin) | `waldur_mastermind.marketplace.tests.test_token_scope_order_validation` | A subclass builds the offering and says how the limit refuses an order (``ref... |
 | [`OfferingUsageMixin`](#offeringusagemixin) | `waldur_mastermind.marketplace.usage.views` | Shared logic for customer/project per-offering usage ViewSets |
 | [`ProviderPlanUsageMixin`](#providerplanusagemixin) | `waldur_mastermind.marketplace.usage.views` | Usage reported against the provider's plans |
+| [`CustomerVpcMixin`](#customervpcmixin) | `waldur_mastermind.marketplace_k8s.tests.test_k8s_customer_vpc` | No description available |
+| [`SitesMixin`](#sitesmixin) | `waldur_mastermind.marketplace_k8s.tests.test_k8s_sites` | Three OpenStack tenant offerings with overlapping flavors |
 | [`TenantMixin`](#tenantmixin) | `waldur_mastermind.marketplace_openstack.processors` | No description available |
 | [`AggregateFixtureMixin`](#aggregatefixturemixin) | `waldur_mastermind.marketplace_openstack.tests.test_aggregate_offerings` | No description available |
 | [`ConcealmentMixin`](#concealmentmixin) | `waldur_mastermind.marketplace_openstack.tests.test_plugin_resource_concealment` | No description available |
@@ -141355,6 +141727,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`ApplicantIdentityTestMixin`](#applicantidentitytestmixin) | `waldur_mastermind.proposal.tests.test_applicant_identity_paths` | No description available |
 | [`TeamTestMixin`](#teamtestmixin) | `waldur_mastermind.proposal.tests.test_applicant_team` | A proposal whose author manages it, with a second manager and a member, on a ... |
 | [`AssignmentBatchTestMixin`](#assignmentbatchtestmixin) | `waldur_mastermind.proposal.tests.test_assignment_batch_notifications` | No description available |
+| [`OwnedFormsMixin`](#ownedformsmixin) | `waldur_mastermind.proposal.tests.test_call_owned_forms` | No description available |
 | [`PanelsTestMixin`](#panelstestmixin) | `waldur_mastermind.proposal.tests.test_call_panels` | Two panels, physics and chemistry, each with a chair and members; a chair ass... |
 | [`CallStepsTestMixin`](#callstepstestmixin) | `waldur_mastermind.proposal.tests.test_call_steps` | No description available |
 | [`HeldDecisionMixin`](#helddecisionmixin) | `waldur_mastermind.proposal.tests.test_call_workflow_reads` | A proposal whose approved allocation decision is held for the round's publica... |
@@ -141497,6 +141870,15 @@ questions' answers that show it. Declare the field as a
 
 **Description:** No description available.
 
+### FormMixin
+
+**Module:** `waldur_core.checklist.tests.test_duplicate`
+
+**Description:**
+
+A form with a select question, a question shown for one of its
+options, a section and a repeating group with rules across rows.
+
 ### LatestAnswerTestMixin
 
 **Module:** `waldur_core.checklist.tests.test_latest_answers`
@@ -141542,6 +141924,18 @@ top-level question "Runs in parallel" is answered yes.
 
 Runs the checklist edit guards before a question, option or dependency
 is written, so a checklist an app has locked can't be changed from here.
+
+**Base classes:** `ChecklistEditorMixin`
+
+### ChecklistEditorMixin
+
+**Module:** `waldur_core.checklist.views`
+
+**Description:**
+
+Staff reach every checklist. Anyone else reaches, through the view's
+``editor_actions``, only the checklists an app lets them read, changes
+only those it lets them edit, and changes none that has answers.
 
 ### ConstanceTableMixin
 
@@ -143291,24 +143685,6 @@ An offering whose plan costs 50 a month, and helpers for both rules.
 
 **Description:** No description available.
 
-### CustomerVpcMixin
-
-**Module:** `waldur_mastermind.marketplace.tests.test_k8s_customer_vpc`
-
-**Description:** No description available.
-
-### SitesMixin
-
-**Module:** `waldur_mastermind.marketplace.tests.test_k8s_sites`
-
-**Description:**
-
-Three OpenStack tenant offerings with overlapping flavors.
-
-m1.small and m1.large exist on every site with the same size; m1.odd
-exists everywhere but is bigger on the third site; only-first exists on
-the first site alone.
-
 ### LimitChangeOrderQuoteMixin
 
 **Module:** `waldur_mastermind.marketplace.tests.test_limit_change_order_quote`
@@ -143404,6 +143780,24 @@ Usage reported against the provider's plans.
 Its action is served under /api/marketplace-plans/: the composition root,
 waldur_mastermind.marketplace.provider_plans, mixes it into
 ProviderPlanViewSet.
+
+### CustomerVpcMixin
+
+**Module:** `waldur_mastermind.marketplace_k8s.tests.test_k8s_customer_vpc`
+
+**Description:** No description available.
+
+### SitesMixin
+
+**Module:** `waldur_mastermind.marketplace_k8s.tests.test_k8s_sites`
+
+**Description:**
+
+Three OpenStack tenant offerings with overlapping flavors.
+
+m1.small and m1.large exist on every site with the same size; m1.odd
+exists everywhere but is bigger on the third site; only-first exists on
+the first site alone.
 
 ### TenantMixin
 
@@ -143763,6 +144157,12 @@ member, on a call whose first step after the check is the applicant's.
 ### AssignmentBatchTestMixin
 
 **Module:** `waldur_mastermind.proposal.tests.test_assignment_batch_notifications`
+
+**Description:** No description available.
+
+### OwnedFormsMixin
+
+**Module:** `waldur_mastermind.proposal.tests.test_call_owned_forms`
 
 **Description:** No description available.
 
