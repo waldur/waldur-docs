@@ -159,7 +159,8 @@ The dialog has the same **Remove rule** action, and a rule saved with the toggle
 
 ### Discovery from the project dashboard
 
-The project dashboard's **Project cost** widget overlays the configured limit as a horizontal mark-line on the cost chart so members can see at a glance how the project's current spend compares to the auto-approval ceiling. Hovering the line shows the configured limit.
+The project dashboard's **Project cost** widget, shown to the project users the organization
+shows costs to (see [Project cost visibility](../staff-users/organization-management.md#project-cost-visibility)), overlays the configured limit as a horizontal mark-line on the cost chart so members can see at a glance how the project's current spend compares to the auto-approval ceiling. Hovering the line shows the configured limit.
 
 The widget's actions menu also exposes a **Manage order auto-approval** shortcut that jumps straight to the Order approval tab.
 
@@ -185,7 +186,7 @@ The project's **Order approval** tab is visible to:
 
 - **Project managers** and **organization owners** with the order-approval permission — full read/write access.
 - **Staff** and **support** users — full read/write access. When a staff user without scope permission opens the edit dialog, a yellow warning banner reminds them they are configuring the rule on someone else's project.
-- **Project members** without order-approval permission — tab is hidden, but they still see the mark-line on the cost chart and the notice on the deploy page so they know what to expect when they submit an order.
+- **Project members** without order-approval permission — tab is hidden, but they still see the mark-line on the cost chart (when the organization shows them project costs) and the notice on the deploy page so they know what to expect when they submit an order.
 
 The organization's **Order approval** tab is visible to organization owners and others with the order-approval permission on the organization, and to staff and support. Approving orders in a single project is not enough to change the organization's rule. Project members can still see the organization's limit through the notice on the deploy page.
 

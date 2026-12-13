@@ -51,9 +51,52 @@ household and geographic location.
 - **Default grace period (days)** - applied to projects that do not set their own, see
   [Grace period](../customer-organization/project-management.md#grace-period)
 - **Available affiliations** - affiliations offered to project creators in this organization
-- **Display billing info in projects**
+- **Project costs shown to** - who among a project's own users sees its costs, see
+  [Project cost visibility](#project-cost-visibility)
 - **Project slug template** - how slugs of new projects are built
 - **Project metadata schema** - the checklist used to collect project metadata
+
+#### Project cost visibility
+
+**Project costs shown to** decides which of a project's own users see what the project costs.
+The setting is shown to and changed by staff only.
+
+| Option | Who in the project sees costs |
+|---|---|
+| **Everyone in the project** (default) | every project member, manager and administrator |
+| **Project managers and administrators** | project managers and administrators; members do not |
+| **Nobody in the project** | no project role |
+
+Organization owners and other organization roles, staff and support always see costs,
+whatever the option.
+
+Where costs are hidden from a user, Waldur hides them throughout the portal and the API:
+
+- the **Project cost** and credit widgets on the project dashboard, and costs on project cards
+  and project lists;
+- invoice items, earlier invoices and the project's estimated-cost policies;
+- prices, per-row totals and the order total when ordering, changing a plan or changing limits
+  of a resource in the project, and the resource's price estimate;
+- the **Pricing** and **Components** tabs of an offering's public page, unless the user can see
+  costs in at least one project of one of their organizations.
+
+Project credit is hidden from members under **Project managers and administrators**, but stays
+visible to every project role under **Nobody in the project**.
+
+![Project costs shown to, in the organization settings](../img/organization-project-costs-shown-to.png)
+
+With **Project managers and administrators**, a project member's dashboard has no cost or
+credit widgets, while a project manager in the same project still sees them:
+
+| Project member | Project manager |
+|---|---|
+| ![Project dashboard of a member, costs hidden](../img/project-dashboard-costs-hidden-member.png) | ![Project dashboard of a manager, costs shown](../img/project-dashboard-costs-shown-manager.png) |
+
+!!! note
+    The API field is `project_billing_visibility` (`all`, `managers`, `none`). The older
+    `display_billing_info_in_projects` is kept for compatibility: it reads `true` unless the
+    option is **Nobody in the project**, and writing `false` or `true` sets **Nobody in the
+    project** or **Everyone in the project**.
 
 #### Identifiers
 
