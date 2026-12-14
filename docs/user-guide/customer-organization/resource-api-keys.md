@@ -44,8 +44,8 @@ Each row is one key:
   keys, such as **Production** or **Development**. The column is shown once
   any key has one, and a long description is cut short there: expand the row
   to read it in full (see [Describing a key](#describing-a-key)).
-- **Assignee** — the person the key belongs to, or a dash for a key shared by
-  the project.
+- **Assignee** — the person the key belongs to, or **Project key** for a key
+  shared by the project.
 - **Limits & usage** — how much of a limit the key has used, for the key's own
   limit closest to being reached, of any component and period. A key with no
   limits of its own shows the resource's limit it is closest to instead.
@@ -135,11 +135,13 @@ keys with **Request key**:
 
 1. Optionally give a **Description**, such as the environment that will use
    the key (see [Describing a key](#describing-a-key)).
-2. Optionally choose an **Assignee** — only project members are offered. Leave
-   it empty for a key shared by the project. The assignee cannot be changed
-   later (see [Giving a key to someone else](#giving-a-key-to-someone-else)), and
-   a person can be the assignee of only one key of a resource: choosing someone
-   who already holds one is refused.
+2. Choose who the key is for in **Assignee**. It starts on **Project key
+   (shared by the project)**, which any member of the project can reveal. To
+   give the key to one person instead, pick them from the list below it; only
+   project members are offered. The assignee cannot be changed later (see
+   [Giving a key to someone else](#giving-a-key-to-someone-else)), and a person
+   can be the assignee of only one key of a resource: choosing someone who
+   already holds one is refused.
 3. Optionally set **limits** per component and period (see [Limits](#limits)).
    Each field shows the highest limit the key may have for that period; leave
    a field empty to let the key use up to the resource limit.
