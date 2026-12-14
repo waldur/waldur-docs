@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-13T23:50:09.664904Z
+Generated: 2026-12-13T23:59:52.019876Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -13008,6 +13008,7 @@ WALDUR_CORE = {'ATTACHMENT_LINK_MAX_AGE': datetime.timedelta(seconds=3600),
                                               'phone_number',
                                               'job_title'),
                                    'OPERATOR_NOTIFICATION_EMAILS': []},
+ 'NOTIFICATION_DELIVERY_RETENTION_DAYS': 365,
  'NOTIFICATION_SUBJECT': 'Notifications from Waldur',
  'OECD_FOS_2007_CODE_MANDATORY': False,
  'ONLY_STAFF_CAN_INVITE_USERS': False,
@@ -13340,6 +13341,12 @@ URL base is used by Matomo analytics application.
 **Type:** Mapping[str, Any]
 
 Configure notifications about profile changes of organization owners.
+
+#### NOTIFICATION_DELIVERY_RETENTION_DAYS
+
+**Type:** int
+
+Delete the per-recipient record of notifications (what each user was sent, or would have been, and whether they read it in the portal) older than this many days, in a daily background job. 0 or a negative value keeps the records forever. The period is a policy decision for the deployment. Set by the deployment (in the container image through the WALDUR_NOTIFICATION_DELIVERY_RETENTION_DAYS environment variable); staff cannot change it at runtime.
 
 #### NOTIFICATION_SUBJECT
 
@@ -25005,6 +25012,7 @@ td:nth-child(4) {
 | `create_project_permission_reviews` | `waldur_core.structure.create_project_permission_reviews` | 1 day | Create project permission reviews for projects that need periodic review of user permissions. |
 | `delete-dangling-event-subscriptions` | `waldur_core.logging.delete_dangling_event_subscriptions` | 1 hour | No description available |
 | `delete-expired-events` | `waldur_core.logging.delete_expired_events` | Cron: `30 4 * * * (m/h/dM/MY/d)` | Delete events older than EVENT_RETENTION_DAYS, with their feed entries.<br><br>WALDUR_CORE["EVENT_RETENTION_DAYS"] is a deployment setting, not a runtime<br>one; 0 (the default) keeps events forever. Events are deleted oldest first<br>in batches, each in its own transaction, so the first run on a large table<br>neither holds one long transaction nor locks the table. Feed rows go with<br>their event through the cascade.<br><br>A run stops after EVENT_RETENTION_TIME_BUDGET seconds, or when the soft<br>time limit interrupts it, and queues a fresh run for the rest. Overlapping<br>runs (a manual one, or a queued one meeting the next beat) skip the rows<br>another run has locked rather than wait for them.<br><br>Returns the number of events this run deleted. |
+| `delete-expired-notification-deliveries` | `waldur_core.logging.delete_expired_notification_deliveries` | Cron: `45 4 * * * (m/h/dM/MY/d)` | Delete per-recipient notification records older than<br>NOTIFICATION_DELIVERY_RETENTION_DAYS.<br><br>WALDUR_CORE["NOTIFICATION_DELIVERY_RETENTION_DAYS"] is a deployment<br>setting, not a runtime one; 0 keeps the records forever. Rows are deleted<br>oldest first in batches, each in its own transaction, skipping rows<br>another run holds. A deleted user's records go with the user.<br><br>Returns the number of records deleted. |
 | `delete-idle-ephemeral-event-consumers` | `waldur_core.logging.delete_idle_ephemeral_event_consumers` | 1 hour | Delete ephemeral (browser) event consumers nobody reads any more.<br><br>The realtime UI registers an ephemeral consumer per tab and deletes it on<br>explicit logout. A tab that is closed, or whose session simply ends, leaves<br>the consumer behind, and its queue keeps receiving every event for its<br>bindings. The owner's DRF token usually stays valid after a tab closes, so<br>the token-based sweeps do not catch this case.<br><br>- Owner deactivated, or without an active DRF token or PAT (OIDC-registered<br> consumers excepted, see ``_owner_signed_out``): deleted at once.<br>- Queue with a reader: ``unread_since`` is cleared.<br>- Queue without a reader, or missing: ``unread_since`` is stamped on the<br> first run that sees it, and the consumer is deleted once that is older<br> than ``EVENT_CONSUMER_EPHEMERAL_IDLE_HOURS`` (at least one hour).<br><br>Readers are sampled once per run (hourly), so a consumer goes up to an hour<br>past the threshold before it is deleted. The whole broker is read in one<br>request first; if that fails, nothing is deleted this run: an unreadable<br>broker is not evidence of an unread queue, and a row must not be deleted<br>while its queue and RabbitMQ user cannot be removed. |
 | `delete-old-feedback-screenshots` | `waldur_mastermind.feedback.delete_old_screenshots` | 1 day | No description available |
 | `delete-old-verifications` | `waldur_core.onboarding.delete_old_verifications` | 1 day | This task runs daily to delete verifications that are in FAILED or EXPIRED<br>status and were last modified more than 30 days ago. |
@@ -33319,6 +33327,28 @@ worked out per resource: 30% off for an allocation of 100 TB or more. The resour
 Amounts are rounded as the invoice rounds them. The units charged (TB × months) are kept to ten
 decimal places, and each price is then rounded **up** to the cent. A discount is rounded up to the
 cent on its own, from the unrounded price.
+
+The purchase, the raise and the later lowering below happen to the same resource, one after
+the other. Each is charged, or credited, for the months left to the end date; a renewal moves the
+end date out and charges the extension.
+
+```d2
+direction: right
+classes: {
+  source:  { style: { fill: "#e8f5e8"; font-color: "#1f2328"; stroke: "#2e7d32" } }
+  derived: { style: { fill: "#fff8e1"; font-color: "#1f2328"; stroke: "#f57f17" } }
+  output:  { style: { fill: "#e1f5fe"; font-color: "#1f2328"; stroke: "#0277bd" } }
+}
+
+buy: 26 Nov 2026\nbuy 50 TB\n€925.87 { class: source }
+raise: 1 Dec 2026\nraise to 200 TB\n€1,899.52 { class: derived }
+lower: 1 Mar 2027\nlower to 100 TB\n−€729.60 { class: derived }
+end: 3 Jul 2027\nend date { class: output }
+renew: Renewal\nnew limit × price\n× extension months { class: derived }
+
+buy -> raise -> lower -> end
+renew -> end: moves it out { style.stroke-dash: 3 }
+```
 
 #### Purchase
 
@@ -73267,7 +73297,10 @@ field, refuse a proposal whose required fields are empty.
   supporting documents to some of the formats accepted everywhere (`pdf`,
   `png`, `jpeg`, `doc`, `docx`, `odt`); empty, the default, accepts them all.
   An upload in another format is refused, and so is submitting a proposal that
-  holds one, with `can_submit` naming the files to remove.
+  holds one, with `can_submit` naming the files to remove. Whatever the
+  setting, a supporting document's content must be the format its extension
+  names: a DOCX renamed `.pdf` is refused even where both are accepted, and a
+  `.doc` must be a Word document, not another Office compound file.
 - **Tightening is locked once the call has proposals.** A field cannot be made
   required, the minimum cannot be raised, and the accepted formats cannot
   narrow, while the call has proposals:
@@ -76631,12 +76664,22 @@ Two ways to retire them:
 
 Either way: do not leave a legacy `EventSubscription` and a unified queue both subscribed by the same agent process unless the agent is actively deduping (Strategy B).
 
-Deleting the legacy rows is safe for the hourly safety-net tasks: the
-stale-resource force-resync (`sync_resources`) and the pending-order reminder
-(`send_messages_about_pending_orders`) recognise an offering as covered when it
-has **either** a legacy `EventSubscription` **or** a unified `EventConsumer`
-bound to it, so a fully migrated offering keeps its coverage after the legacy
-rows are gone.
+Deleting the legacy rows is safe for the safety-net tasks: the stale-resource
+force-resync (`sync_resources`) and the pending-order reminder
+(`send_messages_about_pending_orders`) recognise an offering as served when
+something can receive its events: a unified `EventConsumer` bound to it, a
+legacy subscription queue registered for it, or a site agent identity of the
+offering heard from in the last seven days whose user's legacy subscription
+sees the offering. A fully migrated offering keeps its coverage after the
+legacy rows are gone. An offering a subscriber merely sees (a staff agent
+token sees every offering) is not served, and gets no reconcile messages.
+
+The resync asks about at most 50 stale resources per offering and run, those
+never asked first, then those asked longest ago, and does not ask about the
+same resource again within an hour (`Resource.last_sync_requested`). A
+resource whose agent never refreshes `last_sync` therefore waits its turn
+rather than taking every other resource's. The resync message is sent even
+when its content equals the last one sent.
 
 ### Validating a successful migration
 
@@ -80163,7 +80206,7 @@ The class attributes say what the type takes part in:
 | `stored_with_values` | `False` when the value is not stored with the order's other values, so a "not empty" visibility rule cannot read it |
 | `stores_cleaned` | The value is stored as the field cleaned it |
 | `accepts_pattern`, `accepts_transform`, `can_be_unique` | The option may have a `pattern`, a `transform`, `unique` |
-| `controls_visibility` | Its value can decide, by a rule on given values, whether another option is shown |
+| `controls_visibility` | Its value can decide, by a rule on given values, whether another option is shown (see Visibility below) |
 | `visible_if_keys` | Keys inside an object value that a visibility rule may name |
 | `references_offering_type` | For a picker of existing resources: the offering type whose resources its backend IDs name |
 | `Policy` | The serializer of what a provider configures for the type, merged into the `default_configs` object of an option definition in the API |
@@ -80220,6 +80263,21 @@ A resource option that takes its value from an order option subclasses
 saved), `ordered_values()` (the value of a new resource) and `backfill()` (the
 value of a resource created before the option was added). The Kubernetes types
 in `marketplace_k8s/option_types.py` use most of these hooks.
+
+**Visibility.** A type answers for itself what a `visible_if` rule on one of
+its options may say and what it means, in one place for saving the offering
+and checking a customer's values:
+
+| Method | When it runs | Default |
+|--------|--------------|---------|
+| `visible_if_error(option, operator, keys, values)` | The provider saves a rule on an option of this type; returns the refusal, or None | Refuses a rule on a type that neither `controls_visibility` nor has `visible_if_keys`, and a `not_empty` rule on one not `stored_with_values` |
+| `visible_if_values_valid(option, values)` | Part of `visible_if_error`: whether a rule's given values are values the option can hold | Any values |
+| `visible_if_matches(option, value, values)` | `get_hidden_options`: whether the submitted value is one of the rule's values | Never |
+| `visible_if_key_matches(value, keys, values)` | `get_hidden_options`: the same for a key inside an object value (`visible_if_keys`) | Booleans as a flag, strings as a choice |
+
+A type with `controls_visibility = True` overrides `visible_if_values_valid`
+and `visible_if_matches`, as `boolean`, `select_string` and
+`select_string_multi` do in `marketplace/option_registry/builtins.py`.
 
 **The type enum.** The API lists the declarable types in the order
 `API_TYPE_ORDER` pins in `marketplace/option_registry/builtins.py`, wherever each type
@@ -89535,7 +89593,7 @@ See the [menus guide](menus.md) for when to use which, recipes and how the looks
 | **NumberField**                      | `src/form/NumberField.tsx`     | Numeric input          | Min/max validation, step control                                                  |
 | **DateField**                        | `src/form/DateField.tsx`       | Date picker            | Date selection, validation                                                        |
 | **FileUploadField**                  | `src/form/FileUploadField.tsx` | File upload            | Drag & drop, validation                                                           |
-| **MarkdownEditor**                   | `src/form/MarkdownEditor.tsx`  | Markdown editor        | Preview, syntax highlighting                                                      |
+| **MarkdownEditor**                   | `src/form/MarkdownEditor.tsx`  | Markdown editor        | Preview, syntax highlighting; the shared editor is in `waldur-form`               |
 | **SecretField**                      | `src/form/SecretField.tsx`     | Password/secret input  | Show/hide toggle, validation                                                      |
 
 ### Button Components
@@ -124099,6 +124157,70 @@ A "Maximum total" limit period exists for flat one-time charges (consultancy hou
 
 A plan's **billing mode** (inherit, limit-based or usage-based) overrides how the built-in components are billed under that plan, so one offering can sell a reserved plan and a pay-as-you-go plan at once.
 
+## What a price can depend on
+
+Each component of an offering has a billing type, and the type decides where the quantity on its invoice item comes from. The plan sets the unit price, per month, quarter, half month, day, hour or quantity. A plan's billing mode can switch the built-in components to limit-based or usage-based billing; custom components keep their own type.
+
+```d2
+direction: right
+classes: {
+  source:  { style: { fill: "#e8f5e8"; font-color: "#1f2328"; stroke: "#2e7d32" } }
+  derived: { style: { fill: "#fff8e1"; font-color: "#1f2328"; stroke: "#f57f17" } }
+  output:  { style: { fill: "#e1f5fe"; font-color: "#1f2328"; stroke: "#0277bd" } }
+}
+
+mode: Plan billing mode { class: source }
+
+fixed: Fixed { class: source }
+limit: Limit { class: source }
+usage: Usage { class: source }
+one: One-time { class: source }
+switch: On plan switch { class: source }
+
+q_fixed: Plan amount,\nevery billing period { class: derived }
+q_limit: Limit the user chose,\nper month, quarter,\nyear or in total { class: derived }
+q_usage: Usage the provider\nreported { class: derived }
+q_one: Plan amount,\nonce on activation { class: derived }
+q_switch: Plan amount,\nonce per plan change { class: derived }
+
+item: Invoice item\n(unit price × quantity) { class: output }
+
+mode -> limit: limit mode { style.stroke-dash: 3 }
+mode -> usage: usage mode { style.stroke-dash: 3 }
+
+fixed -> q_fixed -> item
+limit -> q_limit -> item
+usage -> q_usage -> item
+one -> q_one -> item
+switch -> q_switch -> item
+```
+
+A prepaid one-time component is charged its limit × the months to the end date, up front. Usage reported for a limit-based component is recorded but not invoiced.
+
+## A limit change within a month
+
+A limit-based component has one invoice item per billing period. When the limit changes, the item is split into limit periods and each period's limit is weighted by its days, so the month is prorated per day. A raise applies from the start of the day of the change; a lower limit applies from the next day.
+
+```d2
+direction: right
+classes: {
+  source:  { style: { fill: "#e8f5e8"; font-color: "#1f2328"; stroke: "#2e7d32" } }
+  derived: { style: { fill: "#fff8e1"; font-color: "#1f2328"; stroke: "#f57f17" } }
+  output:  { style: { fill: "#e1f5fe"; font-color: "#1f2328"; stroke: "#0277bd" } }
+}
+
+before: 1–10 June\n10 cores × 10 days { class: derived }
+change: 11 June\nlimit raised to 20 { class: source }
+after: 11–30 June\n20 cores × 20 days { class: derived }
+item: One invoice item for June\n(10 × 10 + 20 × 20) / 30\n= 16.67 cores × monthly price { class: output }
+
+before -> change -> after
+before -> item
+after -> item
+```
+
+On a plan priced per day, the same item is charged 10 × 10 + 20 × 20 = 500 core-days instead.
+
 ## Lifecycle
 
 1. Provider creates an offering with components and a plan.
@@ -124840,6 +124962,125 @@ All three can be in play at once. The order of operations is plan → quota → 
 - [Policies](policies.md) — post-hoc enforcement on cost or usage.
 - [Marketplace](marketplace.md) — where plan limits originate.
 - [Platform](platform.md) — the scopes a quota can attach to.
+
+---
+
+### Site agents
+<!-- Source: docs/about/concepts/site-agents.md -->
+
+# Site agents
+
+## What a site agent does
+
+A site agent is a service that runs next to a provider's own system, such as a SLURM cluster, a Kubernetes platform or an identity service, and connects it to a Waldur [offering](marketplace.md). It turns marketplace orders into backend operations, keeps project teams in step with the backend's accounts, and reports usage back for [billing](billing.md). The agent only opens outbound connections to the Waldur API, so Waldur never needs network access to the provider's site.
+
+## How an agent fits in
+
+An agent runs in one or more modes. `order_process`, `report` and `membership_sync` poll the Waldur REST API on a schedule; `event_process` subscribes to Waldur's event stream over STOMP and acts as soon as something changes. A backend plugin translates each operation into the backend's own commands or API calls.
+
+```d2
+direction: right
+classes: {
+  source:  { style: { fill: "#e8f5e8"; font-color: "#1f2328"; stroke: "#2e7d32" } }
+  derived: { style: { fill: "#fff8e1"; font-color: "#1f2328"; stroke: "#f57f17" } }
+  output:  { style: { fill: "#e1f5fe"; font-color: "#1f2328"; stroke: "#0277bd" } }
+}
+
+waldur: Waldur {
+  class: output
+  api: REST API { class: output }
+  stomp: Event stream\n(STOMP over WebSocket) { class: output }
+}
+
+agent: Site agent {
+  class: derived
+  orders: order_process { class: derived }
+  report: report { class: derived }
+  members: membership_sync { class: derived }
+  events: event_process { class: derived }
+}
+
+backend: Backend system\n(SLURM, MOAB, Rancher, ...) { class: source }
+
+agent.orders -> waldur.api: fetch orders
+agent.report -> waldur.api: submit usage
+agent.members -> waldur.api: fetch teams
+agent.events -> waldur.stomp: subscribe
+agent -> backend: plugin: CLI or API
+```
+
+Arrows show who opens the connection: always the agent.
+
+## An order, end to end
+
+When a user orders a resource from an agent-backed offering, Waldur only records the order; the agent does the work. It finds the order by polling for orders that are pending provider or executing, or by fetching the order an event names. It approves an order that waits for the provider, creates the resource through the backend plugin, writes the backend's identifier onto the Waldur resource and marks the order done, which sets the resource to OK. If the backend fails, the agent marks the order erred instead.
+
+```d2
+shape: sequence_diagram
+classes: {
+  source:  { style: { fill: "#e8f5e8"; font-color: "#1f2328"; stroke: "#2e7d32" } }
+  derived: { style: { fill: "#fff8e1"; font-color: "#1f2328"; stroke: "#f57f17" } }
+  output:  { style: { fill: "#e1f5fe"; font-color: "#1f2328"; stroke: "#0277bd" } }
+}
+
+user: User { class: source }
+waldur: Waldur { class: output }
+agent: Site agent { class: derived }
+backend: Backend { class: source }
+
+user -> waldur: order a resource
+waldur -> waldur: order pending provider,\nresource Creating
+agent -> waldur: list orders (polling)\nor get order (event)
+agent -> waldur: approve by provider
+waldur -> waldur: order executing
+agent -> backend: create the resource
+backend -> agent: backend ID
+agent -> waldur: set resource backend ID
+agent -> waldur: set order state done
+waldur -> waldur: order done,\nresource OK
+```
+
+An order that is already executing, for example because the offering approves orders automatically, skips the approval step. Update and termination orders follow the same path.
+
+## Usage to invoice
+
+In `report` mode the agent reads usage from the backend's accounting, for example SLURM's job accounting, and submits it per resource and component as a running total per month (by default for the current and the previous month, so late accounting is still picked up). Waldur stores it as component usage; for components billed by usage, each report creates or updates the resource's invoice item for the month.
+
+```d2
+direction: right
+classes: {
+  source:  { style: { fill: "#e8f5e8"; font-color: "#1f2328"; stroke: "#2e7d32" } }
+  derived: { style: { fill: "#fff8e1"; font-color: "#1f2328"; stroke: "#f57f17" } }
+  output:  { style: { fill: "#e1f5fe"; font-color: "#1f2328"; stroke: "#0277bd" } }
+}
+
+backend: Backend accounting { class: source }
+agent: Site agent\n(report) { class: derived }
+usage: Component usage\n(per resource, per month) { class: derived }
+plan: Plan price\n(usage component) { class: source }
+item: Invoice item\n(price × usage) { class: output }
+invoice: Monthly invoice { class: output }
+
+backend -> agent: usage per component
+agent -> usage: set usage
+usage -> item: quantity
+plan -> item: unit price
+item -> invoice: appended
+```
+
+Usage reported for a limit-based component is recorded and shown, but the invoice charges the limit; see [What a price can depend on](billing.md#what-a-price-can-depend-on).
+
+## Learn more
+
+- [Site agent](../../admin-guide/providers/site-agent/index.md) — installation, configuration and the [list of plugins](../../admin-guide/providers/site-agent/index.md#plugins).
+- [Plugin architecture](../../admin-guide/providers/site-agent/docs/architecture.md) — agent modes, event processing and reconciliation in depth.
+- [Plugin development guide](../../admin-guide/providers/site-agent/docs/plugin-development-guide.md) — writing a plugin for a new backend.
+
+## Related concepts
+
+- [Marketplace](marketplace.md) — offerings, plans and components an agent serves.
+- [Lifecycle](lifecycle.md) — the order and resource states the agent moves through.
+- [Billing](billing.md) — how reported usage becomes an invoice.
 
 ---
 
@@ -139278,6 +139519,7 @@ td:nth-child(4) {
 | `_bind_user_uuid` | `Custom Signal (bind_extra_request_finished_metadata)` | `—` | Bind user_uuid and override user_id for consistency with request_id, task_id (UUIDs). |
 | `_bind_user_uuid` | `Custom Signal (bind_extra_request_failed_metadata)` | `—` | Bind user_uuid and override user_id for consistency with request_id, task_id (UUIDs). |
 | `add_template_to_cache` | `Django Signal (post_save)` | `core.NotificationTemplate` | Refresh the cache entry for *instance* after its content was created or changed. |
+| `apply_email_change` | `Django Signal (post_save)` | `core.User` | Persist the date of a change of the email, forget what the user read |
 | `cancel_invitations_on_project_deletion` | `Django Signal (pre_delete)` | `structure.Project` | Cancel open invitations scoped to a project when it is deleted (incl. soft delete). |
 | `change_email_has_been_requested` | `Django Signal (post_save)` | `core.ChangeEmailRequest` | Send a notification when a user requests to change their email. |
 | `change_users_quota` | `Custom Signal (role_granted)` | `—` | Update the user count quota for a customer when a user's role is changed. |
@@ -139385,6 +139627,7 @@ td:nth-child(4) {
 | `emit_user_ssh_key_delete` | `Django Signal (post_delete)` | `core.SshPublicKey` | No description |
 | `emit_user_ssh_key_save` | `Django Signal (post_save)` | `core.SshPublicKey` | No description |
 | `end_request` | `Unknown Signal` | `—` | No description |
+| `forget_all_matched_reads` | `Custom Signal (setting_updated)` | `—` | Delete every user's read state of matched rows once matching is off. |
 | `handle_aggregated_quotas` | `Django Signal (post_save)` | `quotas.QuotaUsage` | Call aggregated quotas fields update methods |
 | `handle_aggregated_quotas` | `Django Signal (pre_delete)` | `quotas.QuotaUsage` | Call aggregated quotas fields update methods |
 | `invalidate_cache_on_commit` | `Django Signal (post_save)` | `core.Feature` | Signal receiver that defers the drop until the transaction commits. |
@@ -139604,6 +139847,7 @@ td:nth-child(4) {
 | `recompute_completions_on_dependency_change` | `Django Signal (post_delete)` | `checklist.QuestionDependency` | Adding, changing or removing a dependency changes which questions are shown. |
 | `recompute_completions_on_question_change` | `Django Signal (post_save)` | `checklist.Question` | A question that becomes required, whose dependencies combine |
 | `recompute_completions_on_question_delete` | `Django Signal (post_delete)` | `checklist.Question` | No description |
+| `release_address_of_deleted_user` | `Django Signal (post_delete)` | `core.User` | A deleted account's notification records go with it, so the mail it |
 | `release_held_invitations_when_early_acceptance_is_enabled` | `Django Signal (post_save)` | `structure.Customer` | Send invitations a future start date was holding, once the organisation allows it. |
 | `remember_question_visibility_fields` | `Django Signal (pre_save)` | `checklist.Question` | Keep the fields completion depends on, to tell on save whether they changed. |
 | `remove_cached_template` | `Django Signal (pre_delete)` | `core.NotificationTemplate` | Also wired as a pre_delete receiver on NotificationTemplate (see core/apps.py). |
@@ -139625,6 +139869,7 @@ td:nth-child(4) {
 | `setting_updated` | `Custom Signal (setting_updated)` | `—` | Clear the API configuration cache and log the change of a setting. |
 | `start_request` | `Unknown Signal` | `—` | No description |
 | `stash_customer_slug` | `Django Signal (pre_save)` | `structure.Customer` | Remember the persisted slug before save so the change can be detected. |
+| `track_email_change` | `Django Signal (pre_save)` | `core.User` | Date the user's taking of their email, whenever it differs from the |
 | `update_customer_users_count` | `Custom Signal (recalculate_quotas)` | `—` | Update the user count for all customers. |
 | `update_resource_start_time` | `Django Signal (post_save)` | `waldur_aws.Instance` | Update the start time of a resource when its runtime state changes. |
 | `update_resource_start_time` | `Django Signal (post_save)` | `waldur_digitalocean.Droplet` | Update the start time of a resource when its runtime state changes. |
@@ -139773,6 +140018,7 @@ td:nth-child(4) {
 | `create_provider_project_group_for_resource` | `Django Signal (post_save)` | `marketplace.Resource` | Give the resource's project its POSIX group at the provider on first use. |
 | `create_provider_project_group_on_order_approval` | `Django Signal (post_save)` | `marketplace.Order` | A resource starts to count once its create order has been approved. |
 | `create_public_cluster_ip_for_floating_ip` | `Django Signal (post_save)` | `openstack.FloatingIP` | No description |
+| `create_request_checklist_completion` | `Django Signal (post_save)` | `proposal.RequestedResource` | Give a new resource request its own completion of the call offering's |
 | `create_request_when_project_is_updated` | `Django Signal (post_save)` | `structure.Project` | No description |
 | `create_resource_of_volume_if_instance_created` | `Django Signal (post_save)` | `marketplace.Resource` | No description |
 | `create_screenshot_thumbnail` | `Django Signal (post_save)` | `marketplace.Screenshot` | Create a thumbnail for a screenshot. |
@@ -139950,7 +140196,9 @@ td:nth-child(4) {
 | `revoke_api_keys_of_deleted_user` | `Django Signal (pre_delete)` | `core.User` | Withdraw the API keys assigned to a user before the account is deleted. |
 | `revoke_oauth_tokens_on_deactivation` | `Django Signal (post_save)` | `core.User` | Delete a user's OAuth sessions when the user is deactivated. |
 | `revoke_roles_on_offering_deletion` | `Django Signal (pre_delete)` | `marketplace.Offering` | Revoke active user roles bound to an offering before it is deleted. |
-| `run_reset_actions_upon_cost_policy_deletion` | `Django Signal (pre_delete)` | `policy.ProjectEstimatedCostPolicy` | Execute reset actions when a cost policy is deleted. |
+| `run_reset_actions_upon_cost_policy_deletion` | `Django Signal (post_delete)` | `policy.ProjectEstimatedCostPolicy` | Execute reset actions when a project or organisation policy is deleted. |
+| `run_reset_actions_upon_cost_policy_deletion` | `Django Signal (post_delete)` | `policy.CustomerEstimatedCostPolicy` | Execute reset actions when a project or organisation policy is deleted. |
+| `run_reset_actions_upon_cost_policy_deletion` | `Django Signal (post_delete)` | `policy.CustomerComponentUsagePolicy` | Execute reset actions when a project or organisation policy is deleted. |
 | `schedule_component_usage_billing` | `Django Signal (post_save)` | `marketplace.ComponentUsage` | Thin post_save handler — schedules the async billing+policy task on commit. |
 | `seed_project_role_mappings` | `Django Signal (post_save)` | `proposal.Call` | Give a new call the default proposal-to-project role mappings. |
 | `seed_proposal_field_config` | `Django Signal (post_save)` | `proposal.Call` | Materialise a call's Project details field configuration at creation. |
@@ -140165,15 +140413,15 @@ td:nth-child(4) {
 
 ## Summary
 
-Total unique handlers found: 848
+Total unique handlers found: 855
 
 - **waldur_auth_saml2**: 1 handlers
 - **waldur_auth_social**: 2 handlers
 - **waldur_autoprovisioning**: 2 handlers
-- **waldur_core**: 355 handlers
+- **waldur_core**: 359 handlers
 - **waldur_freeipa**: 13 handlers
 - **waldur_lexis**: 1 handlers
-- **waldur_mastermind**: 421 handlers
+- **waldur_mastermind**: 424 handlers
 - **waldur_openportal**: 10 handlers
 - **waldur_openstack**: 22 handlers
 - **waldur_openstack_replication**: 1 handlers
@@ -142031,6 +142279,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`ErrorExecutorMixin`](#errorexecutormixin) | `waldur_core.core.executors` | Set object as erred on fail |
 | [`SuccessExecutorMixin`](#successexecutormixin) | `waldur_core.core.executors` | Set object as OK on success, cleanup action and its details |
 | [`FacetsMixin`](#facetsmixin) | `waldur_core.core.facets` | Adds a ``facets`` collection action; see the module docstring |
+| [`EmailDatingFieldMixin`](#emaildatingfieldmixin) | `waldur_core.core.fields` | A field of the date a user took their email, written only by the save that da... |
 | [`SelectiveEncryptionMixin`](#selectiveencryptionmixin) | `waldur_core.core.fields` | Encrypts the values under sensitive keys of a JSON-valued field |
 | [`GenericKeyMixin`](#generickeymixin) | `waldur_core.core.managers` | Filtering by generic key field  Support filtering by:  - generic key directly... |
 | [`CreateExecutorMixin`](#createexecutormixin) | `waldur_core.core.mixins` | Mixin to execute create operations using background executors |
@@ -142076,6 +142325,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`UserEmailPatternsValidatorMixin`](#useremailpatternsvalidatormixin) | `waldur_core.core.serializers` | Provides validate_user_email_patterns for serializers with a user_email_patte... |
 | [`ExtensionTaskMixin`](#extensiontaskmixin) | `waldur_core.core.tasks` | This mixin allows to skip task scheduling if extension is disabled |
 | [`ExportMixin`](#exportmixin) | `waldur_core.core.tests.test_access` | No description available |
+| [`BackfillMixin`](#backfillmixin) | `waldur_core.core.tests.test_email_changed_at_migration` | No description available |
 | [`ActionMethodMixin`](#actionmethodmixin) | `waldur_core.core.views` | Implements helper methods for viewset when use separate nested endpoints for ... |
 | [`CheckExtensionMixin`](#checkextensionmixin) | `waldur_core.core.views` | Raise exception if extension is disabled |
 | [`ConstanceCheckExtensionMixin`](#constancecheckextensionmixin) | `waldur_core.core.views` | Raise exception if extension is disabled |
@@ -142205,6 +142455,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`PoolRoundSerializerMixin`](#poolroundserializermixin) | `waldur_mastermind.proposal.serializers` | The round of a pool invitation: on a call whose team is per round, every invi... |
 | [`ReadRestrictedSerializerMixin`](#readrestrictedserializermixin) | `waldur_mastermind.proposal.serializers` | ``field`` narrows what its own list or object returns when read, and nothing ... |
 | [`_RoundStepChoiceMixin`](#_roundstepchoicemixin) | `waldur_mastermind.proposal.serializers` | Names a call step of the round's call by step_uuid or its key |
+| [`AnsweredFormMixin`](#answeredformmixin) | `waldur_mastermind.proposal.tests.test_answered_call_forms` | No description available |
 | [`ApplicantCapacityMixin`](#applicantcapacitymixin) | `waldur_mastermind.proposal.tests.test_applicant_capacity` | No description available |
 | [`ApplicantIdentityTestMixin`](#applicantidentitytestmixin) | `waldur_mastermind.proposal.tests.test_applicant_identity_paths` | No description available |
 | [`TeamTestMixin`](#teamtestmixin) | `waldur_mastermind.proposal.tests.test_applicant_team` | A proposal whose author manages it, with a second manager and a member, on a ... |
@@ -142214,6 +142465,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`CallStepsTestMixin`](#callstepstestmixin) | `waldur_mastermind.proposal.tests.test_call_steps` | No description available |
 | [`HeldDecisionMixin`](#helddecisionmixin) | `waldur_mastermind.proposal.tests.test_call_workflow_reads` | A proposal whose approved allocation decision is held for the round's publica... |
 | [`DelegationActionsMixin`](#delegationactionsmixin) | `waldur_mastermind.proposal.tests.test_contribution_delegation` | No description available |
+| [`CalendarMixin`](#calendarmixin) | `waldur_mastermind.proposal.tests.test_dry_run_working_calendar` | No description available |
 | [`FormIsolationMixin`](#formisolationmixin) | `waldur_mastermind.proposal.tests.test_form_isolation` | No description available |
 | [`LeadOnlyStepMixin`](#leadonlystepmixin) | `waldur_mastermind.proposal.tests.test_lead_only_contributions` | A call with a rapporteur role, picked from its panel members in an assignment... |
 | [`OverrideApiMixin`](#overrideapimixin) | `waldur_mastermind.proposal.tests.test_notification_overrides` | No description available |
@@ -142416,8 +142668,9 @@ is written, so a checklist an app has locked can't be changed from here.
 **Description:**
 
 Staff reach every checklist. Anyone else reaches, through the view's
-``editor_actions``, only the checklists an app lets them read, changes
-only those it lets them edit, and changes none that has answers.
+``editor_actions``, only the checklists an app lets them read, and changes
+only those it lets them edit; once people have answered one, only in the
+ways ``answered_changes`` allows.
 
 ### ConstanceTableMixin
 
@@ -142515,6 +142768,19 @@ Set object as OK on success, cleanup action and its details.
 **Description:**
 
 Adds a ``facets`` collection action; see the module docstring.
+
+### EmailDatingFieldMixin
+
+**Module:** `waldur_core.core.fields`
+
+**Description:**
+
+A field of the date a user took their email, written only by the save
+that dates it (``DATING_EMAIL`` set on the instance). Every other save of
+an existing row keeps what the database holds, so a stale instance cannot
+set it back over a date another account's change has just moved forward.
+Raw saves (fixtures, reversion) write the instance's value, which the
+pre_save handler has already checked.
 
 ### SelectiveEncryptionMixin
 
@@ -143147,6 +143413,12 @@ Subclasses should implement "is_extension_disabled" method which returns boolean
 ### ExportMixin
 
 **Module:** `waldur_core.core.tests.test_access`
+
+**Description:** No description available.
+
+### BackfillMixin
+
+**Module:** `waldur_core.core.tests.test_email_changed_at_migration`
 
 **Description:** No description available.
 
@@ -144613,6 +144885,14 @@ request's ``field`` names the fields of that answer for.
 
 Names a call step of the round's call by step_uuid or its key.
 
+### AnsweredFormMixin
+
+**Module:** `waldur_mastermind.proposal.tests.test_answered_call_forms`
+
+**Description:** No description available.
+
+**Base classes:** `OwnedFormsMixin`
+
 ### ApplicantCapacityMixin
 
 **Module:** `waldur_mastermind.proposal.tests.test_applicant_capacity`
@@ -144680,6 +144960,14 @@ publication, applied for by one of the call's managers.
 **Module:** `waldur_mastermind.proposal.tests.test_contribution_delegation`
 
 **Description:** No description available.
+
+### CalendarMixin
+
+**Module:** `waldur_mastermind.proposal.tests.test_dry_run_working_calendar`
+
+**Description:** No description available.
+
+**Base classes:** `DryRunMixin`
 
 ### FormIsolationMixin
 
@@ -172601,7 +172889,7 @@ waldur-cli team user list [OPTIONS]
 
 | Flag | Type | Description |
 | --- | --- | --- |
-| `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `agreement_date` (string), `civil_number` (string), `customer_uuid` (string), `date_joined` (string), `description` (string), `email` (string), `full_name` (string), `is_active` (boolean), `is_staff` (boolean), `is_support` (boolean), `job_title` (string), `modified` (string), `native_name` (string), `organization` (string), `organization_roles` (string), `phone_number` (string), `project_roles` (string), `project_uuid` (string), `query` (string), `registration_method` (string), `user_keyword` (string), `username` (string), `username_list` (string). |
+| `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `agreement_date` (string), `civil_number` (string), `customer_uuid` (string), `date_joined` (string), `description` (string), `email` (string), `full_name` (string), `is_active` (boolean), `is_staff` (boolean), `is_support` (boolean), `job_title` (string), `modified` (string), `native_name` (string), `organization` (string), `organization_roles` (string), `phone_number` (string), `project_roles` (string), `project_uuid` (string), `query` (string), `registration_method` (string), `role` (string), `role_scope_uuid` (string), `user_keyword` (string), `username` (string), `username_list` (string). |
 | `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: active_isds, address, affiliations, agree_with_policy, agreement_date, attribute_sources, birth_date, can_use_personal_access_tokens, civil_number, country_of_residence, date_joined, deactivation_reason, description, details, eduperson_assurance, email, first_name, full_name, gender, has_active_session, has_passkey, has_usable_password, identity_provider_fields, identity_provider_label, identity_provider_management_url, identity_provider_name, identity_source, image, ip_address, is_active, is_admin_deactivated, is_identity_manager, is_service_account, is_staff, is_support, job_title, last_name, managed_isds, nationalities, nationality, native_name, notifications_enabled, organization, organization_address, organization_country, organization_registry_code, organization_type, organization_vat_code, passkey_count, permissions, personal_title, phone_number, place_of_birth, preferred_language, primary_gid, registration_method, requested_email, should_protect_user_details, slug, token, token_expires_at, token_lifetime, uid_number, url, username, uuid. |
 | `--order FIELDS` | string | Sort server-side (comma-separated, `-` prefix for descending). Valid: -description, -email, -full_name, -is_active, -is_staff, -is_support, -job_title, -native_name, -organization, -phone_number, -registration_method, -username, description, email, full_name, is_active, is_staff, is_support, job_title, native_name, organization, phone_number, registration_method, username. |
 | `--jmespath EXPR` | string | Reshape the already-fetched result client-side (https://jmespath.org). |
