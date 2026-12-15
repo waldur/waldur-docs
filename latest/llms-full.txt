@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-14T08:39:21.255658Z
+Generated: 2026-12-15T03:03:51.990746Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -25097,7 +25097,7 @@ td:nth-child(4) {
 | `structure-set-erred-stuck-resources` | `waldur_core.structure.SetErredStuckResources` | 1 hour | This task marks all resources which have been provisioning for more than 3 hours as erred. |
 | `sync-arrow-billing` | `waldur_mastermind.waldur_arrow.sync_arrow_billing_scheduled` | 6 hours | Scheduled task to sync Arrow billing for the current month.<br><br>Runs every ARROW_SYNC_INTERVAL_HOURS hours. |
 | `sync-arrow-consumption` | `waldur_mastermind.waldur_arrow.sync_arrow_consumption_scheduled` | 1 hour | Scheduled task to sync real-time consumption data from Arrow.<br><br>Runs every ARROW_CONSUMPTION_SYNC_INTERVAL_HOURS (default: hourly).<br>Updates ArrowConsumptionRecord and ComponentUsage for each resource with<br>an arrow_license_reference attribute. |
-| `sync-resources` | `waldur_mastermind.marketplace_site_agent.sync_resources` | 10 minutes | Sync resources that haven't been updated in the last hour.<br>Processes only resources that users have subscribed to receive updates for. |
+| `sync-resources` | `waldur_mastermind.marketplace_site_agent.sync_resources` | 10 minutes | Ask site agents again about resources they have not synced for an hour.<br><br>The reconcile of agents that take events: a message an agent missed is<br>sent again. Only offerings an agent serves are considered, at most<br>RECONCILE_BATCH_PER_OFFERING resources of each per run, and a resource<br>asked about is not asked again for RECONCILE_BACK_OFF. Resources never<br>asked come first, then those asked longest ago, so a resource whose agent<br>never confirms (and keeps its old last_sync) waits its turn instead of<br>taking everyone else's.<br><br>The message is sent even when its content equals the last one sent: the<br>point is to resend what the agent may have missed. |
 | `sync-slurm-periodic-settings` | `waldur_mastermind.policy.sync_slurm_periodic_settings` | Cron: `*/10 * * * * (m/h/dM/MY/d)` | Send apply_periodic_settings to all active SLURM resources.<br><br>Runs every 10 minutes to keep SLURM GrpTRESMins and QoS thresholds in<br>sync with current policy settings. This is needed<br>because:<br><br>- The site agent sets initial limits without the grace buffer<br>- Carryover and period boundaries change the effective allocation<br>- Drift can occur after site-agent or SLURM restarts<br><br>Uses a cache to skip resources whose settings haven't changed since<br>the last sync, avoiding unnecessary STOMP messages. |
 | `sync-user-deactivation-status` | `waldur_core.permissions.sync_user_deactivation_status` | 3 hours | Sync user activation status based on DEACTIVATE_USER_IF_NO_ROLES setting.<br><br>This task ensures all users in the system match the current policy:<br>- If DEACTIVATE_USER_IF_NO_ROLES is True: deactivate users with no active roles<br>- If DEACTIVATE_USER_IF_NO_ROLES is False: reactivate users who were previously auto-deactivated |
 | `sync_request_types` | `waldur_mastermind.support.sync_request_types` | 1 day | Synchronize request types from the active support backend. |
@@ -64656,6 +64656,12 @@ edit, and the other forms it uses to read (see
 - `PUT/PATCH /api/checklists-admin/{uuid}/` - Update checklist
 - `DELETE /api/checklists-admin/{uuid}/` - Delete checklist (staff only)
 - `GET /api/checklists-admin/{uuid}/questions/` - List checklist questions
+- `POST /api/checklists-admin/{uuid}/reorder/` - Put the top-level questions
+  in a new order and sections, as `{"questions": [{"uuid", "section"}]}`
+  listing each once (staff, and those who may edit the checklist). The section
+  rules apply to each move; all of it is saved, or none. On an answered form,
+  editors who are not staff cannot move an answered or required question into
+  or out of a section with conditions.
 - `POST /api/checklists-admin/{uuid}/duplicate/` - Copy the checklist as
   "<name> (copy)", of the same type and organization, with its questions, their
   options and their conditions (staff only). The copy's conditions, sections,
@@ -80206,6 +80212,11 @@ The class attributes say what the type takes part in:
 | `stored_with_values` | `False` when the value is not stored with the order's other values, so a "not empty" visibility rule cannot read it |
 | `stores_cleaned` | The value is stored as the field cleaned it |
 | `accepts_pattern`, `accepts_transform`, `can_be_unique` | The option may have a `pattern`, a `transform`, `unique` |
+| `stored_forms(value)` | The stored forms of a value that count as the same value for `unique` (`integer`: `5` and `"5"`) |
+| `comparable` | Its values can be compared by size, so a `validators` rule may name it (`integer`, `money`) |
+| `is_quantity` | Its value is a quantity, so a resource option of it may carry `display_limit_config` (`integer`) |
+| `sensitive` | Its value is a credential: stripped from the stored values and stored encrypted (`secret`) |
+| `value_when_missing` | What an option holds when nothing is sent: `None`, or `False` for `boolean`, whose unticked box is an answer |
 | `controls_visibility` | Its value can decide, by a rule on given values, whether another option is shown (see Visibility below) |
 | `visible_if_keys` | Keys inside an object value that a visibility rule may name |
 | `references_offering_type` | For a picker of existing resources: the offering type whose resources its backend IDs name |
@@ -80278,6 +80289,16 @@ and checking a customer's values:
 A type with `controls_visibility = True` overrides `visible_if_values_valid`
 and `visible_if_matches`, as `boolean`, `select_string` and
 `select_string_multi` do in `marketplace/option_registry/builtins.py`.
+
+**Rendering.** A type whose value needs more than its stored form to be read by
+a person renders it itself, in the app that owns the type, so the documents that
+show option values name no type:
+
+| Method | Used by | Default | Overridden by |
+|--------|---------|---------|---------------|
+| `value_as_text(value)` | The proposal PDF, for a scalar value | `None`: the value as it is | `html_text` (without its tags), `date` |
+| `value_for_provider(option, value, order)` | The YAML create-order ticket | The value | OpenStack pickers (`{backend_id, name}`), `k8s_cluster_config` (sites and VPCs named, `marketplace_k8s/tickets.py`) |
+| `provider_text(label, option, value, order)` | The text create-order ticket | `None`: the ticket writes a nested value as YAML and any other as `label: 'value'` | OpenStack pickers (`ID (name)`), `resource_reference` (one resource per line) |
 
 **The type enum.** The API lists the declarable types in the order
 `API_TYPE_ORDER` pins in `marketplace/option_registry/builtins.py`, wherever each type
