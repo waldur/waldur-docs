@@ -47,8 +47,16 @@ Waldur supports 19 question types for building forms:
 | **Country** | Country selector (ISO 3166) | Country code validation |
 | **Rating** | Numeric rating scale | Configurable min/max (e.g., 1-5) |
 | **Likert** | Agreement scale with labelled ends | 3, 5 or 7 points; optional N/A |
-| **Rich text** | Formatted long text | Optional character limit |
+| **Rich text** | Formatted long text | Optional character limit; the respondent sees the count while typing |
 | **Repeating group** | A block of questions answered once per row | Optional minimum and maximum rows, column totals and columns that differ in every row |
+
+Changing a question's type clears the settings only its old type used, such as
+a number's minimum and maximum, a file's limits, or a group's rows and column
+rules, and **Fill in from profile** if the new type does not take it. A review
+or guidance trigger that no answer of the new type can match is cleared too. If
+another question's condition on it could not match the new type, change or
+remove that condition first. Once a question has answers, only staff can change
+its type.
 
 ## Guidance text and links
 
@@ -134,11 +142,45 @@ even as a draft. A draft may fall short of an exact total, but the group counts
 as answered only once the rows add up to it, so a required group holds back
 submitting until then.
 
-A question inside a group takes a plain value: text, number, date, selection,
-yes/no, email, URL, phone number, country or year. Files, ratings and Likert
-scales cannot be placed in a group. Questions inside a group cannot show or hide
-other questions, or be shown or hidden by them, and they trigger no review of
-their own: set a review trigger on the group instead.
+A question inside a group takes a plain value: text, rich text, number, date,
+date and time, selection, yes/no, email, URL, phone number, country or year.
+Files, ratings and Likert
+scales cannot be placed in a group. Questions inside a group trigger no review
+of their own: set a review trigger on the group instead.
+
+### Questions shown only in some rows
+
+A question inside a group can be shown or hidden like any other question (see
+[Conditional visibility](#conditional-visibility-question-dependencies)), by
+one of two kinds of answer:
+
+- **A question outside the group** shows or hides it in every row, such as a
+  "Core hours" column asked only of a project that runs in parallel.
+- **Another question of the same group** shows or hides it row by row, by that
+  row's own answer. Use this for an "Other: specify" asked only in a row whose
+  type is *Other*, or for a sub-field asked only in the rows of the field it
+  belongs to.
+
+Set it on the question's **Visibility** tab: the questions of the same group are
+listed with **(same row)** after their text. A question cannot depend on its
+own group.
+
+![An "Other: specify" asked only in the row whose technology is Other, and each research field row with its own sub-title](../img/repeating-group-row-conditions.png)
+
+A question hidden in a row is not asked there and is not required there. Column
+totals and columns that must differ count only the rows that show the question,
+and reviews and exports leave out a question wherever it is hidden. When the
+respondent changes a row so that it hides a question, the answer already typed
+into it is dropped. A question hidden by an answer outside the group keeps what
+was typed into it, as any hidden question does, but it is not read or exported.
+
+A question outside the group cannot depend on a question inside it, and a
+question of one group cannot depend on a question of another: their answers
+are given row by row, so there is no single answer to depend on. So a
+question that depends on another question of its group cannot leave the group
+while it keeps that condition: remove the condition in the same edit. The
+question it depends on can move out to the top level of the form, but not into
+another group.
 
 The proposal page shows a submitted group as a table:
 
@@ -160,7 +202,8 @@ it out without asking anything:
 | **Section** | A heading with the questions placed in it below it |
 
 They are offered in the forms of calls: the applicant form (proposal
-compliance) and workflow step forms. Add them as questions of these types. The
+compliance), workflow step forms and resource request forms. Add them as
+questions of these types. The
 title, the instructions or the section name is the question text, and **User
 guidance** appears below it.
 
@@ -202,6 +245,84 @@ counts, evaluation exports and contributors' submitted answers leave them out.
 Exporting a call carries them with it, and keeps which section each question is
 in.
 
+## Export aliases and answers from the profile
+
+Two settings of a question in the forms of a call help with what happens to
+its answers. Neither is offered for a title, instructions or a section, or for
+a question inside a repeating group.
+
+**Export alias** heads the column of the question's answers in the
+evaluations export, and in the resource requests sheet of the proposals
+export, in place of the question text. Where the export puts a step's or a
+form's name in front of the question, it stays in front of the alias. Only
+these two exports use the alias. Rewording the question then
+leaves the export's columns as they were, and two forms can give the same
+column name to questions that ask the same thing. An alias is a short name of
+up to 100 Latin letters (a–z), digits, hyphens and underscores, such as
+`pi_name`, and no two questions of one form can have the same alias. In the
+API, the answers to the question carry it as `question_export_alias`. A
+question without one is headed by its text, as before. Duplicating a question within its form leaves the copy without the
+alias; a copied form, and an exported call, keep it.
+
+**Fill in from profile** suggests an answer from the profile of the person
+filling in the form, for a **Text input**, **Text area**, **Email** or
+**Phone number** question. Choose one of:
+
+- **Full name**, **First name**, **Last name**, **Email**, **Phone number**,
+  **Organization** or **Job title**, from the user's profile;
+- **ORCID**, from the user's reviewer profile.
+
+While the question has no answer, the applicant's form, and the form of a
+workflow step, show the person's own value in the field. They can change it or
+clear it, and nothing is saved until they save the form. A question already
+answered keeps its answer, and an empty profile value leaves the field empty.
+Someone reading another person's form, or filling it in for them, never sees
+their own values in it. The forms of resource requests fill nothing in, even
+with the setting chosen.
+
+## Answers hidden from the applicant
+
+Evaluators' answers can reach the applicant team: an applicant step, such as a
+response to reviews, shows the submitted answers of the steps it reads; a step
+configured to release its report shows the report's answers once released; and
+a step shown to applicants lets them read its submitted answers when the call
+shows reviews to submitters. All of the form's answers go with them.
+
+To keep one question of such a form with the call team, such as a confidential
+note next to the assessment the applicant will read, tick **Hide answers from
+the applicant** when you add or edit it. The setting is offered in workflow
+step forms only, for any question with an answer of its own, a repeating group
+or a section. On a section it applies to every question in the section. A
+question inside a repeating group follows its group.
+
+The applicant team then never receives the answers to the question: not with
+the inputs of an applicant step, not in a released report, not among the
+answers of a step shown to applicants, and not in the proposal PDF. Files
+attached to such an answer do not open for them either, unless the same file
+is also in an answer they may read. Evaluators, the step's completer, call
+managers and staff see every answer as before. Someone on the applicant team
+always reads the evaluation as the applicant does, whatever other role they
+hold on the call, and staff on the team too.
+
+A question the applicant reads cannot depend on a hidden one, since whether it
+is shown would give the hidden answer away. Hide it too, or drop the
+condition. For the same reason a question that others depend on can only be
+hidden together with them. Progress shown to the applicant team, such as the
+count of unanswered required questions, leaves hidden questions out.
+
+Once a hidden question has answers, a call manager can no longer show it to the
+applicant: they cannot clear the setting, move the question out of a hidden
+section, or delete or clear a hidden section that holds it. Staff can. A form
+with hidden questions keeps the workflow step type until the setting is
+cleared.
+
+The applicant team reads its own answers on an applicant step, so the setting
+hides nothing there. If the same form is also used on an evaluator step, the
+answers given on that step are still hidden. The workflow checks, and the
+[Form checks](call-forms-app.md#form-checks) of the Call forms app, warn about
+a hidden question in a form an applicant step uses. Exporting a call keeps the
+setting.
+
 ## File upload configuration
 
 For **File** and **Multiple files** question types, you can configure:
@@ -220,11 +341,15 @@ For **File** and **Multiple files** question types, you can configure:
 
 ![File question accepting only PDF files, with at most 3 pages](../img/checklist-pdf-page-limit-editor.png)
 
-The respondent sees the limit next to the upload area. A file with more pages,
-or one that cannot be read as a PDF or needs a password to open, is refused
-when the form is saved, and the message names the file:
+The respondent sees the limit next to the upload area. In the forms of a call,
+a file is uploaded as soon as it is picked: a file with more pages, or one that
+cannot be read as a PDF or needs a password to open, is refused then and not
+added, and the message names the file:
 
 ![A 4-page PDF refused with the message naming the file and the limit](../img/checklist-pdf-page-limit-refused.png)
+
+A file that is accepted shows **Uploaded, not saved yet** until the form is
+saved.
 
 !!! tip
     When both extensions and MIME types are specified, files must match both criteria for security.
@@ -257,11 +382,11 @@ Questions can be shown or hidden based on answers to other questions, enabling d
 
 1. Create the base question (the one that controls visibility)
 2. Create the dependent question
-3. Add a **dependency** linking the dependent question to the base question
+3. On the dependent question's **Visibility** tab, choose **Add condition**
 4. Configure:
     - **Depends on question**: The base question
-    - **Required answer value**: The answer that makes the dependent question visible
-    - **Operator**: How to compare (equals, not equals, contains, in list, not in list)
+    - **Condition**: How to compare: **Exact match**, **Not equal to**, **Text contains substring**, **Value exists in list**, **Value does not exist in list** or **Has any answer**; the choices depend on the base question's type
+    - **Value**: The answer that makes the dependent question visible
 
 ### Dependency logic operators
 
@@ -302,6 +427,8 @@ When a triggered answer is submitted, the checklist completion is marked as requ
 3. The selected checklist will be presented to all proposal submitters
 
 The compliance checklist can only be changed while the call has no proposals.
+To edit its questions, or to give the call a form of its own, use the
+[Call forms app](call-forms-app.md).
 Evaluation checklists for individual workflow steps are attached in each step's
 settings instead (see [Workflow configuration](workflow-configuration.md)).
 

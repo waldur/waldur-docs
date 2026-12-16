@@ -416,4 +416,4 @@ The **Checklist required** toggle controls how strictly the checklist is enforce
 
 A technical-assessment checklist, for example, pairs a single-select decision question with a free-text rationale — in the demo call, *Technical feasibility decision* (**Feasible – sufficient resources** / **Feasible with conditions** / **Not feasible**) and *Assessment rationale*.
 
-See [Checklists and forms](checklists-and-forms.md) for details on configuring evaluation checklists.
+See [Checklists and forms](checklists-and-forms.md) for details on configuring evaluation checklists. The forms of a call's steps can be edited in the [Call forms app](call-forms-app.md#step-forms).
