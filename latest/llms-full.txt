@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-16T03:04:41.943725Z
+Generated: 2026-12-16T08:38:27.392859Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -24854,6 +24854,135 @@ Sent to the author of a feedback report when staff close it with a reply.
 
 ---
 
+### Offering Catalog File
+<!-- Source: docs/admin-guide/mastermind-configuration/offering-catalog.md -->
+
+# Offering Catalog File
+
+A deployment can declare its offerings in a YAML file, the way it declares its
+roles in `custom-roles.yaml`. `initdb` loads `/etc/waldur/offerings.yaml` on
+every deployment when the file exists, so the offerings stay in step with the
+file kept in Git: an offering is created when an entry is added, updated when
+its entry changes, and reported — or withdrawn — when its entry is removed.
+
+## The file
+
+The file is a list of entries. Each entry pins one offering by UUID and holds
+the document the offering export writes (**Export** on the offering's page, or
+`waldur export_offerings`):
+
+```yaml
+- uuid: 5f1c0000000000000000000000000001  # stable identity: survives renames
+  provider:                                # the organization offering it
+    slug: hpc-centre                       # an existing one must be a service provider
+    name: HPC Centre                       # creates it when no organization has the slug
+  category: HPC                            # category title; needed to create
+  state: active                            # draft | active | paused | unavailable | archived
+                                           # absent: remove it; omitted: leave the state as is
+  manage: [components, plans, plugin_options]
+  document:
+    offering:
+      name: Batch compute
+      type: Marketplace.Basic
+      description: CPU hours on the cluster
+    components:
+      - type: cpu
+        name: CPU
+        billing_type: usage
+        measured_unit: hours
+    plans:
+      - name: Default
+        unit: month
+        components:
+          - component_type: cpu
+            price: 0.05
+```
+
+| Key | Required | Meaning |
+|-----|----------|---------|
+| `uuid` | yes | The offering's UUID, 32 hexadecimal digits. An offering with that UUID is updated, whatever its name now; otherwise it is created with that UUID. |
+| `provider` | yes | The organization's slug, or a mapping of `slug` and `name`, or of `uuid`. An organization found by slug must already be a service provider: a slug follows the organization's name, so anyone who can have an organization created could otherwise claim the file's offerings. Without a match, the organization is created as a service provider when `name` is given. An organization pinned by `uuid` is made a service provider. |
+| `category` | to create | The title of an existing category. Changing it moves the offering to that category. |
+| `state` | no | The state the offering should be in, reached through the same state changes as in the UI (activating needs a plan). `absent` removes the offering, as deleting the entry does. |
+| `manage` | no | The sections the file owns: `components`, `plans`, `plugin_options`, `screenshots`, `files`, `endpoints`, `organization_groups`, `terms_of_service`. A section not listed keeps the edits made in the UI. Without `manage` every section in the document is written. The offering's own fields (name, descriptions, attributes, options) are always written. |
+| `document` | yes | The offering export document. |
+
+**Secret options are never loaded from the file**, even when the document holds
+them: set them in the UI or through the API.
+
+## When the file is loaded
+
+Each entry is loaded in its own transaction. An entry that cannot be loaded —
+a value the API would refuse, a component change that resources or calls
+built on it refuse — is reported and rolled back, and the others load. The
+deployment goes on either way.
+
+An entry that has not changed since the last load is not written again, so a
+change made in the UI to a section the file owns is kept until the entry
+changes. `--force` writes every entry again.
+
+A section the file owns is written, never pruned: a component, plan or
+endpoint left out of the document stays as it is, and a renamed plan is a new
+plan beside the old one. Archive a plan or remove a component in the UI.
+
+Changes are checked as for a provider, not as for staff: a change that what is
+built on the offering refuses to anyone but staff (a pause while proposals
+wait on it, say) is refused by the load too. `--user <staff username>` loads
+as that user, who is also named on the revisions.
+
+An offering that already exists and is not yet loaded from any file is taken
+over by the file when an entry names its UUID. An offering loaded from one
+file is refused by another (`--source` names the file).
+
+## Removing an offering
+
+Every offering the file loaded is recorded. An offering recorded for the file
+that the file no longer lists, or lists with `state: absent`, is **removed**.
+What happens to it is the prune mode, `WALDUR_OFFERINGS_PRUNE` for `initdb`:
+
+| Mode | What happens |
+|------|--------------|
+| `none` (default) | The load reports it and changes nothing. |
+| `archive` | The offering is archived: it takes no new orders. Its resources keep running and billing. |
+| `delete` | The offering is deleted when no resource ever used it, and archived otherwise, or when what is built on it refuses the deletion. |
+
+The loader never terminates resources; `waldur archive_offering terminate`
+remains the tool for that. An archived offering is no longer recorded for the
+file, so the file may list it again later.
+
+Three safeguards keep a mistake from withdrawing the catalog:
+
+- an offering not loaded from the file is never removed by it, `absent` or not;
+- an empty file removes nothing unless the load is run with `--allow-empty`;
+- an entry without a readable `uuid` stops all removals for that load, since it
+  may be one of the offerings that look missing.
+
+## Commands
+
+```bash
+# What initdb runs
+waldur load_offerings /etc/waldur/offerings.yaml
+
+# Check a file in CI: report what would change, fail on a bad entry
+waldur load_offerings offerings.yaml --dry-run --strict
+
+# Withdraw what the file removed
+waldur load_offerings offerings.yaml --prune archive
+
+# Start a file from the offerings a portal has
+waldur export_offerings --provider hpc-centre -o offerings.yaml
+waldur export_offerings --source offerings.yaml -o offerings.yaml
+```
+
+`export_offerings` leaves out secret options, and screenshots and files unless
+`--include-media` is given: they are written into the file in full, and a
+Kubernetes ConfigMap holds at most 1 MiB.
+
+A dry run rolls back the database, but screenshots and files it writes to
+media storage stay there.
+
+---
+
 ### Operator report
 <!-- Source: docs/admin-guide/mastermind-configuration/operator-report.md -->
 
@@ -25003,6 +25132,7 @@ td:nth-child(4) {
 | `cleanup-stale-agent-queues` | `waldur_mastermind.marketplace_site_agent.cleanup_stale_agent_queues` | 1 day | Tear down unified-queue RMQ state for consumers whose owner is inactive.<br><br>Mirrors `waldur_core.logging.delete_stale_event_subscriptions` for the<br>EventConsumer-backed path: when the owner's credential is no longer active<br>(or the user is gone), drop the RMQ queue and user and flip the consumer<br>back to an unregistered state.<br><br>An owner counts as active if they hold a live DRF token OR a live Personal<br>Access Token. The PAT arm is essential: a PAT-backed agent typically<br>has no DRF token at all, so keying off DRF tokens alone would reap every<br>PAT-backed agent on the next run. |
 | `cleanup-stale-token-exchange-codes` | `waldur_core.core.cleanup_stale_token_exchange_codes` | 1 minute | Delete TokenExchangeCode rows that were never redeemed. |
 | `cleanup-system-logs` | `waldur_core.logging.cleanup_system_logs` | 15 minutes | Enforce row count limit per source (across all instances).<br><br>Keeps newest logs, deletes oldest when count exceeds the configured limit.<br>Runs periodically to maintain log volume within limits. |
+| `cleanup-unclaimed-answer-files` | `waldur_core.checklist.cleanup_unclaimed_answer_files` | 1 day | Delete the records of files uploaded with ``upload_answer_file`` once<br>they are ``UPLOADED_ANSWER_FILE_RETENTION`` old, and each record's file<br>with it unless an answer names the file. |
 | `cleanup-user-data-access-logs` | `waldur_core.logging.cleanup_user_data_access_logs` | Cron: `30 4 * * * (m/h/dM/MY/d)` | Clean up old user data access logs based on retention period.<br><br>Returns:<br> dict with count of deleted records |
 | `cleanup_stale_offering_users` | `waldur_mastermind.marketplace.cleanup_stale_offering_users` | 1 day | Periodic task to clean up offering users who no longer have project access. |
 | `cleanup_usage_poll_records` | `waldur_mastermind.marketplace.cleanup_usage_poll_records` | 1 day | Delete ComponentUsagePollRecord entries older than the retention period. |
@@ -64423,6 +64553,60 @@ Processed single file response:
 }
 ```
 
+**Uploading a file apart from the answers:**
+
+Base64 grows each file by a third, and every new file then travels in one
+`submit_answers` request. A client can instead upload each file on its own,
+as `multipart/form-data`, to `upload_answer_file`:
+
+```http
+POST /api/{app}/{uuid}/upload_answer_file/
+Content-Type: multipart/form-data
+
+question_uuid=<FILE or MULTIPLE_FILES question>
+file=<the file>
+```
+
+The file is held to the question's allowed types, MIME types, size and PDF
+page limits (400 naming the limit otherwise), under the same permissions as
+`submit_answers`. The response (201) holds the entry to send in the answer
+(`name`, `size`, `mime_type`, `stored_file_id`), the question's `limit` and
+the earlier uploads this one `discarded`:
+
+```json
+{
+  "name": "compliance_report.pdf",
+  "size": 1234,
+  "mime_type": "application/pdf",
+  "stored_file_id": "550e8400e29b41d4a716446655440000",
+  "limit": 1,
+  "discarded": [
+    {"stored_file_id": "6fa459eae29b41d4a716446655440001", "name": "draft.pdf"}
+  ]
+}
+```
+
+`submit_answers` accepts that `stored_file_id` only from the user who uploaded
+it, for the same question of the same checklist completion. Of an
+already-stored file entry it saves only `name`, `size`, `mime_type` and
+`stored_file_id`: extra keys, such as `limit` and `discarded` when the whole
+upload response is sent back, are ignored.
+
+Of the files a user uploaded to a question that no saved answer names yet,
+only as many as one answer may hold are kept, the newest: `limit` is 1 for
+FILE, `max_files_count` for MULTIPLE_FILES, and null (nothing discarded) when
+MULTIPLE_FILES sets no count. An upload that pushes earlier ones beyond the
+limit deletes their files and lists them in `discarded`, so a client can tell
+the user which files were replaced. Sending a discarded `stored_file_id` to
+`submit_answers` afterwards is refused with 400: "“draft.pdf”: replaced by a
+newer upload to the question '…', which keeps at most 1 unsaved file(s). Send
+the newer upload, or upload this file again."
+
+A file no answer names is deleted by the daily `cleanup-unclaimed-answer-files`
+task once it is seven days old.
+
+Base64 `{name, content}` entries keep working, alone or beside uploaded ones.
+
 **Validation Scenarios:**
 
 - **Document Management**: Restrict to office documents with `["application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"]`
@@ -64717,6 +64901,7 @@ The core checklist module provides ViewSet mixins for integration into other app
 - `GET /{app}/{uuid}/checklist/` - Get checklist questions with user's answers
 - `GET /{app}/{uuid}/completion_status/` - Get completion status
 - `POST /{app}/{uuid}/submit_answers/` - Submit answers (including answer removal)
+- `POST /{app}/{uuid}/upload_answer_file/` - Upload one file for a file question (multipart), for `submit_answers` to name
 - `GET /{app}/checklist-template/?parent_uuid={parent_uuid}` - Get checklist template for creating new objects
 
 **ReviewerChecklistMixin** - For reviewers (with sensitive review logic):
@@ -70636,6 +70821,11 @@ project's end date is set, and requests to change it approved, with
 - `CALL.VIEW_RESULTS` (granted to `CUSTOMER.READER`) - On a call-managing
   organisation, read its calls' submitted proposals and each round's ranking
   once the round's results are published
+- `CALL.VIEW_PEOPLE` (granted to `CALL.MANAGER`, `CUSTOMER.CALL_ORGANIZER` and
+  `CUSTOMER.OWNER`) - Read a call's people and their positions: role grants,
+  panel chairs and members, evaluator roles on its proposals and expert
+  contracts (`proposal-protected-calls/{uuid}/people/`). Held on the call, its
+  call managing organisation or the organisation running it
 - `PROPOSAL.MANAGER` - Proposal manager: the principal investigator. Edits,
   submits and deletes the proposal and adds, re-roles and removes its team
   members (`PROPOSAL.MANAGE`, `PROPOSAL.UPDATE`, `PROPOSAL.UPDATE_PERMISSION`,
@@ -102846,10 +103036,8 @@ contributions and inputs, releasing reports, and completing or rejecting each st
 workflow itself is configured is described in [Workflow configuration](workflow-configuration.md).
 
 !!! note
-    Most screenshots on this page use the *2025 Spring HPC Allocation Call*
-    demo call; those of evaluator roles, contributions, reviewer suggestions and
-    released reports use a call created from the
-    [Extreme Scale template](extreme-scale-template.md). Your calls will show
+    The screenshots on this page use the *EuroHPC Regular Access* call of the
+    `call_management` demo preset. Your calls will show
     different names, offerings and reviewers, and which steps you see depends on
     how the call is configured.
 
@@ -102866,41 +103054,77 @@ tentative outcome in place of the state (see [Held decisions](allocation-decisio
 
 [Image: Proposals list with two rows selected for a bulk action]
 
-Select proposals to act on several at once from **All actions**:
+### Act on several proposals at once
 
-- **Decide a step** — records one outcome, with a reason, on every selected
-  proposal standing at the chosen decision step. Waldur decides each proposal
-  as if it were completed from its own page, so the same permissions and step
-  gates apply. Each proposal is decided on its own: one refusal does not undo
-  the others. The allocation decision, assessments and steps run once per round
-  are decided on each proposal.
+Select proposals to act on several at once from **All actions**: **Decide a
+step**, **Assign a reviewer**, **Message the applicants**, **Export the
+proposals (CSV)** and **Export their reviews (CSV)**.
 
-  1. Choose the step (when the selection stands on more than one), the
-     **Outcome** and a **Reason**, then click **Preview**.
-  2. The preview decides nothing yet. It shows how many proposals
-     **Will be decided**, and lists each one that **Will be refused** with the
-     reason: the proposal has moved on, you are on its applicant team, a
-     checklist or the minimum number of reviews is not complete, and so on.
-     Proposals not standing on the step are counted as
-     **Not at this step, so left alone**.
-  3. Click **Decide** to confirm. The result lists the proposals **Decided** and
-     those **Refused**, with the reason.
+Call managers, call organisers and staff see the selection and **All actions**;
+**Assign a reviewer** also needs the right to manage the call's reviews. On an
+archived call only **Message the applicants** and the exports are offered.
 
-  The call's managers and organisers decide a step in bulk, as does the step's
-  own completer on the call (its panel chair, say). The dialog offers only the
-  proposals you may act on; a refused proposal you may not act on is listed by
-  its id alone. A selection of up to 2000 proposals is taken at once.
+#### Decide a step for several proposals
 
-  A selection of more than 25 proposals is checked, and then decided, in the
-  background: the dialog shows how far it has got, and you can close it
-  meanwhile. A run that is interrupted, for example by a restart, goes on by
-  itself from the first proposal it had not yet decided.
-  **Steps decided in bulk**, above the proposals list, lists the call's runs
-  (who started each one, the step and outcome, how many proposals were decided
-  and refused, and whether the run is still going). Open a run to read its
-  result again. Each run is also recorded once in the call's event log.
-- **Assign a reviewer**, **Message the applicants**, **Export the proposals
-  (CSV)** and **Export their reviews (CSV)**.
+**Decide a step** records one outcome, with a reason, on every selected
+proposal standing at the chosen decision step. Waldur decides each proposal
+as if it were completed from its own page, so the same permissions and step
+gates apply. Each proposal is decided on its own: one refusal does not undo
+the others. The allocation decision, assessments and steps run once per round
+are decided on each proposal.
+
+1. Choose the step (when the selection stands on more than one), the
+   **Outcome** and a **Reason**, then click **Preview**.
+2. The preview decides nothing yet. It shows how many proposals
+   **Will be decided**, and lists each one that **Will be refused** with the
+   reason: the proposal has moved on, you are on its applicant team, a
+   checklist or the minimum number of reviews is not complete, and so on.
+   Proposals not standing on the step are counted as
+   **Not at this step, so left alone**.
+3. Click **Decide** to confirm. The result lists the proposals **Decided** and
+   those **Refused**, with the reason.
+
+The call's managers and organisers decide a step in bulk, as does the step's
+own completer on the call (its panel chair, say). The dialog offers only the
+proposals you may act on; a refused proposal you may not act on is listed by
+its id alone. A selection of up to 2000 proposals is taken at once.
+
+A selection of more than 25 proposals is checked, and then decided, in the
+background: the dialog shows how far it has got, and you can close it
+meanwhile. A run that is interrupted, for example by a restart, goes on by
+itself from the first proposal it had not yet decided.
+**Bulk decisions**, above the proposals list, lists the call's runs
+(who started each one, the step and outcome, how many proposals were decided
+and refused, and whether the run is still going). Open a run to read its
+result again. Each run is also recorded once in the call's event log.
+
+#### Assign a reviewer to several proposals
+
+**Assign a reviewer** opens the **Manual assignment** dialog with the
+selected proposals filled in. Proposals that are not at a review step are
+left out, and the dialog says how many. Choose the **Reviewer** and click
+**Create assignment**: the proposals go into the reviewer's draft batch,
+which you send from **Reviewer pool → Assignment batches** (see
+[Creating a manual assignment batch](reviewer-management.md#creating-a-manual-assignment-batch)).
+
+#### Message the applicants of several proposals
+
+**Message the applicants** sends your own e-mail about the selected
+proposals. Under **Send to**, choose **The applicant** (the proposal's
+author, or its managers once the author has left the team) or **The whole
+proposal team**, then enter a **Subject** and a **Message** and click
+**Send**. Each recipient gets one e-mail per proposal, linking to it, and
+each proposal's activity records that you sent it, with the subject; the
+applicant team reads that record too. A proposal nobody on it receives mail
+for is skipped, and the result lists it with the reason. The action is
+refused while the `proposal.proposal_manager_message` notification is
+switched off.
+
+#### Export the selected proposals
+
+**Export the proposals (CSV)** and **Export their reviews (CSV)** download
+the full report of the selected proposals, or of their reviews (see
+[Data export](data-export.md)).
 
 ### Opening a proposal
 
@@ -103034,7 +103258,7 @@ dialog where you can leave the report as it is or enter an **Edited text** that
 the applicant reads instead. A report is released once; the section then shows
 when and by whom.
 
-[Image: Releasing the consolidated report]
+[Image: Releasing a report to the applicant]
 
 The step's completer — the rapporteurs on the Extreme Scale template — or a call
 manager can release it. The applicant reads released reports even on calls that
@@ -139226,6 +139450,7 @@ introducing `SUBSCRIBE_*` permissions that would have to be kept in sync.
 - event_consumer_resync_requested
 - event_consumer_webhook_updated
 - feedback_report_created
+- feedback_report_deleted
 - feedback_survey_answered
 - freeipa_profile_created
 - freeipa_profile_deleted
@@ -139678,6 +139903,7 @@ td:nth-child(4) {
 | `invalidate_cache_on_commit` | `Django Signal (post_save)` | `marketplace.Offering` | Signal receiver that defers the drop until the transaction commits. |
 | `invalidate_cache_on_commit` | `Django Signal (post_delete)` | `core.Feature` | Signal receiver that defers the drop until the transaction commits. |
 | `invalidate_cache_on_commit` | `Django Signal (post_delete)` | `marketplace.Offering` | Signal receiver that defers the drop until the transaction commits. |
+| `lock_checklist_on_delete` | `Django Signal (pre_delete)` | `checklist.Checklist` | No description |
 | `log_access_subnet_deletion_succeeded` | `Django Signal (post_delete)` | `structure.AccessSubnet` | Log successful access subnet deletion. |
 | `log_access_subnet_save` | `Django Signal (post_save)` | `structure.AccessSubnet` | Log access subnet creation and updates. |
 | `log_admin_action` | `Django Signal (post_save)` | `admin.LogEntry` | No description |
@@ -140457,12 +140683,12 @@ td:nth-child(4) {
 
 ## Summary
 
-Total unique handlers found: 855
+Total unique handlers found: 856
 
 - **waldur_auth_saml2**: 1 handlers
 - **waldur_auth_social**: 2 handlers
 - **waldur_autoprovisioning**: 2 handlers
-- **waldur_core**: 359 handlers
+- **waldur_core**: 360 handlers
 - **waldur_freeipa**: 13 handlers
 - **waldur_lexis**: 1 handlers
 - **waldur_mastermind**: 424 handlers
@@ -142302,14 +142528,17 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`ReviewerChecklistMixin`](#reviewerchecklistmixin) | `waldur_core.checklist.mixins` | Mixin for ViewSets that provide checklist review functionality to reviewers |
 | [`UserChecklistMixin`](#userchecklistmixin) | `waldur_core.checklist.mixins` | Mixin for ViewSets that provide checklist functionality to end users |
 | [`DependenciesInfoMixin`](#dependenciesinfomixin) | `waldur_core.checklist.serializers` | Serves a question's ``dependencies_info``: the conditions on other questions'... |
+| [`AnswerFileUploadMixin`](#answerfileuploadmixin) | `waldur_core.checklist.tests.test_answer_file_upload` | No description available |
 | [`ColumnRuleMixin`](#columnrulemixin) | `waldur_core.checklist.tests.test_column_rules` | No description available |
 | [`CountLimitMixin`](#countlimitmixin) | `waldur_core.checklist.tests.test_count_limits` | No description available |
 | [`FormMixin`](#formmixin) | `waldur_core.checklist.tests.test_duplicate` | A form with a select question, a question shown for one of its options, a sec... |
+| [`AdminMixin`](#adminmixin) | `waldur_core.checklist.tests.test_export_alias_autofill` | No description available |
 | [`LatestAnswerTestMixin`](#latestanswertestmixin) | `waldur_core.checklist.tests.test_latest_answers` | No description available |
 | [`LayoutMixin`](#layoutmixin) | `waldur_core.checklist.tests.test_layout_elements` | No description available |
 | [`PageCountCacheMixin`](#pagecountcachemixin) | `waldur_core.checklist.tests.test_pdf_page_limit` | Each test counts afresh: the page counts of a process are kept |
 | [`RepeatingGroupMixin`](#repeatinggroupmixin) | `waldur_core.checklist.tests.test_repeating_group` | No description available |
 | [`TopLevelRuleMixin`](#toplevelrulemixin) | `waldur_core.checklist.tests.test_repeating_group` | A group whose required "Cores" column is shown only while the top-level quest... |
+| [`RowRuleMixin`](#rowrulemixin) | `waldur_core.checklist.tests.test_row_rules` | A group whose required "GPU model" column is asked only in a row whose kind i... |
 | [`ChecklistEditGuardMixin`](#checklisteditguardmixin) | `waldur_core.checklist.views` | Runs the checklist edit guards before a question, option or dependency is wri... |
 | [`ChecklistEditorMixin`](#checklisteditormixin) | `waldur_core.checklist.views` | Staff reach every checklist |
 | [`ConstanceTableMixin`](#constancetablemixin) | `waldur_core.configuration.tests.utils` | Gives a test django-constance's settings table |
@@ -142499,6 +142728,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`PoolRoundSerializerMixin`](#poolroundserializermixin) | `waldur_mastermind.proposal.serializers` | The round of a pool invitation: on a call whose team is per round, every invi... |
 | [`ReadRestrictedSerializerMixin`](#readrestrictedserializermixin) | `waldur_mastermind.proposal.serializers` | ``field`` narrows what its own list or object returns when read, and nothing ... |
 | [`_RoundStepChoiceMixin`](#_roundstepchoicemixin) | `waldur_mastermind.proposal.serializers` | Names a call step of the round's call by step_uuid or its key |
+| [`UploadClientMixin`](#uploadclientmixin) | `waldur_mastermind.proposal.tests.test_answer_file_upload` | No description available |
 | [`AnsweredFormMixin`](#answeredformmixin) | `waldur_mastermind.proposal.tests.test_answered_call_forms` | No description available |
 | [`ApplicantCapacityMixin`](#applicantcapacitymixin) | `waldur_mastermind.proposal.tests.test_applicant_capacity` | No description available |
 | [`ApplicantIdentityTestMixin`](#applicantidentitytestmixin) | `waldur_mastermind.proposal.tests.test_applicant_identity_paths` | No description available |
@@ -142613,6 +142843,9 @@ Provides actions for users filling in checklists or viewing their answers:
 - checklist: Get checklist questions with existing answers (hides review logic)
 - completion_status: Get completion status (hides review triggers)
 - submit_answers: Submit answers to checklist questions
+- upload_answer_file: Upload one file for a file question, for
+
+  submit_answers to name by its stored_file_id
 
 Security Design:
 This mixin hides all review logic information to prevent users from gaming
@@ -142623,6 +142856,9 @@ Default permissions are IsAdminUser but should be overridden with app-specific p
 - checklist_permissions = [permission_factory(...)]
 - completion_status_permissions = [permission_factory(...)]
 - submit_answers_permissions = [permission_factory(...)]
+
+upload_answer_file is held to the permissions and validators of
+submit_answers unless a viewset sets its own.
 
 **Base classes:** `BaseChecklistMixin`
 
@@ -142635,6 +142871,12 @@ Default permissions are IsAdminUser but should be overridden with app-specific p
 Serves a question's ``dependencies_info``: the conditions on other
 questions' answers that show it. Declare the field as a
 ``SerializerMethodField``.
+
+### AnswerFileUploadMixin
+
+**Module:** `waldur_core.checklist.tests.test_answer_file_upload`
+
+**Description:** No description available.
 
 ### ColumnRuleMixin
 
@@ -142656,6 +142898,12 @@ questions' answers that show it. Declare the field as a
 
 A form with a select question, a question shown for one of its
 options, a section and a repeating group with rules across rows.
+
+### AdminMixin
+
+**Module:** `waldur_core.checklist.tests.test_export_alias_autofill`
+
+**Description:** No description available.
 
 ### LatestAnswerTestMixin
 
@@ -142694,6 +142942,17 @@ top-level question "Runs in parallel" is answered yes.
 
 **Base classes:** `RepeatingGroupMixin`
 
+### RowRuleMixin
+
+**Module:** `waldur_core.checklist.tests.test_row_rules`
+
+**Description:**
+
+A group whose required "GPU model" column is asked only in a row whose
+kind is GPU, as "Other: specify" is asked only where the type is Other.
+
+**Base classes:** `RepeatingGroupMixin`
+
 ### ChecklistEditGuardMixin
 
 **Module:** `waldur_core.checklist.views`
@@ -142702,6 +142961,17 @@ top-level question "Runs in parallel" is answered yes.
 
 Runs the checklist edit guards before a question, option or dependency
 is written, so a checklist an app has locked can't be changed from here.
+
+Changes to one checklist take turns, as its copies and reorders do: each
+is checked, then saved, against what the one before it saved, so two can
+neither undo each other nor between them break a rule, such as a question
+inside a section that depends on it. A change works out every checklist
+it touches, locks them all at once in a transaction of its own, then reads
+and checks what it changes again.
+
+Conditions across forms, which only staff set, are locked at both ends,
+not along a chain of them: a loop through a section that spans three or
+more forms, made by two such changes at once, is not ruled out.
 
 **Base classes:** `ChecklistEditorMixin`
 
@@ -142715,6 +142985,8 @@ Staff reach every checklist. Anyone else reaches, through the view's
 ``editor_actions``, only the checklists an app lets them read, and changes
 only those it lets them edit; once people have answered one, only in the
 ways ``answered_changes`` allows.
+
+**Base classes:** `ModelViewSet`
 
 ### ConstanceTableMixin
 
@@ -144928,6 +145200,12 @@ request's ``field`` names the fields of that answer for.
 **Description:**
 
 Names a call step of the round's call by step_uuid or its key.
+
+### UploadClientMixin
+
+**Module:** `waldur_mastermind.proposal.tests.test_answer_file_upload`
+
+**Description:** No description available.
 
 ### AnsweredFormMixin
 
@@ -167320,8 +167598,8 @@ waldur-cli marketplace offering list [OPTIONS]
 
 | Flag | Type | Description |
 | --- | --- | --- |
-| `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `accessible` (boolean), `accessible_via_calls` (boolean), `allowed_customer_uuid` (string), `attributes` (string), `billable` (boolean), `can_create_offering_user` (boolean), `category_group_uuid` (string), `category_uuid` (string), `collapse_child_offerings` (boolean), `consumer_customer_uuid` (string), `created` (string), `created_before` (string), `customer` (string), `customer_uuid` (string), `description` (string), `has_active_terms_of_service` (boolean), `has_terms_of_service` (boolean), `keyword` (string), `modified` (string), `modified_before` (string), `name` (string), `name_exact` (string), `offering_group_uuid` (string), `open_for_proposals` (boolean), `organization_group_uuid` (string), `parent_uuid` (string), `project_uuid` (string), `query` (string), `resource_customer_uuid` (string), `resource_project_uuid` (string), `scope_uuid` (string), `service_manager_uuid` (string), `shared` (boolean), `slug` (string), `state` (string), `tag` (string), `tag_name` (string), `tag_names_and` (string), `tags_and` (string), `type` (string), `user_has_consent` (boolean), `user_has_offering_user` (boolean), `uuid_list` (string). |
-| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: access_url, account_settings, agent_configuration, aggregated_offering_count, attributes, backend_id, backend_metadata, billable, billing_mode_components, billing_period_applies, billing_type_classification, can_update_integration, can_update_options, category, category_title, category_uuid, citation_count, compliance_checklist, compliance_checklist_details, components, config_drive_default, country, created, customer, customer_name, customer_uuid, datacite_doi, default_access_subnets, description, documentation_url, effective_available_limits, endpoints, files, full_description, getting_started, has_compliance_requirements, helpdesk_url, image, integration_guide, is_accessible, latitude, longitude, name, offering_group, offering_group_title, offering_group_uuid, open_for_proposals, options, order_count, organization_groups, parent_description, parent_name, parent_uuid, partitions, paused_reason, plans, plugin_options, privacy_policy_link, profile_name, profile_uuid, project, project_name, project_uuid, promotion_campaigns, qos_profiles, quotas, resource_options, scope, scope_error_message, scope_name, scope_resource, scope_resource_name, scope_resource_uuid, scope_state, scope_uuid, screenshots, secret_options, service_attributes, shared, slug, software_catalogs, state, supplier_details, tags, thumbnail, total_cost, total_cost_estimated, total_customers, type, url, user_has_consent, user_has_offering_user, uuid, vendor_details. |
+| `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `accessible` (boolean), `accessible_via_calls` (boolean), `allowed_customer_uuid` (string), `attributes` (string), `billable` (boolean), `can_create_offering_user` (boolean), `category_group_uuid` (string), `category_uuid` (string), `collapse_child_offerings` (boolean), `consumer_customer_uuid` (string), `created` (string), `created_before` (string), `customer` (string), `customer_uuid` (string), `description` (string), `has_active_terms_of_service` (boolean), `has_terms_of_service` (boolean), `keyword` (string), `modified` (string), `modified_before` (string), `name` (string), `name_exact` (string), `offering_group_uuid` (string), `open_for_proposals` (boolean), `organization_group_uuid` (string), `parent_uuid` (string), `project_uuid` (string), `query` (string), `resource_customer_uuid` (string), `resource_project_uuid` (string), `scope_uuid` (string), `service_manager_uuid` (string), `shared` (boolean), `slug` (string), `state` (string), `tag` (string), `tag_name` (string), `tag_names_and` (string), `tags_and` (string), `type` (string), `user_has_consent` (boolean), `user_has_offering_user` (boolean), `user_uses_offering` (boolean), `uuid_list` (string). |
+| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: access_url, account_settings, agent_configuration, aggregated_offering_count, attributes, backend_id, backend_metadata, billable, billing_mode_components, billing_period_applies, billing_type_classification, can_update_integration, can_update_options, category, category_title, category_uuid, citation_count, compliance_checklist, compliance_checklist_details, components, config_drive_default, country, created, customer, customer_name, customer_uuid, datacite_doi, default_access_subnets, description, documentation_url, effective_available_limits, endpoints, files, full_description, getting_started, has_compliance_requirements, helpdesk_url, image, integration_guide, is_accessible, latitude, longitude, name, offering_group, offering_group_title, offering_group_uuid, open_for_proposals, options, order_count, organization_groups, parent_description, parent_name, parent_uuid, partitions, paused_reason, plans, plugin_options, privacy_policy_link, profile_name, profile_uuid, project, project_name, project_uuid, promotion_campaigns, qos_profiles, quotas, resource_options, scope, scope_error_message, scope_name, scope_resource, scope_resource_name, scope_resource_uuid, scope_state, scope_uuid, screenshots, secret_options, service_attributes, shared, slug, software_catalogs, state, supplier_details, tags, thumbnail, total_cost, total_cost_estimated, total_customers, type, url, user_has_consent, user_has_offering_user, user_uses_offering, uuid, vendor_details. |
 | `--order FIELDS` | string | Sort server-side (comma-separated, `-` prefix for descending). Valid: -created, -name, -state, -type, created, name, state, type. |
 | `--jmespath EXPR` | string | Reshape the already-fetched result client-side (https://jmespath.org). |
 | `--limit N` | integer | Stop after this many items. |
