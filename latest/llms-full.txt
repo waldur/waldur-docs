@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-16T10:43:48.874212Z
+Generated: 2026-12-16T12:24:21.291321Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -806,6 +806,8 @@ sequenceDiagram
 
 - **mastermind-config-custom-roles-yaml:** Custom (non-built-in) role definitions
 
+- **mastermind-config-offerings-yaml:** Offerings `initdb` loads (only when `waldur.offerings` is set)
+
 - **icons-config:** Custom icons and branding
 
 ### Secrets
@@ -1339,6 +1341,70 @@ no equivalent of `drop_stale_permissions` for roles — it just stops being
 managed. Set `is_active: false` on the entry instead (requires a
 waldur-mastermind image with waldur/waldur-mastermind!6317 — earlier images
 silently ignore `is_active: false`).
+
+## Offerings
+
+`waldur.offerings` declares marketplace offerings the deployment owns. The
+chart mounts the list as `/etc/waldur/offerings.yaml` into the `initdb` init
+container of the beat pod, and `initdb` loads it: an offering is created when
+an entry is added and updated when its entry changes. Changing the list
+restarts beat, so the change is loaded by the `helm upgrade` that brings it.
+
+```yaml
+waldur:
+  offerings:
+    - uuid: "f3000000000000000000000000000001"
+      provider:
+        slug: hpc-centre
+        name: HPC Centre
+      category: HPC
+      state: active
+      document:
+        offering:
+          name: Batch compute
+          type: Marketplace.Basic
+        components:
+          - type: cpu
+            name: CPU
+            billing_type: usage
+            measured_unit: hours
+        plans:
+          - name: Default
+            unit: month
+            components:
+              - component_type: cpu
+                price: 0.5
+  offeringsPrune: none
+```
+
+Quote each `uuid`: one made of digits alone is otherwise read as a number. To
+start from offerings that exist, run `waldur export_offerings` in a mastermind
+pod and put the entries it writes under `waldur.offerings`. The keys of an
+entry are described in waldur-mastermind's
+[Offering Catalog File](https://docs.waldur.com/latest/admin-guide/mastermind-configuration/offering-catalog/).
+
+`waldur.offeringsPrune` says what happens to an offering the list loaded once
+its entry is gone, or says `state: absent`:
+
+| Value | What happens |
+|-------|--------------|
+| `none` (default) | The load reports it and changes nothing. |
+| `archive` | The offering is archived: it takes no new orders, and its resources keep running and billing. |
+| `delete` | The offering is deleted when no resource ever used it, and archived otherwise. |
+
+- **Emptying the list withdraws nothing.** With no entries the chart mounts no
+  file and `initdb` loads nothing. To withdraw the last offering, leave its
+  entry with `state: absent` and set `offeringsPrune`.
+- **Do not put secrets in an entry.** The list is stored in a ConfigMap, and
+  the loader ignores `secret_options`, so the chart rejects an entry that has
+  them; set them in the portal.
+- **Size.** A ConfigMap holds at most 1 MiB, so leave out screenshots and files
+  (`export_offerings` does, unless it is run with `--include-media`).
+- A bad entry is reported in the `waldur-mastermind-migrate` container's log
+  and the others load; the deployment goes on.
+
+This requires a waldur-mastermind image newer than `8.1.5-rc.13` and
+`waldur.initdbEnabled: true`; an earlier image ignores the file.
 
 ---
 
@@ -7591,6 +7657,8 @@ Recently added or renamed:
 - `languages.yaml` — added. Must exist; ships fully commented out, which is a
   valid empty file. It seeds the language list on first start only, so language
   toggles changed in the UI are no longer reverted on restart.
+- `catalog/` — added. Optional, and a directory: when it is missing Docker
+  creates it empty, and no offerings are loaded.
 
 ### Logger service removed
 
@@ -7884,6 +7952,58 @@ docker compose run --rm --no-deps waldur-mastermind-db-migration \
   --pp /etc/waldur/privacy-policy.html \
   --force
 ```
+
+## Offering catalog
+
+A deployment can declare its marketplace offerings in a file. Put them in
+`config/waldur-mastermind/catalog/offerings.yaml`, a list with one entry per
+offering:
+
+```yaml
+- uuid: "f3000000000000000000000000000001"
+  provider:
+    slug: hpc-centre
+    name: HPC Centre
+  category: HPC
+  state: active
+  document:
+    offering:
+      name: Batch compute
+      type: Marketplace.Basic
+    components:
+      - type: cpu
+        name: CPU
+        billing_type: usage
+        measured_unit: hours
+    plans:
+      - name: Default
+        unit: month
+        components:
+          - component_type: cpu
+            price: 0.5
+```
+
+The category has to exist. On each start, `waldur-mastermind-db-migration` runs
+`initdb`, which loads the file: an offering is created when an entry is added
+and updated when its entry changes. `WALDUR_OFFERINGS_PRUNE` in `.env` says what
+happens to an offering once its entry is removed: `none` (the default) only
+reports it, `archive` archives it, and `delete` deletes it when no resource ever
+used it and archives it otherwise.
+
+To load a change without restarting the stack, or to see first what it would do
+(`--dry-run`):
+
+```bash
+docker compose run --rm --no-deps waldur-mastermind-db-migration \
+  waldur load_offerings /etc/waldur/catalog/offerings.yaml --dry-run
+```
+
+To start from offerings that exist, write them with `waldur export_offerings`.
+The file is described in full in the [offering catalog docs][catalog-docs]. It
+needs a Waldur image that reads `WALDUR_OFFERINGS_FILE`, newer than
+`8.1.5-rc.13`; an earlier one loads nothing.
+
+[catalog-docs]: https://docs.waldur.com/latest/admin-guide/mastermind-configuration/offering-catalog/
 
 ## Using TLS
 
@@ -24916,8 +25036,8 @@ Sent to the author of a feedback report when staff close it with a reply.
 # Offering Catalog File
 
 A deployment can declare its offerings in a YAML file, the way it declares its
-roles in `custom-roles.yaml`. `initdb` loads `/etc/waldur/offerings.yaml` on
-every deployment when the file exists, so the offerings stay in step with the
+roles in `custom-roles.yaml`. `initdb` loads `/etc/waldur/offerings.yaml`, or
+the file `WALDUR_OFFERINGS_FILE` names, on every deployment when the file exists, so the offerings stay in step with the
 file kept in Git: an offering is created when an entry is added, updated when
 its entry changes, and reported — or withdrawn — when its entry is removed.
 
@@ -24981,6 +25101,20 @@ A section the file owns is written, never pruned: a component, plan or
 endpoint left out of the document stays as it is, and a renamed plan is a new
 plan beside the old one. Archive a plan or remove a component in the UI.
 
+An existing offering is changed only as the catalog API would change it:
+
+- a plan's unit is not changed, and a plan is not archived, while what is built
+  on it refuses that (resources using the plan refuse a new unit), and an
+  archived plan stays archived;
+- a new component price of a plan that resources use applies from the next
+  billing period: it is stored as the plan's future price. A `future_price` in
+  the document goes before its `price`;
+- the type changes only between basic and site-agent offerings;
+- terms of service of a version the offering has are updated rather than added
+  again. Terms without a version are known by their text, so a new text is
+  added and the text users accepted is kept. Give terms a new version to ask
+  for consent again: `requires_reconsent` is not changed on existing terms.
+
 Changes are checked as for a provider, not as for staff: a change that what is
 built on the offering refuses to anyone but staff (a pause while proposals
 wait on it, say) is refused by the load too. `--user <staff username>` loads
@@ -25004,7 +25138,14 @@ What happens to it is the prune mode, `WALDUR_OFFERINGS_PRUNE` for `initdb`:
 
 The loader never terminates resources; `waldur archive_offering terminate`
 remains the tool for that. An archived offering is no longer recorded for the
-file, so the file may list it again later.
+file.
+
+An archived offering is never loaded, whoever archived it: it is not edited,
+as the offering API does not edit one, and it is not brought back, since an
+offering merge archives the offerings it merged. A file that lists it in
+another state gets a warning on each load; list it with `state: archived`, or
+drop the entry, to stop the warning. To bring the offering back, move it to
+draft in the UI; the next load writes it as the file says.
 
 Three safeguards keep a mistake from withdrawing the catalog:
 
@@ -64466,6 +64607,9 @@ Individual questions with configurable types, ordering, conditional user guidanc
 - **Country**: Country selection (supports `in`/`not_in` operators for regional triggers)
 - **Rating**: Rating scale input (e.g., 1-5, 1-10) with min/max validation
 - **Datetime**: Combined date and time input (ISO 8601 format)
+- **Likert**: Agreement scale of 3, 5 or 7 points with labelled ends and an optional N/A
+- **Rich Text**: Formatted long text with an optional character limit
+- **Repeating Group**: A block of questions (`Question.parent`) answered once per row; the group's answer holds the rows
 - **Title**, **Instructions**, **Section**: Layout elements that take no answer (see below)
 
 **Features:**
@@ -64484,9 +64628,19 @@ These types structure a form and are never answered. Their text is the question'
 - **Section** is a heading that questions join through `Question.section`. A question in a section is still answered and counted on its own; hiding the section (through its own dependencies) hides its questions.
 - They are never required, never counted in completion progress, and take no review triggers or conditional guidance. An answer sent to one is refused.
 - They may have dependencies, but no dependency may point at one. A section cannot depend on a question inside it.
-- Only the forms of a call can have them: checklists of type `proposal_compliance` or `workflow_step`. A checklist that holds them keeps to these types.
+- Only the forms of a call can have them: checklists of type `proposal_compliance`, `workflow_step` or `resource_request` (`ChecklistTypes.CALL_FORM_TYPES`). A checklist that holds them keeps to these types.
 - Sections don't nest. A question inside a repeating group cannot set a section; the repeating group itself may sit in one.
 - A question that already has answers or dependents cannot become a layout element, and a section that holds questions keeps its type.
+
+#### Export Alias, Autofill Source and Hiding Answers from the Applicant
+
+Three settings of a question in the forms of a call:
+
+- **`export_alias`**: a slug of up to 100 characters that heads the question's column in the evaluations export and the proposals export's resource requests sheet, in place of its text. It is unique within a checklist when set, and is refused on a layout element and on a question inside a repeating group, whose answers are exported in the group's column. Answers expose it as `question_export_alias`.
+- **`autofill_source`**: a profile field (`AutofillSources`) suggested as the answer while the question has none, for `text_input`, `text_area`, `email` and `phone_number` questions at the top level of a form. The checklist response carries it as `autofill_value`, only for the user the view's `checklist_autofill_user` hook names: the one filling in the form for themselves. Anyone else reading it gets none. User fields are read from the user; other sources register a resolver in `utils.AUTOFILL_RESOLVERS`, as proposal does for ORCID.
+- **`hidden_from_applicant`**: keeps the question's answers from the applicant team, such as a confidential note in an evaluation form. It is offered on `workflow_step` checklists only, and not on a title, instructions or a question inside a repeating group; on a section it covers every question in it, and a group's questions follow the group. `hidden_answers.check_conditions` refuses a condition that would give a hidden answer away, `answered_changes` keeps the setting once such answers exist, and a scope's `hides_answers_kept_from_applicant(user)` decides who is kept from them, files included (`media_access`).
+
+Changing a question's type resets the settings only the old type used (`utils.unused_type_fields`), clears `autofill_source` when the new type does not take it, and clears a review or guidance trigger no answer of the new type can match. It is refused while another question's condition on it could not match the new type.
 
 #### NUMBER, YEAR, and RATING Question Type Validation
 
@@ -64857,6 +65011,24 @@ Conditional visibility logic - questions can depend on other questions' answers 
 - `in`: Value exists in list
 - `not_in`: Value does not exist in list
 - `not_empty`: Has any answer; takes no `required_answer_value`
+
+**Questions of a repeating group:** a question inside a group may depend on a
+top-level question of its checklist, which shows or hides it in every row, or
+on another question of the same group, which is decided row by row from that
+row's answer. `Question.hidden_cells(answers)` gives, for the checklist's
+top-level answers, the group's questions hidden in every row, or a function of
+the row when the group's own answers decide; `Question.row_hidden_ids(row)`
+decides one row, and without `outside` counts a condition on a top-level
+question as met. A top-level question cannot depend on a question inside a
+group, and neither can a question of another group; a question cannot depend
+on its own group. A hidden cell is kept in `answer_data`, but is held only to
+its question's type, is not required, and is left out of column totals and
+unique columns. It is also left out wherever a group's answer is read as text:
+exports, `answer_display` of step contribution answers and the proposal PDF,
+`request_answers`, and `utils.serialize_completion_answers`. Pass the hidden
+cells to these (`utils.group_hidden_cells` caches the form's questions across
+many answers). The raw `answer_data` the API returns still holds hidden cells.
+Moving a question between groups re-checks its dependencies and those on it.
 
 **Dependency Logic Operators:**
 
@@ -116712,21 +116884,32 @@ call.
     version.
 
 !!! note "Which offerings can publish releases"
-    Releases need someone to carry a release change out. They are available
+    Releases need someone to deliver them. They are available
     for offerings whose orders the provider handles in Waldur (*Basic*
     offerings) and for offerings run by a site agent, as described below.
-    Other integrations complete or forward update orders on their own, so
+    Other integrations forward orders to systems that know no releases, so
     **Publish releases** cannot be turned on for them.
 
 !!! note "Offerings run by a site agent"
-    A site agent completes orders on its own, so an agent that does not know
-    about releases would mark a release change done without making it.
-    **Publish releases** can therefore be turned on for a site-agent offering
-    only when every agent that processes its orders reports the
-    `release_changes` capability. An agent reports it when its backend
-    supports release changes and the offering's agent configuration enables
-    them. If an agent later stops reporting it, customers cannot order a
-    release or change one until it reports the capability again.
+    A site agent installs releases only if its backend supports them and the
+    offering's agent configuration turns on **Carry out releases**. It then
+    reports the `release_changes` capability to Waldur.
+
+    You can publish releases without it, but Waldur warns you, in the
+    **Publish releases** dialog and on the **Releases** tab:
+
+    - customers can order a release, but the agent creates the resource
+      without installing it. Make sure each new resource runs the release its
+      order names, because Waldur shows that release on the resource;
+    - customers cannot change the release of an existing resource. An agent
+      older than 1.0.8 would mark the change done without making it, and a
+      newer one would fail it.
+
+    The warning goes away, and release changes become available, once every
+    agent that processes the offering's orders reports the capability.
+
+    Site agent 1.0.8 fails an order that names a release its backend does not
+    support. Upgrade to a later version before you publish releases this way.
 
 ## Add a release
 
