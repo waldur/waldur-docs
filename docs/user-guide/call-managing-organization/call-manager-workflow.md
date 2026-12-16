@@ -14,10 +14,8 @@ contributions and inputs, releasing reports, and completing or rejecting each st
 workflow itself is configured is described in [Workflow configuration](workflow-configuration.md).
 
 !!! note
-    Most screenshots on this page use the *2025 Spring HPC Allocation Call*
-    demo call; those of evaluator roles, contributions, reviewer suggestions and
-    released reports use a call created from the
-    [Extreme Scale template](extreme-scale-template.md). Your calls will show
+    The screenshots on this page use the *EuroHPC Regular Access* call of the
+    `call_management` demo preset. Your calls will show
     different names, offerings and reviewers, and which steps you see depends on
     how the call is configured.
 
@@ -34,41 +32,77 @@ tentative outcome in place of the state (see [Held decisions](allocation-decisio
 
 ![Proposals list with two rows selected for a bulk action](../img/cm-proposals-list.png)
 
-Select proposals to act on several at once from **All actions**:
+### Act on several proposals at once
 
-- **Decide a step** — records one outcome, with a reason, on every selected
-  proposal standing at the chosen decision step. Waldur decides each proposal
-  as if it were completed from its own page, so the same permissions and step
-  gates apply. Each proposal is decided on its own: one refusal does not undo
-  the others. The allocation decision, assessments and steps run once per round
-  are decided on each proposal.
+Select proposals to act on several at once from **All actions**: **Decide a
+step**, **Assign a reviewer**, **Message the applicants**, **Export the
+proposals (CSV)** and **Export their reviews (CSV)**.
 
-  1. Choose the step (when the selection stands on more than one), the
-     **Outcome** and a **Reason**, then click **Preview**.
-  2. The preview decides nothing yet. It shows how many proposals
-     **Will be decided**, and lists each one that **Will be refused** with the
-     reason: the proposal has moved on, you are on its applicant team, a
-     checklist or the minimum number of reviews is not complete, and so on.
-     Proposals not standing on the step are counted as
-     **Not at this step, so left alone**.
-  3. Click **Decide** to confirm. The result lists the proposals **Decided** and
-     those **Refused**, with the reason.
+Call managers, call organisers and staff see the selection and **All actions**;
+**Assign a reviewer** also needs the right to manage the call's reviews. On an
+archived call only **Message the applicants** and the exports are offered.
 
-  The call's managers and organisers decide a step in bulk, as does the step's
-  own completer on the call (its panel chair, say). The dialog offers only the
-  proposals you may act on; a refused proposal you may not act on is listed by
-  its id alone. A selection of up to 2000 proposals is taken at once.
+#### Decide a step for several proposals
 
-  A selection of more than 25 proposals is checked, and then decided, in the
-  background: the dialog shows how far it has got, and you can close it
-  meanwhile. A run that is interrupted, for example by a restart, goes on by
-  itself from the first proposal it had not yet decided.
-  **Steps decided in bulk**, above the proposals list, lists the call's runs
-  (who started each one, the step and outcome, how many proposals were decided
-  and refused, and whether the run is still going). Open a run to read its
-  result again. Each run is also recorded once in the call's event log.
-- **Assign a reviewer**, **Message the applicants**, **Export the proposals
-  (CSV)** and **Export their reviews (CSV)**.
+**Decide a step** records one outcome, with a reason, on every selected
+proposal standing at the chosen decision step. Waldur decides each proposal
+as if it were completed from its own page, so the same permissions and step
+gates apply. Each proposal is decided on its own: one refusal does not undo
+the others. The allocation decision, assessments and steps run once per round
+are decided on each proposal.
+
+1. Choose the step (when the selection stands on more than one), the
+   **Outcome** and a **Reason**, then click **Preview**.
+2. The preview decides nothing yet. It shows how many proposals
+   **Will be decided**, and lists each one that **Will be refused** with the
+   reason: the proposal has moved on, you are on its applicant team, a
+   checklist or the minimum number of reviews is not complete, and so on.
+   Proposals not standing on the step are counted as
+   **Not at this step, so left alone**.
+3. Click **Decide** to confirm. The result lists the proposals **Decided** and
+   those **Refused**, with the reason.
+
+The call's managers and organisers decide a step in bulk, as does the step's
+own completer on the call (its panel chair, say). The dialog offers only the
+proposals you may act on; a refused proposal you may not act on is listed by
+its id alone. A selection of up to 2000 proposals is taken at once.
+
+A selection of more than 25 proposals is checked, and then decided, in the
+background: the dialog shows how far it has got, and you can close it
+meanwhile. A run that is interrupted, for example by a restart, goes on by
+itself from the first proposal it had not yet decided.
+**Bulk decisions**, above the proposals list, lists the call's runs
+(who started each one, the step and outcome, how many proposals were decided
+and refused, and whether the run is still going). Open a run to read its
+result again. Each run is also recorded once in the call's event log.
+
+#### Assign a reviewer to several proposals
+
+**Assign a reviewer** opens the **Manual assignment** dialog with the
+selected proposals filled in. Proposals that are not at a review step are
+left out, and the dialog says how many. Choose the **Reviewer** and click
+**Create assignment**: the proposals go into the reviewer's draft batch,
+which you send from **Reviewer pool → Assignment batches** (see
+[Creating a manual assignment batch](reviewer-management.md#creating-a-manual-assignment-batch)).
+
+#### Message the applicants of several proposals
+
+**Message the applicants** sends your own e-mail about the selected
+proposals. Under **Send to**, choose **The applicant** (the proposal's
+author, or its managers once the author has left the team) or **The whole
+proposal team**, then enter a **Subject** and a **Message** and click
+**Send**. Each recipient gets one e-mail per proposal, linking to it, and
+each proposal's activity records that you sent it, with the subject; the
+applicant team reads that record too. A proposal nobody on it receives mail
+for is skipped, and the result lists it with the reason. The action is
+refused while the `proposal.proposal_manager_message` notification is
+switched off.
+
+#### Export the selected proposals
+
+**Export the proposals (CSV)** and **Export their reviews (CSV)** download
+the full report of the selected proposals, or of their reviews (see
+[Data export](data-export.md)).
 
 ### Opening a proposal
 
@@ -202,7 +236,7 @@ dialog where you can leave the report as it is or enter an **Edited text** that
 the applicant reads instead. A report is released once; the section then shows
 when and by whom.
 
-![Releasing the consolidated report](../img/cm-release-report.png)
+![Releasing a report to the applicant](../img/cm-release-report.png)
 
 The step's completer — the rapporteurs on the Extreme Scale template — or a call
 manager can release it. The applicant reads released reports even on calls that
