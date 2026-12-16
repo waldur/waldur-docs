@@ -13,7 +13,7 @@ You build a survey and its questions together in one wizard, then Waldur shows i
 
 ## Survey list
 
-Go to **Support > Communication > Feedback surveys**. Each survey's status shows whether users are being asked:
+Go to **Support > Communication > Feedback** and open the **Surveys** tab. Each survey's status shows whether users are being asked:
 
 - **Open**: the survey is active and inside its window.
 - **Scheduled**: the survey is active, and its window has not started yet.
@@ -68,19 +68,20 @@ Keep the survey short: a handful of questions is answered far more often than a 
 | Field | Meaning |
 |---|---|
 | Starts at, Ends at | The window in which users are asked |
-| Ask all users, Offerings, Organizations | The audience (see below) |
+| Audience rules | Who is asked (see below) |
+| Audience preview | How many users match, and **Check a user** to see whether one is in and why |
 | Max prompts | How many times one user is asked at most (default 3) |
 | Snooze days | How long the prompt stays hidden after it is shown or postponed (default 3) |
 | Active | Untick to pause the survey without changing its window |
 
-Who is asked:
+Who is asked is set with rules, the same as for
+[feedback collectors](feedback-collectors.md#audience-rules): a user who
+matches any rule is asked, and a rule matches when all of its conditions do.
+For example, a rule with **Roles** set to organization owner asks only
+organization owners.
 
-- **Ask all users**: every user.
-- **Organizations**: users with a role in one of the organizations, or in one of their projects.
-- **Offerings**: users of organizations that have a resource of one of the offerings.
-- **Organizations and offerings together**: only users of those offerings within those organizations.
-
-Staff and support users are never asked. The survey must target someone: with **Ask all users** off, pick at least one organization or offering.
+Staff and support users are asked only when a rule names them, such as a rule
+with **User kind** set to **Staff**. A survey with no rules asks nobody.
 
 ### 4. Review
 
