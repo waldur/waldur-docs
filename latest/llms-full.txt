@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-16T09:05:49.446382Z
+Generated: 2026-12-16T10:43:48.874212Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -11264,6 +11264,28 @@ options:
 
 ```
 
+## export_offerings
+
+Write offerings as a catalog file that load_offerings reads: those loaded from a catalog file, a provider's, or the ones named. Secret options are never written.
+
+```bash
+
+usage: waldur export_offerings [-o OUTPUT] [--source SOURCE]
+                               [--provider PROVIDER] [--offering OFFERING]
+                               [--include-archived] [--include-media]
+
+options:
+  -o, --output OUTPUT  File to write; the standard output if omitted.
+  --source SOURCE      Export the offerings loaded from this catalog file
+                       name.
+  --provider PROVIDER  Export the offerings of the organization with this
+                       slug.
+  --offering OFFERING  Export the offering with this UUID; may be repeated.
+  --include-archived   Export archived offerings too.
+  --include-media      Write screenshots and files into the catalog, in full.
+
+```
+
 ## export_roles
 
 Export roles configuration to YAML format.
@@ -11756,6 +11778,40 @@ options:
                       Without this flag, orphaned rows are only reported.
                       Never enabled by default (e.g. by initdb) — an
                       unattended boot should not delete data.
+
+```
+
+## load_offerings
+
+Load the offering catalog a deployment declares in a YAML file (/etc/waldur/offerings.yaml), as initdb does on every deployment. Each entry pins an offering by uuid and holds the document the offering export writes. An offering the file no longer lists, or lists with state: absent, is reported; --prune archives or deletes it.
+
+```bash
+
+usage: waldur load_offerings [--source SOURCE] [--prune {none,archive,delete}]
+                             [--allow-empty] [--force] [--user USER]
+                             [--dry-run] [--strict]
+                             catalogue_file
+
+positional arguments:
+  catalogue_file        The catalog YAML file.
+
+options:
+  --source SOURCE       The name the loaded offerings are recorded under,
+                        which tells which offerings the file removed. Defaults
+                        to the file's name.
+  --prune {none,archive,delete}
+                        What becomes of an offering the file removed: none
+                        reports it, archive stops its orders and keeps its
+                        resources, delete deletes it when no resource ever
+                        used it and archives it otherwise. Defaults to
+                        WALDUR_OFFERINGS_PRUNE, else none.
+  --allow-empty         Let an empty file remove every offering loaded from
+                        it.
+  --force               Write every entry again, unchanged ones too.
+  --user USER           Username named on the revisions and changes the load
+                        makes.
+  --dry-run             Report what would change and write nothing.
+  --strict              Exit with an error if any entry could not be loaded.
 
 ```
 
@@ -102714,11 +102770,14 @@ A call can also ask applicants to answer a **compliance checklist**, chosen unde
 General configuration → Compliance** (see
 [Checklists and forms](checklists-and-forms.md#attaching-checklists-to-calls)). What the
 applicant sees of all this is described in the [Applicant guide](applicant-guide.md#starting-a-proposal).
+The questions of that form, and the forms of the workflow steps, are edited in the
+[Call forms app](call-forms-app.md).
 
 ## Project details fields
 
 Under **Application form → Project details fields**, choose what the Project details
-step asks the applicant for. Each field is one of:
+step asks the applicant for. The same settings are also in the
+[Call forms app](call-forms-app.md#project-details-fields). Each field is one of:
 
 [Image: Project details fields with the Required, Optional and Not asked settings]
 
@@ -102934,6 +102993,12 @@ finding with its severity and a link that opens the setting to fix:
 - **Info** lists, for example, the roles the call managers assign by hand and
   the steps that differ from the template the call was created from.
 
+Findings about the call's forms, such as a question asked twice, never block
+either; notes among them show once **Show notes** is switched on. **Open in
+Call forms**, in a finding's menu, leads to the
+[Form checks](call-forms-app.md#form-checks) of the Call forms app, where each
+one opens the question to fix.
+
 **Activate** runs the same check and refuses the call while there are errors;
 the action shows their number (*Activate (2 errors)*), and a refused activation
 lists all of them at once. There is no override. The calls list shows the
@@ -103049,6 +103114,283 @@ calendar app has read it, when one last did, but not the link itself.
 
 Both ask for confirmation first. A feed also stops when your account is
 deactivated.
+
+---
+
+### Call forms app
+<!-- Source: docs/user-guide/call-managing-organization/call-forms-app.md -->
+
+# Call forms app
+
+**Performed by:** Call manager, call organizer
+
+**Call forms** is a separate app where you edit the forms of your calls: the
+**application form** that applicants fill in, and the **step forms** filled in
+on the steps of the evaluation workflow.
+
+## Opening the app
+
+Open **Call forms** from the quick shortcuts menu. On a call's **Edit** page,
+the **Application form** tabs say that the questions are edited in Call forms,
+and **Edit in Call forms** opens the app on that call's application form; the
+notice is shown only when the call has a form, you may change the call and you
+are offered the app. Staff decide
+who is offered it under **Administration → User interface → Micro-apps** (see
+[Offering a micro-app to selected users](../staff-users/feature-rollout.md#offering-a-micro-app-to-selected-users)).
+
+Pick the call at the top of the page. The list holds the draft and active calls
+you may change; archived calls are read-only and are not listed. The menu on the
+left switches between **Application form**, **Project details fields**, **Step
+forms** and [Form checks](#form-checks).
+
+## Editing a form
+
+A form opens as an outline next to a settings panel.
+
+[Image: The application form outline with a question open in the settings panel]
+
+- **The outline** shows the form in the order it is filled in: sections,
+  [repeating groups](checklists-and-forms.md#repeating-groups) with their
+  columns, [titles, instructions](checklists-and-forms.md#titles-instructions-and-sections)
+  and questions. Badges show each question's answer type and whether it is
+  **Required**, **Conditional** (shown only under a condition) or **Answered**.
+- **The settings panel** opens when you click an item, and holds the same
+  settings as the question editor described in [Checklists and forms](checklists-and-forms.md).
+  **Save changes** keeps the change (**Confirm** on a new item), **Cancel**
+  drops it, and **Delete** removes the item after asking. Deleting a section
+  keeps its questions in the form, outside any section; deleting a repeating
+  group deletes its columns.
+- **Add** adds a question, title, instructions or section. A new question,
+  title or instructions goes into the selected section, or into the section of
+  the selected item. A new section always goes at the top level of the form.
+
+On the application form, the outline also shows the parts every application
+has, marked **Built in**: **Project details** before the form, **Resource
+requests** and **Project team** after it. They are not edited in the outline.
+**Settings** on the Project details card opens
+[Project details fields](#project-details-fields), and on the Resource requests
+card it opens the call's **Resources** tab in the portal (see
+[Offerings](call-resources-and-team.md#offerings)). The Project team card has
+no settings.
+
+### Moving questions
+
+Drag an item by its handle to move it: within the form, into a section, between
+sections or out of a section. Moving a section moves its questions with it. A
+repeating group's columns stay in their group. To move an item with the
+keyboard, focus its handle, press **Space** or **Enter**, move it with the up
+and down arrow keys, which also take it into and out of sections, and press
+**Space** or **Enter** again to drop it. **Escape**, or moving the focus away,
+cancels. Screen readers announce where it is. In the outline, the up and down
+arrow keys, **Home** and **End** move between items; in the settings panel,
+**Escape** works as **Cancel**.
+
+The whole new order is saved at once. If a move is refused, for example because
+a section is shown only under an answer to the question you dropped into it,
+the outline goes back to the order it had and a message says why.
+
+If you leave a question with unsaved changes, by choosing another item, **Add**,
+**Cancel**, another page or another call, by starting another form, or by
+moving it into or out of a section, you are asked whether to discard them
+(**Discard changes** or **Keep editing**). Closing the browser tab warns you
+too.
+
+### Previewing as the applicant
+
+**Preview**, next to **Settings** above the settings panel, shows the selected
+item as applicants see it: a question, or a whole section or repeating group,
+together with the questions whose answers show it and those it shows in turn.
+Unsaved changes in the settings appear in the preview straight away. Answers you
+try in it show and hide questions as they would on the real form; nothing is
+saved or uploaded, and **Reset** clears them. **Preview the whole application**
+opens the call's dry run (see
+[Checking the workflow before activation](call-activation.md#checking-the-workflow-before-activation)).
+
+### Forms you cannot change here
+
+A form that is not the call's own, such as one other calls or the whole portal
+also use, is **shared**. Only staff can change it, so for you it shows *This
+form is shared* instead of the editor. Staff can edit every form, shared ones
+included.
+
+### Forms people have answered
+
+Once people have answered a form, a notice above the outline says how many
+submissions have answers, drafts included, and a question with answers says
+*People have answered this question* in its settings. You can still change the
+wording and user guidance, rename options and add new ones, and add optional
+questions. What stays as it is:
+
+- An answered question keeps its answer type, its limits and its repeating
+  group. Its options cannot be removed or put in another order, and it cannot
+  be deleted: **Delete** is unavailable and says why.
+- The conditions of answered and required questions stay as they are, and so
+  do those of a section that holds one. Nothing can be deleted that would
+  remove such a condition, or a conditional section that holds such a question.
+- No question can be made required, a new one included.
+- Questions can still be moved, except an answered or required question into
+  or out of a section that is shown only under a condition.
+- Answers given while a question was hidden from the applicant stay hidden: the
+  question, or a hidden section that holds it, keeps the setting, and such a
+  section cannot be deleted (see
+  [Answers hidden from the applicant](checklists-and-forms.md#answers-hidden-from-the-applicant)).
+
+Staff can make all of these changes except deleting a question that has
+answers, and they do not see the notice.
+
+## Starting the application form
+
+A call can use a shared form or have a form of its own. **New form** gives the
+call a form of its own, which you can then edit:
+
+[Image: The New form dialog, starting from a template]
+
+| Start from | What the call gets |
+|---|---|
+| **From a template** | a copy of a form shared by the portal or by your organization |
+| **From another call** | a copy of the application form of another call you manage |
+| **Blank form** | a form with no questions |
+
+The **Name** follows the source you choose until you type your own. If a form
+the call can use already has that name, the call's name is added to it. The
+copy belongs to this call: changing it changes no other call, and the source
+stays as it is.
+
+Where the dialog opens:
+
+- **New form**, when the call has no form yet.
+- **Replace form**, next to **Add** on a form you can edit.
+- **Start another form**, on a shared form. **Make a copy**, next to it,
+  copies the shared form without the dialog; the copy has the shared form's
+  name with the call's name added. Staff, who can edit a shared form, find
+  **Make a copy** next to **Replace form**.
+
+The dialog is called **New form** whichever button opens it, and **Create form**
+starts the form.
+
+[Image: A shared application form with Make a copy and Start another form]
+
+Replacing a form, **Make a copy** included, asks first. A shared form is only
+detached: the other calls and the portal keep it. The call's own form is
+deleted with its questions, unless one of the call's steps uses it too; the
+question then names those steps. If
+someone else gave the call another form in the meantime, nothing is replaced
+and the page shows the form the call has now.
+
+The application form can no longer be started or replaced once the call has
+proposals. The page then offers no such actions: a shared form says the call
+can no longer switch to a copy of its own, and a call without a form says that
+a form can no longer be chosen.
+
+## Project details fields
+
+**Project details fields** sets what the first part of every application asks
+for, the same settings as the call's **Application form → Project details
+fields** tab in the portal. **Name** and **Project duration in days** are always
+required. Use the edit button on a row to set **Summary**, **Description**,
+**Science fields** or **Supporting documentation** to **Required**, **Optional**
+or **Not asked**. The **Supporting documentation formats** row sets the file
+formats applicants may upload supporting documents in; with none ticked, every
+format is allowed. Each row also says what the field is used for, such as
+reviewer matching or exports, and warns when a field that automatic reviewer
+matching uses is **Not asked**.
+
+Applicants see a change on their form straight away. Once the call has
+proposals, a field can no longer be made required and formats can be added but
+not removed; a call that accepts every format keeps accepting every format. A
+warning icon on a field's row says why it is limited, and the formats say so
+above their boxes. If a change is refused, the reason shows
+under the field. What each setting means is described in
+[Application form](application-form.md#project-details-fields).
+
+## Step forms
+
+**Step forms** lists the steps of the call's
+[evaluation workflow](workflow-configuration.md) in the order they run, with the
+form of each step. The number next to the menu entry is how many steps have a
+form.
+
+[Image: Step forms: the workflow steps with their forms]
+
+| On a step | Meaning |
+|---|---|
+| **Required to complete the step** | the step's required questions must be answered before the step can be completed |
+| **Advisory** | the step can be completed without answering the form |
+| **No form** | the step has no form |
+| **Off** | the step is switched off; it stays in the list |
+
+A **Shared** badge marks a form that is not the call's own, such as one other
+calls or the whole portal also use (see
+[Forms you cannot change here](#forms-you-cannot-change-here)). A lock marks a
+step that proposals have reached: its form holds their answers, so it can no
+longer be replaced, and a step without a form can no longer get one.
+
+Click a step to open its page, under its own address. A step's form opens in
+the same outline and settings panel as the application form, without the
+built-in parts. Shared forms are read-only here too, and the rules for answered
+forms apply in the same way.
+
+[Image: A step form used by another step of the call]
+
+When the same form is also used by other steps of the call, or as its
+application form, a notice above the outline names them: a change made here
+changes the form for all of them.
+
+### Starting a step's form
+
+A step can get a form of its own here, as the application form can. The dialog
+starts it **From a template**, a step form shared by the portal or by your
+organization; **From another step**, the form of a step of this call or of
+another call of the organization that you may change, this call first; or as a
+**Blank form**. It opens from:
+
+- **Add a form**, on a step without a form, in the list and on the step's page.
+- **Replace form**, next to **Add** on a form you can edit.
+- **Start another form**, on a shared form. **Make a copy**, next to it, copies
+  the shared form without the dialog.
+- **Make a copy for this step**, next to **Add** when other places of the call
+  use the form: the step then has a copy of its own and the others keep the
+  form.
+
+Replacing a step's form, **Make a copy** and **Make a copy for this step**
+included, asks first. A shared form is only detached. The step's own form is
+deleted with its questions, unless another step of the call or the application
+form uses it too, or someone has already filled it in; then it is only
+detached. Where another step or the application form uses it, the question
+names them. If someone else gave the step another form in the meantime, nothing
+is replaced and the page shows the form the step has now.
+
+Once proposals reach a step, its form can no longer be added or replaced, and
+the step's page says so. This goes step by step: the steps proposals have not
+reached yet can still change.
+
+To have a step use an existing shared form as it is, or to make its form
+required or advisory (**Checklist required**), use the call's **Steps &
+settings** in the portal. Every row and every step's page link to it (see
+[Evaluation checklists](workflow-configuration.md#evaluation-checklists)).
+
+## Form checks
+
+**Form checks** lists mistakes in the call's forms that only show once people
+fill them in. Warnings point out a question asked twice, an empty form or
+section, a file question that accepts any file, *Yes* or *No* offered as a
+multi-select, or a question hidden from the applicant in a step form the
+applicant fills in. Notes point out, for
+example, a required form without a required question, or questions left outside
+the sections. None of them stops the call from being activated.
+
+[Image: Form checks: the findings in a call's forms, grouped by severity]
+
+The findings are grouped by severity, and **Show** opens the question, or the
+form, to fix. The number next to the menu entry counts the findings that are
+not notes. The checks read only the forms the call owns; forms other calls use
+too are left to staff. They run again after each save, move or delete.
+
+The same findings are on the call's **Validation → Check** tab in the portal;
+notes show there once **Show notes** is switched on. **Open in Call forms**, in
+a finding's menu, leads here. It is unavailable for an archived call, or when
+you may not change the call or are not offered the app (see
+[Checking the workflow before activation](call-activation.md#checking-the-workflow-before-activation)).
 
 ---
 
@@ -103824,8 +104166,16 @@ Waldur supports 19 question types for building forms:
 | **Country** | Country selector (ISO 3166) | Country code validation |
 | **Rating** | Numeric rating scale | Configurable min/max (e.g., 1-5) |
 | **Likert** | Agreement scale with labelled ends | 3, 5 or 7 points; optional N/A |
-| **Rich text** | Formatted long text | Optional character limit |
+| **Rich text** | Formatted long text | Optional character limit; the respondent sees the count while typing |
 | **Repeating group** | A block of questions answered once per row | Optional minimum and maximum rows, column totals and columns that differ in every row |
+
+Changing a question's type clears the settings only its old type used, such as
+a number's minimum and maximum, a file's limits, or a group's rows and column
+rules, and **Fill in from profile** if the new type does not take it. A review
+or guidance trigger that no answer of the new type can match is cleared too. If
+another question's condition on it could not match the new type, change or
+remove that condition first. Once a question has answers, only staff can change
+its type.
 
 ## Guidance text and links
 
@@ -103911,11 +104261,45 @@ even as a draft. A draft may fall short of an exact total, but the group counts
 as answered only once the rows add up to it, so a required group holds back
 submitting until then.
 
-A question inside a group takes a plain value: text, number, date, selection,
-yes/no, email, URL, phone number, country or year. Files, ratings and Likert
-scales cannot be placed in a group. Questions inside a group cannot show or hide
-other questions, or be shown or hidden by them, and they trigger no review of
-their own: set a review trigger on the group instead.
+A question inside a group takes a plain value: text, rich text, number, date,
+date and time, selection, yes/no, email, URL, phone number, country or year.
+Files, ratings and Likert
+scales cannot be placed in a group. Questions inside a group trigger no review
+of their own: set a review trigger on the group instead.
+
+### Questions shown only in some rows
+
+A question inside a group can be shown or hidden like any other question (see
+[Conditional visibility](#conditional-visibility-question-dependencies)), by
+one of two kinds of answer:
+
+- **A question outside the group** shows or hides it in every row, such as a
+  "Core hours" column asked only of a project that runs in parallel.
+- **Another question of the same group** shows or hides it row by row, by that
+  row's own answer. Use this for an "Other: specify" asked only in a row whose
+  type is *Other*, or for a sub-field asked only in the rows of the field it
+  belongs to.
+
+Set it on the question's **Visibility** tab: the questions of the same group are
+listed with **(same row)** after their text. A question cannot depend on its
+own group.
+
+[Image: An "Other: specify" asked only in the row whose technology is Other, and each research field row with its own sub-title]
+
+A question hidden in a row is not asked there and is not required there. Column
+totals and columns that must differ count only the rows that show the question,
+and reviews and exports leave out a question wherever it is hidden. When the
+respondent changes a row so that it hides a question, the answer already typed
+into it is dropped. A question hidden by an answer outside the group keeps what
+was typed into it, as any hidden question does, but it is not read or exported.
+
+A question outside the group cannot depend on a question inside it, and a
+question of one group cannot depend on a question of another: their answers
+are given row by row, so there is no single answer to depend on. So a
+question that depends on another question of its group cannot leave the group
+while it keeps that condition: remove the condition in the same edit. The
+question it depends on can move out to the top level of the form, but not into
+another group.
 
 The proposal page shows a submitted group as a table:
 
@@ -103937,7 +104321,8 @@ it out without asking anything:
 | **Section** | A heading with the questions placed in it below it |
 
 They are offered in the forms of calls: the applicant form (proposal
-compliance) and workflow step forms. Add them as questions of these types. The
+compliance), workflow step forms and resource request forms. Add them as
+questions of these types. The
 title, the instructions or the section name is the question text, and **User
 guidance** appears below it.
 
@@ -103979,6 +104364,84 @@ counts, evaluation exports and contributors' submitted answers leave them out.
 Exporting a call carries them with it, and keeps which section each question is
 in.
 
+## Export aliases and answers from the profile
+
+Two settings of a question in the forms of a call help with what happens to
+its answers. Neither is offered for a title, instructions or a section, or for
+a question inside a repeating group.
+
+**Export alias** heads the column of the question's answers in the
+evaluations export, and in the resource requests sheet of the proposals
+export, in place of the question text. Where the export puts a step's or a
+form's name in front of the question, it stays in front of the alias. Only
+these two exports use the alias. Rewording the question then
+leaves the export's columns as they were, and two forms can give the same
+column name to questions that ask the same thing. An alias is a short name of
+up to 100 Latin letters (a–z), digits, hyphens and underscores, such as
+`pi_name`, and no two questions of one form can have the same alias. In the
+API, the answers to the question carry it as `question_export_alias`. A
+question without one is headed by its text, as before. Duplicating a question within its form leaves the copy without the
+alias; a copied form, and an exported call, keep it.
+
+**Fill in from profile** suggests an answer from the profile of the person
+filling in the form, for a **Text input**, **Text area**, **Email** or
+**Phone number** question. Choose one of:
+
+- **Full name**, **First name**, **Last name**, **Email**, **Phone number**,
+  **Organization** or **Job title**, from the user's profile;
+- **ORCID**, from the user's reviewer profile.
+
+While the question has no answer, the applicant's form, and the form of a
+workflow step, show the person's own value in the field. They can change it or
+clear it, and nothing is saved until they save the form. A question already
+answered keeps its answer, and an empty profile value leaves the field empty.
+Someone reading another person's form, or filling it in for them, never sees
+their own values in it. The forms of resource requests fill nothing in, even
+with the setting chosen.
+
+## Answers hidden from the applicant
+
+Evaluators' answers can reach the applicant team: an applicant step, such as a
+response to reviews, shows the submitted answers of the steps it reads; a step
+configured to release its report shows the report's answers once released; and
+a step shown to applicants lets them read its submitted answers when the call
+shows reviews to submitters. All of the form's answers go with them.
+
+To keep one question of such a form with the call team, such as a confidential
+note next to the assessment the applicant will read, tick **Hide answers from
+the applicant** when you add or edit it. The setting is offered in workflow
+step forms only, for any question with an answer of its own, a repeating group
+or a section. On a section it applies to every question in the section. A
+question inside a repeating group follows its group.
+
+The applicant team then never receives the answers to the question: not with
+the inputs of an applicant step, not in a released report, not among the
+answers of a step shown to applicants, and not in the proposal PDF. Files
+attached to such an answer do not open for them either, unless the same file
+is also in an answer they may read. Evaluators, the step's completer, call
+managers and staff see every answer as before. Someone on the applicant team
+always reads the evaluation as the applicant does, whatever other role they
+hold on the call, and staff on the team too.
+
+A question the applicant reads cannot depend on a hidden one, since whether it
+is shown would give the hidden answer away. Hide it too, or drop the
+condition. For the same reason a question that others depend on can only be
+hidden together with them. Progress shown to the applicant team, such as the
+count of unanswered required questions, leaves hidden questions out.
+
+Once a hidden question has answers, a call manager can no longer show it to the
+applicant: they cannot clear the setting, move the question out of a hidden
+section, or delete or clear a hidden section that holds it. Staff can. A form
+with hidden questions keeps the workflow step type until the setting is
+cleared.
+
+The applicant team reads its own answers on an applicant step, so the setting
+hides nothing there. If the same form is also used on an evaluator step, the
+answers given on that step are still hidden. The workflow checks, and the
+[Form checks](call-forms-app.md#form-checks) of the Call forms app, warn about
+a hidden question in a form an applicant step uses. Exporting a call keeps the
+setting.
+
 ## File upload configuration
 
 For **File** and **Multiple files** question types, you can configure:
@@ -103997,11 +104460,15 @@ For **File** and **Multiple files** question types, you can configure:
 
 [Image: File question accepting only PDF files, with at most 3 pages]
 
-The respondent sees the limit next to the upload area. A file with more pages,
-or one that cannot be read as a PDF or needs a password to open, is refused
-when the form is saved, and the message names the file:
+The respondent sees the limit next to the upload area. In the forms of a call,
+a file is uploaded as soon as it is picked: a file with more pages, or one that
+cannot be read as a PDF or needs a password to open, is refused then and not
+added, and the message names the file:
 
 [Image: A 4-page PDF refused with the message naming the file and the limit]
+
+A file that is accepted shows **Uploaded, not saved yet** until the form is
+saved.
 
 !!! tip
     When both extensions and MIME types are specified, files must match both criteria for security.
@@ -104034,11 +104501,11 @@ Questions can be shown or hidden based on answers to other questions, enabling d
 
 1. Create the base question (the one that controls visibility)
 2. Create the dependent question
-3. Add a **dependency** linking the dependent question to the base question
+3. On the dependent question's **Visibility** tab, choose **Add condition**
 4. Configure:
     - **Depends on question**: The base question
-    - **Required answer value**: The answer that makes the dependent question visible
-    - **Operator**: How to compare (equals, not equals, contains, in list, not in list)
+    - **Condition**: How to compare: **Exact match**, **Not equal to**, **Text contains substring**, **Value exists in list**, **Value does not exist in list** or **Has any answer**; the choices depend on the base question's type
+    - **Value**: The answer that makes the dependent question visible
 
 ### Dependency logic operators
 
@@ -104079,6 +104546,8 @@ When a triggered answer is submitted, the checklist completion is marked as requ
 3. The selected checklist will be presented to all proposal submitters
 
 The compliance checklist can only be changed while the call has no proposals.
+To edit its questions, or to give the call a form of its own, use the
+[Call forms app](call-forms-app.md).
 Evaluation checklists for individual workflow steps are attached in each step's
 settings instead (see [Workflow configuration](workflow-configuration.md)).
 
@@ -107226,7 +107695,7 @@ The **Checklist required** toggle controls how strictly the checklist is enforce
 
 A technical-assessment checklist, for example, pairs a single-select decision question with a free-text rationale — in the demo call, *Technical feasibility decision* (**Feasible – sufficient resources** / **Feasible with conditions** / **Not feasible**) and *Assessment rationale*.
 
-See [Checklists and forms](checklists-and-forms.md) for details on configuring evaluation checklists.
+See [Checklists and forms](checklists-and-forms.md) for details on configuring evaluation checklists. The forms of a call's steps can be edited in the [Call forms app](call-forms-app.md#step-forms).
 
 ---
 
@@ -140504,6 +140973,7 @@ td:nth-child(4) {
 | `delete_offering_user_checklist_completions` | `Django Signal (pre_delete)` | `marketplace.OfferingUser` | Delete related checklist completions when OfferingUser is deleted. |
 | `delete_project_credits_with_customer_credit` | `Django Signal (pre_delete)` | `invoices.CustomerCredit` | Remove the project credits funded by an organization credit with it. |
 | `delete_remote_project` | `Django Signal (post_delete)` | `structure.Project` | No description |
+| `delete_report_screenshot` | `Django Signal (post_delete)` | `feedback.FeedbackReport` | No description |
 | `delete_service_setting_when_offering_is_deleted` | `Django Signal (post_delete)` | `marketplace.Offering` | Delete service settings when an offering is deleted. |
 | `delete_stale_price_estimate` | `Django Signal (pre_delete)` | `structure.Project` | Delete price estimates when customer or project is deleted. |
 | `delete_stale_price_estimate` | `Django Signal (pre_delete)` | `structure.Customer` | Delete price estimates when customer or project is deleted. |
@@ -140885,7 +141355,7 @@ td:nth-child(4) {
 
 ## Summary
 
-Total unique handlers found: 856
+Total unique handlers found: 857
 
 - **waldur_auth_saml2**: 1 handlers
 - **waldur_auth_social**: 2 handlers
@@ -140893,7 +141363,7 @@ Total unique handlers found: 856
 - **waldur_core**: 360 handlers
 - **waldur_freeipa**: 13 handlers
 - **waldur_lexis**: 1 handlers
-- **waldur_mastermind**: 424 handlers
+- **waldur_mastermind**: 425 handlers
 - **waldur_openportal**: 10 handlers
 - **waldur_openstack**: 22 handlers
 - **waldur_openstack_replication**: 1 handlers
