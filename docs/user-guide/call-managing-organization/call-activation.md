@@ -52,6 +52,12 @@ finding with its severity and a link that opens the setting to fix:
 - **Info** lists, for example, the roles the call managers assign by hand and
   the steps that differ from the template the call was created from.
 
+Findings about the call's forms, such as a question asked twice, never block
+either; notes among them show once **Show notes** is switched on. **Open in
+Call forms**, in a finding's menu, leads to the
+[Form checks](call-forms-app.md#form-checks) of the Call forms app, where each
+one opens the question to fix.
+
 **Activate** runs the same check and refuses the call while there are errors;
 the action shows their number (*Activate (2 errors)*), and a refused activation
 lists all of them at once. There is no override. The calls list shows the
