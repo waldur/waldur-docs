@@ -26588,11 +26588,26 @@
  <a href="../img/keycloak-add-client.png"><img alt="Add client" src="../img/keycloak-add-client.png"></a></li>
 <li>Make sure that <code>Client authentication</code> is enabled.
  <a href="../img/keycloak-client-access-type.png"><img alt="Set access type" src="../img/keycloak-client-access-type.png"></a></li>
-<li>Change client's Valid redirect URIs to "*".
- <a href="../img/keycloak-client-redirect.png"><img alt="Valid redirect URIs" src="../img/keycloak-client-redirect.png"></a></li>
+<li>
+<p>Set <code>Valid redirect URIs</code> to the callback URL of the Waldur API:</p>
+<div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1</span></pre></div></td><td class="code"><div><pre><span></span><code>https://&lt;waldur-api-host&gt;/api-auth/keycloak/complete/
+</code></pre></div></td></tr></tbody></table></div>
+<p>The path is fixed, including the trailing slash, and Keycloak compares the whole URL, so
+use the scheme and host under which the Waldur API is reached. Do not use <code>*</code>: with a
+wildcard, Keycloak sends the authorization code to any URL that a login request names.</p>
+</li>
+<li>
+<p>Set <code>Valid post logout redirect URIs</code> to the HomePort login page, for example
+   <code>https://waldur.example.com/login/</code>. With <code>Enable post logout redirect</code> on (the default),
+   Waldur sends signed-out users there, and Keycloak redirects only to registered URIs.</p>
+</li>
 <li>Copy secret code from <code>Credentials</code> tab.
  <a href="../img/keycloak-client-secret.png"><img alt="Secret code" src="../img/keycloak-client-secret.png"></a></li>
 <li>You can find the settings required for configuration of Waldur under the following path on your Keycloak deployment (change <code>test-waldur</code> to the realm that you are using):  <code>/realms/test-waldur/.well-known/openid-configuration</code></li>
+<li>If you add protocol mappers of your own, for example for a group or role claim, check that
+    <code>Add to userinfo</code> is on in each of them. Waldur reads <code>User claim</code>, <code>Extra fields</code> and the
+    <a href="../role-assignment-from-claims/">role claim</a> from the UserInfo response only; a claim that
+    is added to the tokens alone never reaches them.</li>
 </ol>
 <h2 id="configuring-waldur">Configuring Waldur</h2>
 <p>Keycloak is configured in the user interface, not in <code>settings.py</code>.</p>
@@ -26608,13 +26623,26 @@
 <li>
 <p>Fill in <code>Client ID</code>, <code>Client secret</code> and <code>Discovery URL</code> from the steps above. For extra
    security, enable SSL, PKCE and post-logout redirect.</p>
+<p>Set <code>Extra scope</code> to <code>profile email</code>. Waldur always requests <code>openid</code> and adds only the
+scopes listed here. A new Keycloak client has <code>profile</code> and <code>email</code> as default client
+scopes, which Keycloak applies even when they are not requested, but if they are optional
+for the client, or with another OpenID Connect provider, the user then arrives without an
+email address or name. The <strong>Discovery wizard</strong> suggests this value from the scopes the
+provider publishes.</p>
+<p>Waldur fetches the discovery document itself and rejects a URL whose host resolves to a
+loopback, link-local or reserved address, with
+<code>URL host resolves to a disallowed address (127.0.0.1).</code> Private addresses and in-cluster
+service names are allowed, so point Waldur at the Keycloak service or a private address
+instead of <code>localhost</code>.</p>
 </li>
-<li>Map user attributes in the <code>… field</code> inputs. Each takes a space-separated list of claims, and
+<li>
+<p>Map user attributes in the <code>… field</code> inputs. Each takes a space-separated list of claims, and
    the first claim the user has is used, for example <code>schac_home_organization affiliation org</code>.
    Claims are read from the UserInfo response and the validated ID token, with UserInfo taking
    precedence. <code>User claim</code> and <code>Extra fields</code> read UserInfo only. The <strong>Re-discover</strong> entry in
    the same menu (<strong>Discovery wizard</strong> before the provider is configured) suggests a mapping from
-   the provider's published claims.</li>
+   the provider's published claims.</p>
+</li>
 </ol>
 <p>The Keycloak card is Waldur's generic OIDC provider, so other OpenID Connect providers are set up
 the same way. See <a href="../entra-id/">Microsoft Entra ID</a> for a worked example.</p>
