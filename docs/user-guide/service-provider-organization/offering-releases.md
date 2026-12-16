@@ -59,21 +59,32 @@ call.
     version.
 
 !!! note "Which offerings can publish releases"
-    Releases need someone to carry a release change out. They are available
+    Releases need someone to deliver them. They are available
     for offerings whose orders the provider handles in Waldur (*Basic*
     offerings) and for offerings run by a site agent, as described below.
-    Other integrations complete or forward update orders on their own, so
+    Other integrations forward orders to systems that know no releases, so
     **Publish releases** cannot be turned on for them.
 
 !!! note "Offerings run by a site agent"
-    A site agent completes orders on its own, so an agent that does not know
-    about releases would mark a release change done without making it.
-    **Publish releases** can therefore be turned on for a site-agent offering
-    only when every agent that processes its orders reports the
-    `release_changes` capability. An agent reports it when its backend
-    supports release changes and the offering's agent configuration enables
-    them. If an agent later stops reporting it, customers cannot order a
-    release or change one until it reports the capability again.
+    A site agent installs releases only if its backend supports them and the
+    offering's agent configuration turns on **Carry out releases**. It then
+    reports the `release_changes` capability to Waldur.
+
+    You can publish releases without it, but Waldur warns you, in the
+    **Publish releases** dialog and on the **Releases** tab:
+
+    - customers can order a release, but the agent creates the resource
+      without installing it. Make sure each new resource runs the release its
+      order names, because Waldur shows that release on the resource;
+    - customers cannot change the release of an existing resource. An agent
+      older than 1.0.8 would mark the change done without making it, and a
+      newer one would fail it.
+
+    The warning goes away, and release changes become available, once every
+    agent that processes the offering's orders reports the capability.
+
+    Site agent 1.0.8 fails an order that names a release its backend does not
+    support. Upgrade to a later version before you publish releases this way.
 
 ## Add a release
 
