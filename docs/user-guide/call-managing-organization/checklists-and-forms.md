@@ -31,9 +31,9 @@ Waldur supports 19 question types for building forms:
 | Question Type | Description | Validation |
 |---|---|---|
 | **Yes/No** | Boolean with Yes/No/N/A options | — |
-| **Text input** | Single-line short text | — |
-| **Text area** | Multi-line long text | — |
-| **Number** | Numeric input (integer or decimal) | Optional min/max value |
+| **Text input** | Single-line short text | Optional minimum and maximum length |
+| **Text area** | Multi-line long text | Optional minimum and maximum length |
+| **Number** | Numeric input (integer or decimal) | Optional min/max value; optionally whole numbers only |
 | **Date** | Date picker (YYYY-MM-DD) | Date format validation |
 | **Date and time** | Date with time picker | DateTime format validation |
 | **File** | Single file upload | Optional: allowed types, MIME types, max size, page limit for PDF files |
@@ -51,7 +51,7 @@ Waldur supports 19 question types for building forms:
 | **Repeating group** | A block of questions answered once per row | Optional minimum and maximum rows, column totals and columns that differ in every row |
 
 Changing a question's type clears the settings only its old type used, such as
-a number's minimum and maximum, a file's limits, or a group's rows and column
+a number's minimum and maximum, a text's length limits, a file's limits, or a group's rows and column
 rules, and **Fill in from profile** if the new type does not take it. A review
 or guidance trigger that no answer of the new type can match is cleared too. If
 another question's condition on it could not match the new type, change or
@@ -373,6 +373,77 @@ The minimum can be no more than the maximum, or than the number of options.
 !!! tip
     For a plain yes-or-no answer, use the **Yes/No** type rather than a multiple
     selection with the options Yes and No. The editor warns when it sees one.
+
+## Limits on text length and whole numbers
+
+A **Text input** or **Text area** question can set how long an answer is:
+
+- **Minimum length** (`min_length`): the fewest characters an answer may have,
+  such as at least 200 for an abstract.
+- **Maximum length** (`max_length`): the most characters an answer may have.
+
+Either can be set alone, and the minimum can be no more than the maximum.
+Spaces and line breaks count as characters. An answer outside the limits is
+refused when the form is saved, with a message naming the limit, so a draft
+cannot hold a text that is still too short. An empty answer can be saved, but
+a question with a minimum length then counts as unanswered.
+
+A **Number** question can accept **whole numbers only** (`integer_only`). A
+decimal answer is refused when the form is saved. The minimum and maximum value
+apply as before.
+
+Both also apply to questions inside a repeating group, where the message names
+the row.
+
+A limit set or changed after people have answered is checked again when the
+proposal is submitted. An answer that breaks it, required or not, stops the
+submission until it is corrected. Once a question has answers, only staff can
+change its limits.
+
+!!! note
+    The question editor does not offer these settings yet. Set them through the
+    API, on the question (`/api/checklists-admin-questions/`), or with a call
+    import.
+
+## Questions required only under a condition
+
+A question can be required only while the answer to another question meets a
+condition, such as *Which ethical issues?* once *Are there ethical issues?* is
+answered *Yes*. Unlike [conditional visibility](#conditional-visibility-question-dependencies),
+the question is shown either way; while the condition is not met, it is
+optional.
+
+The condition has three parts:
+
+- **The other question** (`required_when_question`): a question of the same
+  form that takes an answer.
+- **The operator** (`required_when_operator`): how its answer is compared, with
+  the same operators as conditional visibility, including **Has any answer**.
+- **The value** (`required_when_value`): what the answer is compared with. *Has
+  any answer* needs none.
+
+While the condition is met, the question counts as any required one: it is
+listed among the unanswered required questions, and the form cannot be
+submitted without it. An answer to a question that is itself hidden requires
+nothing.
+
+A question inside a repeating group can be required by a question outside the
+group, in every row, or by another question of its own group, row by row. A
+question outside the group cannot be required by one inside it.
+
+A question is required either always or under a condition, not both. A title,
+instructions or section cannot be required in either way. Once people have
+answered the form, only staff can add or tighten such a condition; removing one
+is always possible. A question the applicant reads cannot be required by an
+answer [hidden from the applicant](#answers-hidden-from-the-applicant). If the
+other question is deleted, the question becomes optional.
+
+Copying a form, duplicating a call and exporting it keep the condition.
+
+!!! note
+    The question editor does not offer this setting yet. Set it through the
+    API, on the question (`/api/checklists-admin-questions/`), or with a call
+    import.
 
 ## Conditional visibility (question dependencies)
 
