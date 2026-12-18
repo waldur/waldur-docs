@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-18T03:04:52.778921Z
+Generated: 2026-12-18T08:05:32.159238Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -11878,6 +11878,19 @@ options:
 
 ```
 
+## load_infosystem_templates
+
+Create the infosystem templates shipped with the code that are missing; those already loaded are left as staff edited them.
+
+```bash
+
+usage: waldur load_infosystem_templates [--draft]
+
+options:
+  --draft  Create them as drafts, for staff to review before publishing.
+
+```
+
 ## load_notifications
 
 Sync notifications and their templates from a JSON/YAML config file to the DB.
@@ -11973,6 +11986,25 @@ options:
                         Leave empty for the default version.
   -f, --force           Force loading agreements even if they are already
                         defined in DB.
+
+```
+
+## map_offering_sites
+
+Record the site and jurisdiction of offerings whose name matches a pattern, e.g. --pattern 'EE02*' --site EE02 --jurisdiction EE.
+
+```bash
+
+usage: waldur map_offering_sites --pattern PATTERN --site SITE
+                                 [--jurisdiction JURISDICTION]
+                                 [--provider CUSTOMER_UUID] [--dry-run]
+
+options:
+  --pattern PATTERN     Offering name glob.
+  --site SITE
+  --jurisdiction JURISDICTION
+  --provider CUSTOMER_UUID
+  --dry-run
 
 ```
 
@@ -16252,6 +16284,22 @@ Enable automatic cleanup of old catalog data
 
 Number of days to retain old catalog versions
 
+#### SOFTWARE_CATALOG_PUSH_MAX_ENTRIES
+
+**Type:** int
+
+**Default value:** 100000
+
+Maximum number of entries in one software catalog push: packages, versions and targets of a pushed catalog, or items of an availability update
+
+#### SOFTWARE_CATALOG_PUSH_MAX_CATALOGS
+
+**Type:** int
+
+**Default value:** 20
+
+Maximum number of pushed software catalogs an organization may own. A push that would create one more is refused; pushes into existing catalogs and staff pushes are not limited. 0 means no limit.
+
 ### Software catalog EESSI
 
 #### SOFTWARE_CATALOG_EESSI_UPDATE_ENABLED
@@ -17550,6 +17598,30 @@ Scope: deployment (one value for the whole portal)
 Send telemetry metrics.
 
 Scope: deployment (one value for the whole portal)
+
+## infosystem.cost_estimation
+
+Estimate what a change to an infosystem costs, and suggest priced changes. Off while the portal conceals prices.
+
+Scope: user (can also be turned on for selected users by feature rules)
+
+## infosystem.disaster_recovery
+
+Plan copies of the resources of an infosystem at other sites.
+
+Scope: user (can also be turned on for selected users by feature rules)
+
+## infosystem.enabled
+
+Show infosystems, their components and the resources bound to them, and enable their API. Each module below also needs this. Experimental.
+
+Scope: user (can also be turned on for selected users by feature rules)
+
+## infosystem.resilience
+
+Analyze the resilience of an infosystem: single points of failure, the sites it spans and the components with fewer or more resources than expected.
+
+Scope: user (can also be turned on for selected users by feature rules)
 
 ## invitations.civil_number_required
 
@@ -25113,7 +25185,34 @@ An existing offering is changed only as the catalog API would change it:
 - terms of service of a version the offering has are updated rather than added
   again. Terms without a version are known by their text, so a new text is
   added and the text users accepted is kept. Give terms a new version to ask
-  for consent again: `requires_reconsent` is not changed on existing terms.
+  for consent again: `requires_reconsent` is not changed on existing terms;
+- components and plans of a child offering are refused: they belong to its
+  parent;
+- an offering synchronized from another Waldur keeps what that Waldur sets:
+  its name, descriptions, options, plugin options, components and plans. The
+  load reports what it left alone, and writes the rest of the entry. Two plugin
+  options are set here all the same, as they say what this portal's users may
+  ask for: `enable_resource_end_date_change_requests` and
+  `enable_resource_limit_change_requests`;
+- plugin options are replaced as a whole, except `account_scope`: left out, it
+  keeps its value, and another value is refused. Change it in the API, which
+  checks the accounts people have already;
+- removing a resource option that a live resource's limits are calculated from,
+  because its value changed since ordering, is refused;
+- a resource option that follows an order option (`component_formula`,
+  `k8s_egress_rules`) is refused without it, for a new offering too.
+
+A refused change is an error for its entry: nothing of the entry is written, and
+the next load tries it again.
+
+An entry of a blocked or archived organization is refused, for a new offering
+too. The HTML of an offering's `description`, `full_description` and
+`vendor_details`, and of a plan's `description`, is cleaned as the API cleans
+it: scripts, images and other markup outside the allowed tags are dropped.
+
+Unlike an import through the API, a load changes `billable` and `shared` of an
+existing offering: the file says whether the offering is invoiced and whether
+every organization may order it.
 
 Changes are checked as for a provider, not as for staff: a change that what is
 built on the offering refuses to anyone but staff (a pause while proposals
@@ -25325,7 +25424,7 @@ td:nth-child(4) {
 | `cleanup-site-agent-logs` | `waldur_mastermind.marketplace_site_agent.cleanup_site_agent_logs` | 15 minutes | Enforce row count limit per agent identity.<br><br>Keeps newest logs, deletes oldest when count exceeds the configured limit.<br>Runs periodically to maintain log volume within limits. |
 | `cleanup-slurm-command-history` | `waldur_mastermind.policy.cleanup_slurm_command_history` | Cron: `15 3 * * * (m/h/dM/MY/d)` | Delete SLURM command history past its retention or its cap per resource.<br><br>Each periodic settings send records its commands, and nothing else deletes<br>them. Rows older than the retention period go first; then each resource<br>of a policy keeps only its newest rows up to the cap, however recent the<br>rest, so a resource whose settings change often cannot grow the table. |
 | `cleanup-slurm-evaluation-logs` | `waldur_mastermind.policy.cleanup_slurm_evaluation_logs` | Cron: `0 3 * * * (m/h/dM/MY/d)` | Delete SLURM policy evaluation log entries older than the configured retention period. |
-| `cleanup-software-catalogs` | `marketplace.cleanup_old_software_catalogs` | Cron: `0 4 * * * (m/h/dM/MY/d)` | Periodic task to clean up old and duplicate software catalog data.<br><br>This task performs two cleanup operations:<br>1. Removes true duplicate catalogs — same (name, version, catalog_type) —<br> keeping only the newest row. Different versions of the same catalog<br> (e.g. EESSI 2023.06 and 2026.06) are intentional and are never collapsed.<br>2. Removes catalogs that haven't been updated within the retention period,<br> but only those the daily update refreshes (their source's update setting<br> is on and their auto_update_enabled is set) and that no offering links<br> to. A catalog nobody refreshes, or one in use, is kept.<br><br>This task respects the SOFTWARE_CATALOG_CLEANUP_ENABLED setting. |
+| `cleanup-software-catalogs` | `marketplace.cleanup_old_software_catalogs` | Cron: `0 4 * * * (m/h/dM/MY/d)` | Periodic task to clean up old and duplicate software catalog data.<br><br>This task performs two cleanup operations:<br>1. Removes true duplicate catalogs — same (name, version, catalog_type,<br> owner) — keeping only the newest row. Different versions of the same catalog<br> (e.g. EESSI 2023.06 and 2026.06) are intentional and are never collapsed.<br>2. Removes catalogs that haven't been updated within the retention period,<br> but only those the daily update refreshes (their source's update setting<br> is on and their auto_update_enabled is set), or pushed ones, which<br> only pushes refresh, and only those no offering links to. A catalog<br> nobody refreshes, or one in use, is kept.<br><br>This task respects the SOFTWARE_CATALOG_CLEANUP_ENABLED setting. |
 | `cleanup-stale-agent-queues` | `waldur_mastermind.marketplace_site_agent.cleanup_stale_agent_queues` | 1 day | Tear down unified-queue RMQ state for consumers whose owner is inactive.<br><br>Mirrors `waldur_core.logging.delete_stale_event_subscriptions` for the<br>EventConsumer-backed path: when the owner's credential is no longer active<br>(or the user is gone), drop the RMQ queue and user and flip the consumer<br>back to an unregistered state.<br><br>An owner counts as active if they hold a live DRF token OR a live Personal<br>Access Token. The PAT arm is essential: a PAT-backed agent typically<br>has no DRF token at all, so keying off DRF tokens alone would reap every<br>PAT-backed agent on the next run. |
 | `cleanup-stale-token-exchange-codes` | `waldur_core.core.cleanup_stale_token_exchange_codes` | 1 minute | Delete TokenExchangeCode rows that were never redeemed. |
 | `cleanup-system-logs` | `waldur_core.logging.cleanup_system_logs` | 15 minutes | Enforce row count limit per source (across all instances).<br><br>Keeps newest logs, deletes oldest when count exceeds the configured limit.<br>Runs periodically to maintain log volume within limits. |
@@ -25348,6 +25447,11 @@ td:nth-child(4) {
 | `expire-feedback-requests` | `waldur_mastermind.feedback.expire_requests` | 1 hour | No description available |
 | `expire-stale-verifications` | `waldur_core.onboarding.expire_stale_verifications` | 1 hour | This task runs hourly to check for verifications that have passed their<br>expiration date while still in PENDING or ESCALATED status. |
 | `expired-reviews-should-be-cancelled` | `waldur_mastermind.proposal.expired_reviews_should_be_cancelled` | 1 hour | Cancel reviews past their deadline (``Review.review_end_date``): the<br>deadline of the step they contribute to, else the round's review<br>duration. |
+| `infosystem-check-dr-gate-timeouts` | `waldur_mastermind.infosystem.check_dr_gate_timeouts` | 5 minutes | Fail each recovery that waited at a gate past the gate's timeout,<br>with reason input-timeout. |
+| `infosystem-check-dr-rpo` | `waldur_mastermind.infosystem.check_dr_rpo` | 1 hour | Report each infosystem whose newest DR package is older than its<br>RPO, once per breach, and its end. |
+| `infosystem-fail-stale-dr-operations` | `waldur_mastermind.infosystem.fail_stale_dr_operations` | 1 hour | Fail the DR operations whose DR service fell silent long ago. |
+| `infosystem-reevaluate-bindings` | `waldur_mastermind.infosystem.reevaluate_bindings` | 1 day | Catch whatever the resource events missed: resources that erred<br>before they were ever in service, deleted resources, bulk updates,<br>imports and changes made while side effects were off. |
+| `infosystem-schedule-dr-validations` | `waldur_mastermind.infosystem.schedule_dr_validations` | 1 hour | Validate the newest package of each infosystem whose policy asks for<br>it every so often, once the interval has passed since the last one. |
 | `lapse-change-requests` | `waldur_mastermind.proposal.lapse_change_requests` | 1 hour | Close the requests for changes to an applicant past their due date.<br><br>Each step goes back to its actor with its full duration, and they are<br>told; nothing is decided for them. One transaction per request, so one<br>failure does not hold up the rest. |
 | `mark-expired-assignment-batches` | `waldur_mastermind.proposal.mark_expired_assignment_batches` | 15 minutes | Mark assignment batches as EXPIRED when their deadline passes. |
 | `mark-expired-reviewer-pool-invitations` | `waldur_mastermind.proposal.mark_expired_reviewer_pool_invitations` | 1 hour | Expire pending pool invitations past their date and tell who sent them. |
@@ -28221,6 +28325,85 @@ You can see all the feedback you sent and our replies here: {{ link }}
 ```txt
 
 We replied to your feedback
+
+```
+
+## waldur_mastermind.infosystem
+
+### dr_validation_report.html (waldur_mastermind.infosystem)
+
+```html
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DR validation report: {{ environment.infosystem.name }} ({{ environment.name }})</title>
+<style>
+  body { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; color: #1f2933; margin: 2rem; font-size: 14px; }
+  h1 { font-size: 1.4rem; margin: 0 0 .25rem; }
+  .muted { color: #616e7c; }
+  dl { display: grid; grid-template-columns: max-content auto; gap: .25rem 1rem; margin: 1rem 0; }
+  dt { font-weight: 600; }
+  dd { margin: 0; }
+  table { border-collapse: collapse; width: 100%; margin-top: 1rem; }
+  th, td { border: 1px solid #cbd2d9; padding: .35rem .5rem; text-align: left; vertical-align: top; }
+  th { background: #f5f7fa; }
+  .passed { color: #116d3a; font-weight: 600; }
+  .failed { color: #ab091e; font-weight: 600; }
+  .inconclusive { color: #8d5d00; font-weight: 600; }
+  .skipped { color: #616e7c; }
+  .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; word-break: break-all; }
+  @media print { body { margin: 0; } }
+</style>
+</head>
+<body>
+<h1>DR validation report: {{ environment.infosystem.name }} ({{ environment.name }})</h1>
+<div class="muted">{{ organization.name }} &middot; {{ period_from|date:"Y-m-d" }} to {{ period_to|date:"Y-m-d" }} &middot; generated {{ generated_at|date:"Y-m-d H:i" }} UTC</div>
+
+<dl>
+  <dt>Recovery point objective</dt><dd>{{ rpo|default:"not set" }}</dd>
+  <dt>Recovery time objective</dt><dd>{{ rto|default:"not set" }}</dd>
+  <dt>Validated every</dt><dd>{{ validate_every|default:"on request" }}</dd>
+  <dt>Protection status</dt><dd>{{ protection.status }}</dd>
+  <dt>Last backup</dt><dd>{{ protection.last_backup_at|date:"Y-m-d H:i"|default:"none" }}</dd>
+  <dt>Runs in the period</dt><dd>{{ runs|length }}: {{ counts.passed }} passed, {{ counts.failed }} failed, {{ counts.inconclusive }} inconclusive</dd>
+</dl>
+
+{% if runs %}
+<table>
+  <thead>
+    <tr>
+      <th>#</th><th>Finished</th><th>Revision</th><th>Verdict</th>
+      <th>Levels</th><th>Clone lifetime</th><th>Torn down</th><th>Signed report (verify offline)</th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for run in runs %}
+    <tr>
+      <td>{{ run.number }}</td>
+      <td>{{ run.finished_at|date:"Y-m-d H:i" }}</td>
+      <td class="mono">{{ run.revision }}</td>
+      <td class="{{ run.verdict }}">{{ run.verdict }}</td>
+      <td>
+        {% for level in run.levels.all %}
+          <div>{{ level.level }}: <span class="{{ level.verdict }}">{{ level.verdict }}</span>{% if level.seconds is not None %} ({{ level.seconds }}s){% endif %}</div>
+        {% empty %}<span class="muted">none reported</span>{% endfor %}
+      </td>
+      <td>{% if run.clone_seconds is not None %}{{ run.clone_seconds }}s{% endif %}</td>
+      <td>{% if run.torn_down is None %}<span class="muted">unknown</span>{% elif run.torn_down %}yes{% else %}<span class="failed">no</span>{% endif %}</td>
+      <td class="mono">
+        {% if run.report_path %}{{ run.report_path }}<br>SHA-256 {{ run.report_sha256 }}<br>{{ run.signature_algorithm }} {{ run.public_key_fingerprint }}{% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="muted">No validation finished in this period.</p>
+{% endif %}
+</body>
+</html>
 
 ```
 
@@ -39471,7 +39654,7 @@ Besides these, the block may hold only `verify_ssl`, the OIDC client settings in
 and secret `backend_settings`. Any other key is refused at start, so nothing configured here can
 silently differ from Waldur. One file may hold several offerings, Ceph and others, each with its own block.
 
-Make it readable by the agent's user, UID 1000, and by nobody else:
+Make it readable by the agent's user, UID 1000 unless you choose another in step 6, and by nobody else:
 
 ```bash
 sudo chown -R 1000 /etc/waldur-site-agent
@@ -39500,17 +39683,64 @@ Admin Ops URL: https://s3.example.com/admin
 === Diagnostics completed successfully ===
 ```
 
-Then start the event-based pair, as in [Running in Docker](docker.md#check-then-run):
+Then start the event-based pair: one container takes orders over STOMP, the other reports usage.
+Put this in `/opt/waldur-site-agent/compose.yaml`:
+
+```yaml
+x-agent: &agent
+  image: opennode/waldur-site-agent:${TAG:?set TAG to the agent release}
+  user: "${AGENT_UID:-1000}:${AGENT_GID:-1000}"   # the image's own user unless .env says otherwise
+  restart: unless-stopped
+  volumes:
+    - /etc/waldur-site-agent:/etc/waldur-site-agent:ro
+  # As the Helm chart's pods: nothing writable but /tmp, where the liveness
+  # heartbeat lives, no capabilities, no privilege escalation.
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  event-process:          # exactly one per configuration: two would compete for orders
+    <<: *agent
+    container_name: waldur-site-agent-event-process
+    command: ["--mode", "event_process", "--config-file", "/etc/waldur-site-agent/config.yaml"]
+  report:
+    <<: *agent
+    container_name: waldur-site-agent-report
+    command: ["--mode", "report", "--config-file", "/etc/waldur-site-agent/config.yaml"]
+```
+
+Start it, with the release you checked above:
 
 ```bash
-for mode in event_process report; do
-  docker run -d --name waldur-site-agent-${mode//_/-} --restart unless-stopped \
-    --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
-    -v /etc/waldur-site-agent:/etc/waldur-site-agent:ro \
-    opennode/waldur-site-agent:$TAG \
-    --mode $mode --config-file /etc/waldur-site-agent/config.yaml
-done
+cd /opt/waldur-site-agent
+echo "TAG=$TAG" > .env           # compose reads TAG from here on every later command
+docker compose up -d
+docker compose ps                # both services up, and healthy on images from 1.0.8
 ```
+
+To run the agent as another user, for instance one whose UID your host's policy reserves for
+services, set it in `.env` and give that UID the configuration:
+
+```bash
+cat >> .env <<'END'
+AGENT_UID=2001
+AGENT_GID=2001
+END
+sudo chown -R 2001:2001 /etc/waldur-site-agent
+docker compose up -d             # recreates both containers as 2001:2001
+docker compose exec report id    # uid=2001 gid=2001
+```
+
+Any UID works: the image's files are readable by everyone, and the agent writes only to `/tmp`.
+The user needs no entry in the image's `/etc/passwd`.
+
+The same containers can be started with plain `docker run`, one per mode; see
+[Running in Docker](docker.md#check-then-run).
 
 `docker logs waldur-site-agent-event-process` shows `Started unified STOMP connection` once the
 agent listens for orders. In a waldur-docker-compose stack, the `site-agent` profile runs the same
@@ -39540,7 +39770,7 @@ pair; see [Next to waldur-docker-compose](docker.md#next-to-waldur-docker-compos
    `aws --endpoint-url https://s3.example.com iam create-user --user-name reader`.
 
 4. **Usage** appears on the resource after the next report pass, every 30 minutes by default
-   (restart the `report` container to run one at once). Storage shows a running GB-day total with
+   (`docker compose restart report` runs one at once). Storage shows a running GB-day total with
    the level it was accrued at; data in, data out and requests show the month's totals.
 
 ## Day to day
@@ -39557,7 +39787,7 @@ pair; see [Next to waldur-docker-compose](docker.md#next-to-waldur-docker-compos
   the resource's other key keeps working throughout. IAM users and keys a consumer created in
   account mode are theirs, and a rotation does not touch them.
 - **Configuration changes** are made in Waldur, under **Integration → Agent configuration**, and
-  apply when the agent restarts: `docker restart waldur-site-agent-event-process waldur-site-agent-report`.
+  apply when the agent restarts: `docker compose restart` in `/opt/waldur-site-agent`.
 - **Trimming the usage log.** The agent never trims it. On a large cluster, trim each month once
   its invoices are final; see the plugin README's
   [usage reporting](../plugins/ceph-s3/README.md#reporting-from-rgw-itself-rgw_usage).
@@ -40750,6 +40980,7 @@ section below.
 | [`measured_unit`](#measured_unit) | `str` | yes | — | Unit of measurement (e.g., 'Hours', 'GB') |
 | [`unit_factor`](#unit_factor) | `float` | no | `1.0` | Factor for conversion to backend units |
 | [`unit_factor_reporting`](#unit_factor_reporting) | `float` | no | — | Factor for unit conversion in reporting mode. Falls back to unit_factor if not set. |
+| [`decimal_places`](#decimal_places) | `int` | no | `0` | Decimal places the backend can hold for a limit, after unit_factor; a more precise limit is floored and logged. 0 means integers. |
 | [`accounting_type`](#accounting_type) | `usage \| limit \| one` | yes | — | Component accounting type |
 | [`label`](#label) | `str` | yes | — | Human-readable label for display |
 | [`limit`](#limit) | `float` | no | — | Component limit value |
@@ -40783,6 +41014,12 @@ section below.
 - **Examples**:
   - `60000` for CPU (60 * 1000, converts k-Hours to CPU-minutes)
   - `61440` for memory (60 * 1024, converts gb-Hours to MB-minutes)
+- **In Waldur**: `waldur_site_load_components` sends it to Waldur when the file sets it, so an
+  offering later switched to `configuration_source: waldur` is served the same factor. Waldur
+  stores a whole number: `60000.0` is sent as `60000`, and a fraction such as `0.5` is not sent at
+  all. A warning names the component, the rest of it is still synced, and Waldur keeps its own
+  value. A file that leaves `unit_factor` out leaves Waldur's value alone; a component the command
+  creates then gets Waldur's default of 1.
 
 #### `unit_factor_reporting`
 
@@ -40791,6 +41028,41 @@ section below.
 - **Description**: Factor used instead of `unit_factor` when converting backend usage back to
   Waldur units, falling back to `unit_factor` when unset. Only the CSCS DWDI reporting backends
   read it; every other backend uses `unit_factor` for both directions.
+
+#### `decimal_places`
+
+- **Type**: Integer, `>= 0`
+- **Default**: `0`
+- **Description**: How many decimal places the backend can hold for a limit of this component,
+  counted on the backend value (after `unit_factor`). A limit with more decimals is floored, never
+  rounded up, and the agent logs a warning with the requested and applied values. The default
+  keeps limits whole, as before the setting existed.
+- **Where it applies**: the base `set_resource_limits`, used by the backends that do not convert
+  limits themselves (azure, ceph-s3, gitlab-pipeline, moab, rancher-kc-crd among them), and
+  `ComponentMapper`, used by the Waldur federation plugin; under `target_components` it is set per
+  target. SLURM always holds whole TRES-minutes and ignores it, but logs the same warning when a
+  limit is floored. Backends with their own `set_resource_limits` (rancher, k8s-ut-namespace,
+  opennebula, litellm, okd, nextcloud and others) do not read it. Nor does any plugin's
+  create-time limit collection (`_collect_resource_limits`), so on those backends a component
+  may be created whole and updated as a fraction.
+- **What Waldur sees**: SLURM and the Waldur federation plugin read limits back as the backend
+  holds them, a fraction included, and the limits sync writes that to Waldur. A limit set on the
+  backend by hand that is finer than the Waldur component allows is floored by Waldur and sent
+  again on every sync.
+- **Not Waldur's `limit_decimal_places`**: that one says what a customer may order; this one says
+  what this deployment's backend can hold. Waldur can allow 0.1 on a component that a backend here
+  can only hold as an integer, and the warning is how that shows.
+- **Example**: a storage quota in GB that the backend accepts as a decimal:
+
+  ```yaml
+  backend_components:
+    storage:
+      measured_unit: "GB"
+      unit_factor: 1
+      decimal_places: 2   # 0.1 GB reaches the backend as 0.1, not 0
+      accounting_type: "limit"
+      label: "Storage"
+  ```
 
 #### `accounting_type`
 
@@ -41148,7 +41420,9 @@ waldur_site_load_components -c /etc/waldur/waldur-site-agent-config.yaml
 
 `waldur_site_load_components` is deprecated: configure the components in Waldur and use
 [`configuration_source: waldur`](#configuration_source) instead. It skips offerings whose
-configuration comes from Waldur, which already has their components.
+configuration comes from Waldur, which already has their components. When Waldur answers a component
+create or update with an error, the command logs a warning with the offering, the component, the
+HTTP status and the start of Waldur's answer, and goes on with the next component.
 
 `waldur_site_diagnostics` is designed to exit 1 when an order processing backend's own diagnostics
 fail or its `cluster_name` does not match the offering's `backend_id` in Waldur. Waldur API errors
@@ -41760,7 +42034,8 @@ Helm chart; to run the agent inside a
 - **Architecture.** The image is built for `linux/amd64` only. On an ARM host it runs only under
   emulation (`--platform linux/amd64`), and much slower.
 - **Contents.** Every plugin in the repository at that release, so any `backend_type` works without
-  rebuilding. It runs as the user `waldur` (UID 1000), its entrypoint is `waldur_site_agent`, and
+  rebuilding. It runs as the user `waldur` (UID 1000) unless started as another UID (see
+  [Running as another UID](#running-as-another-uid)), its entrypoint is `waldur_site_agent`, and
   with no arguments it prints the help.
 - **No backend tools.** The image has no SLURM command-line tools (`sacctmgr`, `sacct`) and no
   MUNGE. A containerised agent manages SLURM through
@@ -41804,6 +42079,20 @@ The agent runs as UID 1000, so on Linux the files must be readable by that UID:
 sudo chown -R 1000 /etc/waldur-site-agent
 sudo chmod 0600 /etc/waldur-site-agent/*
 ```
+
+### Running as another UID
+
+The UID is chosen when the container starts, not when the image is built: the image's files are
+readable by every user, and the agent writes only its heartbeat, to `/tmp`. To run as an existing
+host account, for example one that already owns the configuration files, add `--user` to the
+`docker run` commands below and drop the `chown`:
+
+```bash
+docker run --user 2000:2000 ...
+```
+
+The user needs no entry in the image's `/etc/passwd`. In the Helm chart, set
+`securityContext.runAsUser` (and `runAsGroup`) and `podSecurityContext.fsGroup` instead.
 
 Settings that matter in a container:
 
@@ -53769,24 +54058,70 @@ know about would revoke access behind its back.
 
 `resource_backend_id_source` picks what a new resource's `backend_id` is derived from:
 
-- **`slug`** (default): `allocation_prefix` + the resource slug, as the order processor derives
-  it for every plugin. The slug comes from a name the ordering user picks.
-- **`uuid`**: the resource UUID hex, e.g. `3f2c…9a1e-1`, `3f2c…9a1e-2`.
+- **`uuid`** (default): the resource UUID hex, e.g. `3f2c…9a1e-1`, `3f2c…9a1e-2`.
+- **`slug`**: `allocation_prefix` + the resource slug, as the order processor derives it for
+  every plugin. The slug comes from a name the ordering user picks.
 
-**Use `uuid` on any proxy that also holds keys Waldur did not create.** Key aliases live in the
-proxy's single global namespace, and the plugin claims every key matching
-`^<backend_id>-\d+$` as a slot of the resource. Under `slug`, a resource whose slug happens to
-be `rkd43-opencode` adopts a hand-made key `rkd43-opencode-2`: the key is metered against the
-Waldur project, has its budget rewritten, is blocked when the resource pauses and is deleted
-with it. Any user with order rights can pick the name, so this can be done on purpose. The slug's
-own dedupe suffix (`test-alloc-2`) is also indistinguishable from a slot number. Under `uuid`,
-no alias outside the agent's own has that shape.
+Key aliases live in the proxy's single global namespace. Under `slug`, any user with order
+rights can name a resource after the stem of a key the plugin did not make — `openwebui` for a
+hand-made `openwebui-1` — or two resources of one project can get the same `backend_id` under
+`account_name_generation_policy: project_slug` with `check_backend_id_uniqueness` off. Under
+`uuid`, no alias outside the agent's own has that shape.
 
-**Migrating.** Switching to `uuid` affects only resources provisioned afterwards. Existing
-resources keep the slug-based `backend_id` they were created with, including when they are
-restored, so their keys stay reachable and nothing needs rewriting on the proxy. To move an
-existing resource to a UUID alias, terminate it and order it again. To find the resources that
-are still slug-based, list the aliases that aren't `<32 hex>-<n>`.
+**Which keys are the resource's.** Every key the plugin mints carries the Waldur resource UUID
+in its metadata (`waldur_resource_uuid`). A key in the resource's slot pattern
+`^<backend_id>-\d+$` is the resource's only when it carries that stamp; pruning, limit
+reconciliation, pause, unblock and deletion touch nothing else. Keys minted before the stamp
+existed are recognised by the limit stamps the plugin has written since 1.0.8-rc.12
+(`waldur_resource_limits`, `waldur_key_limits`, `waldur_key_paused`); a key with none of these
+is someone else's until Waldur confirms it (see *Migrating*).
+A new slot still skips every alias in the pattern, since the proxy refuses a duplicate alias.
+
+**Backend ids are checked for uniqueness under `slug`.** The order processor checks a new
+`backend_id` against Waldur's history for the offering, as if `check_backend_id_uniqueness` were
+set, because a second resource under the same `backend_id` would otherwise pass the create
+refusal whenever the first had no keys yet. Reusing a terminated resource's `backend_id` is
+refused for the same reason. If Waldur cannot be asked, the check lets the create through, as
+that setting does. The check covers one offering (or the customer's offerings with
+`check_all_offerings`), not the proxy: two slug offerings sharing a proxy should use distinct
+`allocation_prefix` values. Where they do not, the existence check, pause, unblock and limit updates
+still reach only the keys stamped for the resource they are for, since the agent passes its UUID
+with them. Members are still found by `backend_id` alone, so a terminate in one such offering
+revokes the other resource's members too — another reason to keep the prefixes distinct.
+
+**A create over someone else's keys is refused.** When a new resource's slot pattern already
+holds keys not stamped with its UUID, provisioning fails with an error telling the orderer to
+pick another name, and the agent logs the colliding aliases. Nothing is pruned or adopted. Keys
+stamped with the resource's own UUID are the residue of an interrupted create and pass; the
+prune clears the ones Waldur does not hold, when Waldur lists any keys for the resource. A
+restore under the resource's existing `backend_id` also accepts its pre-stamp keys.
+
+**Migrating.** The default applies only to resources provisioned afterwards. Existing resources
+keep the slug-based `backend_id` they were created with, including when they are restored, so
+their keys stay reachable and nothing needs rewriting on the proxy. To keep `slug` for new
+resources, set it explicitly. To move an existing resource to a UUID alias, terminate it and
+order it again. To find the resources that are still slug-based, list the aliases that aren't
+`<32 hex>-<n>`.
+
+Keys minted before the stamp existed get it the first time the agent pulls the resource — on
+every membership pass, before a create or restore of a resource that already has a `backend_id`,
+and before a terminate. The agent asks Waldur which aliases it holds for the resource and stamps
+the unstamped keys among them. This is how keys from 1.0.7, which carry no metadata at all and
+so look exactly like hand-made ones, are told apart. A hand-made key that Waldur does not hold
+is never claimed, so it cannot make a restore look already provisioned. If Waldur cannot be
+asked during a terminate while such a key is in the pattern, the terminate order errs rather
+than leaving keys nobody can revoke; terminate the resource again once Waldur answers. A key
+Waldur holds is deleted even when its stamp could not be written. Waldur is asked only while an
+unstamped key is in the pattern: a migrated proxy costs no extra call, but a pattern that keeps
+an unstamped key Waldur does not hold (a hand-made one, or a stray pre-stamp key) costs a key
+listing on every pull and limits sync, so two per membership pass. Per-key commands (pause,
+resume, update, rotate, delete) also reach an unstamped key at the exact alias Waldur names.
+
+A key a 1.0.7 agent minted during a create that was interrupted before the key reached Waldur
+has no row there, so it is never claimed and a terminate leaves it; delete such keys by hand
+(unstamped aliases in a resource's pattern that Waldur does not list). Resources that already
+shared a `backend_id` before this change cannot be separated by the calls that carry only the
+`backend_id` (pause, unblock, per-key commands); terminate one of them and order it again.
 
 ### Limit enforcement
 
@@ -55278,7 +55613,7 @@ block.
 | `rpm_limit` | no | — | Default requests-per-minute cap on each key |
 | `verify_ssl` | no | `true` | Verify the proxy's TLS certificate |
 | `timeout` | no | `30` | Per-request timeout in seconds |
-| `resource_backend_id_source` | no | `slug` | `slug` or `uuid`; see [below](#where-the-backend_id-comes-from) |
+| `resource_backend_id_source` | no | `uuid` | `uuid` or `slug`; see [below](#where-the-backend_id-comes-from) |
 | `ownership_retention_months` | no | `12` | Months, incl. the current one, a removed member is kept; see [ownership] |
 | `openwebui` | no | — | Chat surface; see [The chat surface](#the-chat-surface-open-webui) |
 
@@ -55313,7 +55648,7 @@ offerings:
       tpm_limit: null
       rpm_limit: null
       verify_ssl: true
-      resource_backend_id_source: "uuid"    # key aliases <resource-uuid>-<n>; default "slug"
+      resource_backend_id_source: "uuid"    # key aliases <resource-uuid>-<n> (the default)
 
       # Optional chat surface. Omit the whole block for an API-only offering.
       openwebui:
@@ -61536,6 +61871,7 @@ Each source component can optionally define `target_components`:
 | Field | Required | Default | Description |
 |-------|----------|---------|-------------|
 | `factor` | No | `1.0` | Conversion factor (must be > 0). Target = source x factor |
+| `decimal_places` | No | `0` | Decimals Waldur B accepts for this target. A more precise limit is floored and logged |
 
 ## Usage
 
@@ -80407,6 +80743,31 @@ Right:
     tasks.cancel_expired_invitations()
 ```
 
+## Concurrency, row locks, and TOCTOU tests
+
+Use `waldur_core.core.tests.concurrency` instead of hand-rolling SQL regexes or
+thread boilerplate when testing locking and race conditions:
+
+- `capture_row_locks()` / `assert_lock_order()` — capture `SELECT ... FOR [NO KEY] UPDATE`
+  / `FOR [KEY] SHARE` (and optionally `UPDATE`/`DELETE` with `include_dml=True`) and
+  assert table lock order and `ORDER BY` presence.
+- `inject_before_lock(Model, callback)` — simulate a concurrent DB commit right before
+  `select_for_update()` inside a fast `TestCase` (no threads or `TransactionTestCase`
+  required) to catch Domain TOCTOU and lost updates.
+- `stale_instance(obj, **updates)` — update the DB row behind an in-memory instance's
+  back and return the stale copy.
+- `run_concurrently(fn_a, fn_b)` + `wait_until_blocked_on_us()` — run real
+  multi-connection PostgreSQL race/deadlock tests in `TransactionTestCase` without
+  fragile `time.sleep()` delays.
+
+Note: pytest also runs an autouse runtime guardrail
+(`waldur_core.core.tests.lock_guardrails.guard_unordered_multi_row_for_update`)
+that fails on blocking `SELECT ... FOR [NO KEY] UPDATE` queries locking more than
+one row without an outer `ORDER BY`. Keep in mind it only triggers when test data
+matches ≥2 rows and accepts any outer `ORDER BY` (including `Meta.ordering` on a
+non-unique column such as `-created`), so treat it as a guardrail rather than a
+formal proof of deadlock freedom.
+
 ## Running tests
 
 In order to run unit tests for specific module please execute the following command.
@@ -82333,7 +82694,7 @@ Configure automated updates through the settings:
 #### General Settings
 
 - `SOFTWARE_CATALOG_UPDATE_EXISTING_PACKAGES`: Update existing packages during refresh (default: true)
-- `SOFTWARE_CATALOG_CLEANUP_ENABLED`: Enable automatic cleanup of old catalog data (default: false)
+- `SOFTWARE_CATALOG_CLEANUP_ENABLED`: Enable automatic cleanup of old catalog data (default: true)
 - `SOFTWARE_CATALOG_RETENTION_DAYS`: Number of days to retain catalogs that have not been successfully updated (default: 90)
 
 ### Scheduled Updates
@@ -82356,13 +82717,15 @@ The `update_software_catalogs` task runs daily at 3 AM and:
 
 The `cleanup_old_software_catalogs` task runs daily at 4 AM (after updates) when `SOFTWARE_CATALOG_CLEANUP_ENABLED` is true:
 
-1. **True duplicates only**: Rows that share the same `(name, version, catalog_type)` — for example two EESSI `2026.06` catalogs — are collapsed to the newest row. Offering links are remapped when safe. **Distinct versions are never collapsed** (EESSI `2023.06` and `2026.06` both remain).
+1. **True duplicates only**: Rows that share the same `(name, version, catalog_type, owner)` — for example two EESSI `2026.06` catalogs — are collapsed to the newest row. Offering links are remapped when safe. **Distinct versions are never collapsed** (EESSI `2023.06` and `2026.06` both remain).
 2. **Retention**: A catalog whose `last_successful_update` is older than `SOFTWARE_CATALOG_RETENTION_DAYS` is deleted only if all of these hold:
     - no offering or partition links to it;
     - its source's daily update is enabled (`SOFTWARE_CATALOG_EESSI_UPDATE_ENABLED` / `SOFTWARE_CATALOG_SPACK_UPDATE_ENABLED`);
     - its `auto_update_enabled` is `true`.
 
     A catalog that nothing refreshes keeps its import date, so it is treated as pinned rather than stale. A linked catalog that has fallen out of the retention window is kept, and the task logs a warning for it.
+
+A catalog pushed through the API (see [Pushed Catalogs](#pushed-catalogs-and-installation-state)) has no upstream source: only pushes refresh it. Retention cleanup deletes one when no push has loaded into it within `SOFTWARE_CATALOG_RETENTION_DAYS` (or, if none ever loaded, it was created before that), no push is waiting to load, and no offering links to it (a link to a partition is an offering link too). A pushed catalog still linked is kept however old it is; its owner can delete it (see [Ownership and Visibility](#ownership-and-visibility)).
 
 ### Manual Trigger
 
@@ -82517,10 +82880,11 @@ When a user looks for software for a job, Waldur offers a version from a linked 
 - The link's `enabled_cpu_family` and `enabled_cpu_microarchitectures` limit which builds count. Short values saved by older clients (`zen3`) match the full subtype (`amd/zen3`).
 - The partition's `cpu_arch` is resolved through the catalog's `architectures_map` to the build EESSI loads on those nodes (in EESSI 2023.06, `x86_64/amd/zen5` uses the `x86_64/amd/zen4` build), and the version needs a target for that build. A target without a microarchitecture counts as a build for the whole family. A CPU the map lists with no build gets no EESSI software; a CPU the map does not list (or a catalog without a map) is matched on its family only.
 - When the partition declares `gpu_arch`, versions with GPU builds must include it. CPU-only versions are still offered.
+- A link that tracks installation offers only the versions marked installed for it, in any catalog type. An extension (numpy in Python) is offered when one of its parent packages has a version installed for the link.
 
 For other catalogs, a version built only for other CPU families is not offered; versions without CPU targets, such as Spack recipes, always are.
 
-A catalog counts as EESSI when its type is `binary_runtime` and either its name is `EESSI` or its metadata carries the loader's `architectures_map`. Renaming an imported catalog therefore keeps its `module load EESSI/<version>` line and its daily refresh.
+A catalog counts as EESSI when its type is `binary_runtime` and either its name is `EESSI` or its metadata carries the loader's `architectures_map`. Renaming an imported catalog therefore keeps its `module load EESSI/<version>` line and its daily refresh. A pushed catalog never counts as EESSI, whatever its name or metadata.
 
 Before a job is submitted, Waldur warns (without blocking) when the job loads more than one EESSI version, and when a `module load` or `spack load` line names catalog software that is not offered on the partition. A bare name (`GROMACS`) or a version without its toolchain suffix (`GROMACS/2024.1`) counts as offered when a matching build is. Modules the linked catalogs do not know, such as the site's own, are not checked.
 
@@ -82821,6 +83185,8 @@ curl -X POST "https://your-waldur.example.com/api/marketplace-provider-offerings
   }'
 ```
 
+A pushed catalog can be linked only to offerings of the organization that owns it, except by staff; see [Ownership and Visibility](#ownership-and-visibility).
+
 ### Update Offering Software Catalog Configuration
 
 ```bash
@@ -82855,6 +83221,140 @@ curl "https://your-waldur.example.com/api/marketplace-provider-offerings/{offeri
 
 # Get software packages available for an offering
 curl "https://your-waldur.example.com/api/marketplace-software-packages/?offering_uuid=offering-uuid"
+```
+
+## Pushed Catalogs and Installation State
+
+Staff, or an offering's managers and its organization's owners, can create and fill a catalog in one call instead of loading it from an upstream source, typically from a site agent that publishes the software its cluster offers. Offering managers record which versions of a linked catalog are installed.
+
+### Push a Catalog
+
+`push_catalog` takes staff, or `SOFTWARE_CATALOG.PUSH` on the offering the push names (see [Push Without a Staff Account](#push-without-a-staff-account)). A pushed catalog is identified by `(name, version, catalog_type)` within the organization of the offering the push names (see [Ownership and Visibility](#ownership-and-visibility)). A push into an existing catalog of the same identity updates it, and with `sync: true` replaces its content, so give each cluster's catalog its own name within the organization. Another organization may push the same name: it gets its own catalog. The identity of a catalog an upstream loader manages, including one loaded with `--catalog-name`, cannot be pushed. The names `EESSI` and `Spack` are reserved for those loaders under any type and in any case (`eessi` is refused too). To mark the installed versions of a linked EESSI catalog, use `set_software_availability` instead.
+
+```bash
+curl -X POST "https://your-waldur.example.com/api/marketplace-software-catalogs/push_catalog/" \
+  -H "Authorization: Token staff-token" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Cluster A software",
+    "version": "2026.10",
+    "catalog_type": "binary_runtime",
+    "description": "Modules installed on cluster A",
+    "sync": true,
+    "offering_uuid": "offering-uuid",
+    "tracks_installation": true,
+    "packages": [
+      {
+        "name": "GROMACS",
+        "homepage": "https://www.gromacs.org/",
+        "versions": [
+          {
+            "version": "2024.1",
+            "module_version": "2024.1-foss-2023b",
+            "targets": [
+              {"target_type": "cpu_architecture", "target_name": "x86_64", "target_subtype": "amd/zen3"}
+            ]
+          },
+          {"version": "2025.1", "module_version": "2025.1-foss-2024a", "installed": false}
+        ]
+      }
+    ]
+  }'
+```
+
+- The payload mirrors the loader dataclasses (`software_catalog/loaders/base.py`): packages → versions → targets. Extensions set `is_extension` and name their parents, which must be top-level packages of the same payload.
+- A homepage that is not a valid URL of at most 200 characters is dropped; it does not reject the push.
+- The catalog is created if it does not exist, owned by the organization of `offering_uuid`. With `offering_uuid`, it is linked to the offering if it is not linked yet. Anyone but staff must name `offering_uuid` and hold `SOFTWARE_CATALOG.PUSH` on that offering, its organization or its service provider.
+- The payload is validated, stored, and loaded by the `marketplace.load_pushed_software_catalog` Celery task. The response is `202` with `catalog_uuid` and `offering_catalog_uuid` (null without `offering_uuid`); the outcome appears in the catalog's `last_update_attempt`, `last_successful_update` and `update_errors`.
+- The catalog's `description`, `source_url` and `metadata` are set from each payload, so every chunk carries them.
+- Existing packages, versions and targets are updated to the payload. With `sync: true`, those absent from it are deleted; with `sync: false` they are kept. A package listed with no versions keeps no versions under `sync: true`; upstream refreshes, which also sync, treat such a package the same way.
+- `tracks_installation` (requires `offering_uuid`) is applied to the offering's link when the payload loads, not when it is accepted. On a tracking link, each pushed top-level version is recorded as installed, or not installed with `"installed": false`, in the same transaction as the load, so the link never tracks installation without that state. Unset, the link's setting is left as it is.
+- Payloads pushed before the previous one is loaded are loaded in order, so a large catalog can be pushed in chunks with `sync: false`; an extension goes in the same chunk as its parents. A payload with `sync: true` replaces the content pushed before it. If it fails to load, it replaces nothing: the pushes before it load as if it had not been sent, from the previous `sync: true` payload or the oldest one, and its error is in `update_errors`. The `tracks_installation` and `installed` state those earlier pushes carried for their offerings is still applied, against the content that loads and before any later push for the same offering, so the later push wins.
+- `SOFTWARE_CATALOG_PUSH_MAX_CATALOGS` (default 20, `0` for no limit) bounds the number of pushed catalogs an organization owns. A push that would create one more returns 400; pushes into existing catalogs, and staff pushes, are not limited.
+- `SOFTWARE_CATALOG_PUSH_MAX_ENTRIES` (default 100000) bounds the number of packages, versions and targets in one push. The request body is also bounded by the reverse proxy in front of the API: the Helm chart's API ingress accepts 10 MB. Entries vary a lot in size; EESSI's top-level modules take about 0.5 KB each, its extensions about 1.5 KB, so a push near the entry limit needs a larger proxy limit or chunks.
+- A pushed catalog is refreshed only by later pushes. `cleanup_old_software_catalogs` expires one that no push has loaded within `SOFTWARE_CATALOG_RETENTION_DAYS` once no offering links it and no push is waiting to load (see [Scheduled Cleanup](#scheduled-cleanup)).
+
+### Push Without a Staff Account
+
+A push for an offering is authorized by `SOFTWARE_CATALOG.PUSH`, held on that offering, its organization or its service provider. `permissions.yaml` grants it to offering managers, organization owners and service provider managers, so a site agent's account pushes for the offerings it manages with no extra grant. A deployment can remove it from those roles with `drop_permissions` in `permissions-override.yaml`, or give it to a narrower role in `custom-roles.yaml` (see [Assign to Roles via permissions.yaml](waldur-permissions.md#2-assign-to-roles-via-permissionsyaml)).
+
+A personal access token for the agent lists `SOFTWARE_CATALOG.PUSH`. It may be bound to the offering it pushes for when the role is held on that offering (an offering manager); a token bound to the offering cannot use a role held on its organization.
+
+The permission says for which offerings an account may publish; ownership says which catalogs it may write. A site-wide role that carries `SOFTWARE_CATALOG.PUSH` pushes for every offering, into catalogs owned by each offering's organization, so grant it site-wide only to an account trusted with every provider's catalogs.
+
+### Ownership and Visibility
+
+A push that creates a catalog makes the organization of the offering it names the catalog's owner. The owner never changes. A push looks its catalog up by name, version and type among the catalogs of that organization, so two organizations pushing `Cluster XYZ 2026` get two catalogs and neither learns of the other.
+
+| Who | Pushes to the catalog | Links it to an offering | Deletes it |
+|---|---|---|---|
+| Staff | When the push names an offering of the owner (a staff push without an offering reaches only the catalog of that name with no owner) | Any offering | Always |
+| Holder of `SOFTWARE_CATALOG.PUSH` on an offering (offering manager, organization owner, service provider manager) | When that offering belongs to the owner | The offering the push names, if it belongs to the owner, through the push itself | Only when held on the owning organization or its service provider |
+| Holder of `OFFERING.UPDATE` on an offering | Never, without the push permission | Offerings of the owner, with `add_software_catalog`, if they can see the catalog: a member of the owning organization always can, an offering manager only through an offering they see that links it. A catalog they cannot see is refused as an unknown UUID. | Never |
+
+- Every offering of the owner pushes to and links its catalog, so two clusters of one provider can share one catalog. Two offerings of the same provider that push the same name write into the same catalog.
+- An organization owns at most `SOFTWARE_CATALOG_PUSH_MAX_CATALOGS` pushed catalogs (default 20). An agent that puts a date into the catalog name or version therefore stops at the limit instead of adding a catalog every night.
+- Deleting a catalog deletes its links to offerings. An offering manager alone cannot delete one, because the catalog may be linked to other offerings of the organization.
+- A catalog no push created (EESSI, Spack), or that staff pushed without an offering, has no owner. Catalogs without an owner share one namespace: a staff push without an offering writes into the one of that name, and only staff can push to or delete it. A catalog no push created is linked to any offering, as before.
+- When the owning organization is deleted, its pushed catalogs are deleted with it.
+
+A pushed catalog lists what one cluster offers, so it is shown where its offerings are. The catalog, package, version and target endpoints, including `cpu_targets`, show:
+
+- Catalogs no push created, to everyone who may browse the marketplace (anonymous visitors too, while `ANONYMOUS_USER_CAN_VIEW_OFFERINGS` is on).
+- A pushed catalog to anyone who can see an offering it is linked to, in the marketplace (the same rule as the public offering list, organization groups included) or as staff of that offering's provider. The software of a public offering is therefore visible before ordering, and that of a private offering stays as private as the offering.
+- A pushed catalog to members of the organization that owns it, including when it is linked to no offering yet.
+- Everything to staff and support.
+
+A catalog hidden from the caller is not found by UUID.
+
+Catalogs carry `owner_uuid` and `owner_name`. To list the catalogs an organization's offerings may link, as in an "Add catalog" picker, filter with `linkable_by_customer_uuid`: catalogs no push created and those the organization owns. `pushed` and `owner_customer_uuid` filter on each half.
+
+```bash
+curl "https://your-waldur.example.com/api/marketplace-software-catalogs/?linkable_by_customer_uuid=customer-uuid"
+```
+
+### Record What Is Installed
+
+Installation state is kept per offering link, so a shared catalog such as EESSI can be linked and only the locally installed versions marked. The caller needs `OFFERING.UPDATE` or `SOFTWARE_CATALOG.PUSH` on the offering, its organization or its service provider (an offering manager, organization owner or service provider manager), so a site agent's token scoped to pushing can record it too. `tracks_installation: true` switches tracking on for the link in the same transaction; it can also be set on the link with `update_software_catalog`.
+
+```bash
+curl -X POST "https://your-waldur.example.com/api/marketplace-provider-offerings/{offering_uuid}/set_software_availability/" \
+  -H "Authorization: Token your-token" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "offering_catalog_uuid": "offering-catalog-uuid",
+    "tracks_installation": true,
+    "sync": true,
+    "items": [
+      {"module": "GROMACS/2024.1-foss-2023b", "installed": true},
+      {"package": "Python", "version": "3.12.1", "installed": false}
+    ]
+  }'
+```
+
+- An item names a version by Lmod module name or by package and version. Both match among the catalog's top-level packages on `module_version` first; without such a match, a version string names every version with that `version`, so `GROMACS 2024.1` covers all of its builds.
+- With `sync: true`, versions not named by the call become not installed. On a tracking link, a version never named is not installed.
+- The response counts the versions marked installed and not installed and returns `unmatched` items; they are not an error. The same size limit applies to `items`.
+- A link that does not track installation rejects the call unless it sets `tracks_installation: true`; until then every version of it counts as available.
+- Switching tracking off, with a push or `update_software_catalog`, deletes the link's installation state. Switched back on, the link starts from nothing installed.
+
+### Read Installation State
+
+Package and version payloads carry `installed` when the request has `offering_uuid`: `true` or `false` on a tracking link, `null` otherwise. A package is installed when any of its versions is; nested versions carry their own state. Extension packages are never matched by availability items, so they are `null` and follow their parent.
+
+```bash
+# Versions not installed for an offering
+curl "https://your-waldur.example.com/api/marketplace-software-versions/?offering_uuid=offering-uuid&installed=false"
+
+# Packages with at least one installed version
+curl "https://your-waldur.example.com/api/marketplace-software-packages/?offering_uuid=offering-uuid&installed=true"
+```
+
+The `installed` filter requires `offering_uuid`. Extensions, and rows of catalogs whose link does not track installation, match neither `true` nor `false`.
+
+An `offering_uuid` of an offering the caller can neither order nor manage reads as an unknown one: the `offering_uuid` and `installed` filters return an empty list and `installed` is `null`, so a private offering's software and catalog links stay as private as the offering.
+
+The `cpu_family` and `cpu_microarchitecture` filters count a version of a pushed catalog without CPU targets, as pushed from a cluster's module tree, as available on every CPU (upstream versions without CPU targets, such as Spack's, match no CPU filter), and a CPU target without a microarchitecture as matching every `cpu_microarchitecture` value. Send `cpu_family` as well to keep such targets to their family.
 
 ## Catalog Management Commands
 
@@ -82896,7 +83396,7 @@ Both loaders handle:
 
 ### Catalog Management (Staff Only)
 
-- **SoftwareCatalog**: Only staff can create/modify catalogs
+- **SoftwareCatalog**: Only staff can create/modify catalogs through the CRUD endpoints; pushed catalogs are created by `push_catalog` (see [Pushed Catalogs and Installation State](#pushed-catalogs-and-installation-state)), and the organization that owns one may delete it
 - **SoftwarePackage**: Only staff can manage package information
 - **SoftwareVersion**: Only staff can manage version data
 - **SoftwareTarget**: Only staff can manage target information
@@ -82905,6 +83405,8 @@ Both loaders handle:
 ### Offering Integration (Offering Managers)
 
 - **OfferingSoftwareCatalog**: Offering managers can associate catalogs with their offerings through offering actions (`add_software_catalog`, `update_software_catalog`, `remove_software_catalog`)
+- **Pushed catalogs and installation state**: Staff, or holders of `SOFTWARE_CATALOG.PUSH` on an offering of the organization that owns the catalog, push catalogs with `push_catalog`; offering managers and site agents record installed versions with `set_software_availability`
+- **Reading catalogs**: catalogs no push created are public; a pushed catalog is shown to who can see an offering it is linked to and to its owning organization
 
 ## Integration Details
 
@@ -87470,6 +87972,36 @@ backends. Detail endpoints inherit the same narrowing because DRF's
 | `proposal.Call` | `call` (no ancestor inheritance) |
 | `proposal.Proposal` | `proposal` (no ancestor inheritance) |
 
+**Public catalog**: on a view that sets `pat_public_catalog = True` — the
+`marketplace-public-offerings` endpoints, including `k8s_sites` — the
+`Offering` rule also keeps the shared offerings that the organizations the
+token is bound to could see, so a token bound to a consumer organization or
+project can still find what to order. The view has already limited its
+queryset to what the user may see, so this only narrows it:
+
+- The bound organizations are those the token names, plus the organizations
+  of bound projects and service providers. Organization groups count only
+  through them, not through the user's other organizations.
+- In the `hide_inaccessible` and `require_membership` visibility modes, a
+  shared offering needs no organization groups or one of the bound ones, and
+  an unarchived plan with no groups or one of the bound ones.
+- An offering restricted to roles is kept if the user holds a listed role
+  where the token can order, or has a resource of it there. The token can
+  order in a bound project, or in any project of an organization bound
+  directly or through a service provider; a role counts on such a project or
+  on its organization, as order creation checks it, and on an organization
+  bound directly or through a service provider even before it has a project.
+  A project binding does not lend its organization's other projects.
+- The catalog's plan lists (offering details, `plans/`, `plans/<uuid>/` and
+  `is_accessible`) show a bound token only the plans with no organization
+  groups or one of the bound organizations' groups that is also the user's.
+  The same serializer elsewhere, such as a resource's `offering/` details,
+  shows the user's plans as before.
+
+Staff and support are not narrowed. Non-shared offerings still need a binding
+that reaches them, and `marketplace-provider-offerings` applies the rule
+unchanged. The rules live in `marketplace.catalog.pat_catalog`.
+
 Apps register rules for their own models from `ready()`:
 `structure.AccessSubnet` is reachable from `customer` only, and
 `matrix_chat.MatrixHistoryExport` from the room's `customer` or `project`.
@@ -87506,6 +88038,9 @@ that call `Model.objects.filter(...)` directly without going through
 endpoints — are **not** filtered. If you add such a view and it returns
 data for an entity in `TYPE_MAP`, call `PATScopeListFilter().filter_queryset(...)`
 on the queryset yourself before serialising.
+The `facets` action of `FacetsMixin` (`waldur_core.core.facets`) runs the
+view's backends itself, so it does this for the rows it counts: facets count
+what the list shows a bound token.
 
 ### Performance notes for scoped-PAT hot paths
 
@@ -104330,9 +104865,9 @@ Waldur supports 19 question types for building forms:
 | Question Type | Description | Validation |
 |---|---|---|
 | **Yes/No** | Boolean with Yes/No/N/A options | — |
-| **Text input** | Single-line short text | — |
-| **Text area** | Multi-line long text | — |
-| **Number** | Numeric input (integer or decimal) | Optional min/max value |
+| **Text input** | Single-line short text | Optional minimum and maximum length |
+| **Text area** | Multi-line long text | Optional minimum and maximum length |
+| **Number** | Numeric input (integer or decimal) | Optional min/max value; optionally whole numbers only |
 | **Date** | Date picker (YYYY-MM-DD) | Date format validation |
 | **Date and time** | Date with time picker | DateTime format validation |
 | **File** | Single file upload | Optional: allowed types, MIME types, max size, page limit for PDF files |
@@ -104350,7 +104885,7 @@ Waldur supports 19 question types for building forms:
 | **Repeating group** | A block of questions answered once per row | Optional minimum and maximum rows, column totals and columns that differ in every row |
 
 Changing a question's type clears the settings only its old type used, such as
-a number's minimum and maximum, a file's limits, or a group's rows and column
+a number's minimum and maximum, a text's length limits, a file's limits, or a group's rows and column
 rules, and **Fill in from profile** if the new type does not take it. A review
 or guidance trigger that no answer of the new type can match is cleared too. If
 another question's condition on it could not match the new type, change or
@@ -104672,6 +105207,77 @@ The minimum can be no more than the maximum, or than the number of options.
 !!! tip
     For a plain yes-or-no answer, use the **Yes/No** type rather than a multiple
     selection with the options Yes and No. The editor warns when it sees one.
+
+## Limits on text length and whole numbers
+
+A **Text input** or **Text area** question can set how long an answer is:
+
+- **Minimum length** (`min_length`): the fewest characters an answer may have,
+  such as at least 200 for an abstract.
+- **Maximum length** (`max_length`): the most characters an answer may have.
+
+Either can be set alone, and the minimum can be no more than the maximum.
+Spaces and line breaks count as characters. An answer outside the limits is
+refused when the form is saved, with a message naming the limit, so a draft
+cannot hold a text that is still too short. An empty answer can be saved, but
+a question with a minimum length then counts as unanswered.
+
+A **Number** question can accept **whole numbers only** (`integer_only`). A
+decimal answer is refused when the form is saved. The minimum and maximum value
+apply as before.
+
+Both also apply to questions inside a repeating group, where the message names
+the row.
+
+A limit set or changed after people have answered is checked again when the
+proposal is submitted. An answer that breaks it, required or not, stops the
+submission until it is corrected. Once a question has answers, only staff can
+change its limits.
+
+!!! note
+    The question editor does not offer these settings yet. Set them through the
+    API, on the question (`/api/checklists-admin-questions/`), or with a call
+    import.
+
+## Questions required only under a condition
+
+A question can be required only while the answer to another question meets a
+condition, such as *Which ethical issues?* once *Are there ethical issues?* is
+answered *Yes*. Unlike [conditional visibility](#conditional-visibility-question-dependencies),
+the question is shown either way; while the condition is not met, it is
+optional.
+
+The condition has three parts:
+
+- **The other question** (`required_when_question`): a question of the same
+  form that takes an answer.
+- **The operator** (`required_when_operator`): how its answer is compared, with
+  the same operators as conditional visibility, including **Has any answer**.
+- **The value** (`required_when_value`): what the answer is compared with. *Has
+  any answer* needs none.
+
+While the condition is met, the question counts as any required one: it is
+listed among the unanswered required questions, and the form cannot be
+submitted without it. An answer to a question that is itself hidden requires
+nothing.
+
+A question inside a repeating group can be required by a question outside the
+group, in every row, or by another question of its own group, row by row. A
+question outside the group cannot be required by one inside it.
+
+A question is required either always or under a condition, not both. A title,
+instructions or section cannot be required in either way. Once people have
+answered the form, only staff can add or tighten such a condition; removing one
+is always possible. A question the applicant reads cannot be required by an
+answer [hidden from the applicant](#answers-hidden-from-the-applicant). If the
+other question is deleted, the question becomes optional.
+
+Copying a form, duplicating a call and exporting it keep the condition.
+
+!!! note
+    The question editor does not offer this setting yet. Set it through the
+    API, on the question (`/api/checklists-admin-questions/`), or with a call
+    import.
 
 ## Conditional visibility (question dependencies)
 
@@ -139790,8 +140396,51 @@ introducing `SUBSCRIBE_*` permissions that would have to be kept in sync.
 - customer_permission_review_closed
 - customer_permission_review_created
 - customer_update_succeeded
+- dr_gate_cleared
+- dr_gate_created
+- dr_gate_deleted
+- dr_gate_timed_out
+- dr_gate_updated
+- dr_gate_waiting
+- dr_operation_abort_requested
+- dr_operation_aborted
+- dr_operation_claimed
+- dr_operation_completed
+- dr_operation_failed
+- dr_operation_requested
+- dr_operation_timed_out
+- dr_policy_updated
+- dr_profile_created
+- dr_profile_deleted
+- dr_profile_updated
+- dr_rpo_breached
+- dr_rpo_restored
+- dr_status_link_created
+- dr_status_link_revoked
+- dr_store_created
+- dr_store_deleted
+- dr_store_updated
+- dr_validation_completed
+- dr_validation_failed
 - granted_credit_expired
 - increase_of_customer_credit_due_to_affiliate_fee
+- infosystem_component_created
+- infosystem_component_deleted
+- infosystem_component_updated
+- infosystem_created
+- infosystem_deleted
+- infosystem_dependency_backed
+- infosystem_dependency_confirmed
+- infosystem_dependency_created
+- infosystem_dependency_deleted
+- infosystem_dependency_detected
+- infosystem_dependency_dismissed
+- infosystem_dependency_unbacked
+- infosystem_dependency_updated
+- infosystem_offering_promise_updated
+- infosystem_resource_bound
+- infosystem_resource_unbound
+- infosystem_updated
 - payment_added
 - payment_removed
 - reduction_of_customer_credit
@@ -140420,6 +141069,7 @@ accepted limitations. For the resource API key lifecycle specifically, see
 | `matrix_chat.MatrixTicketDraft.content` | whole value | a pending `!ticket` support ticket draft, which holds a summary of the room's conversation; erased once the draft is sent, cancelled or expires |
 | `waldur_auth_social.IdentityProvider.client_secret` | whole value | the OIDC client secret Waldur signs users in and refreshes tokens with |
 | `waldur_auth_social.OAuthToken.refresh_token` | whole value | refresh token of a user's last OIDC sign-in, kept only while the HPC workspace is enabled; access tokens are not stored |
+| `infosystem.DRStore.secret_key` | whole value | S3 secret key of a disaster-recovery package store |
 | Settings of type `secret_field` | whole value | see [Secret settings](#secret-settings) |
 
 Encryption is transparent: values are encrypted at the database-serialization
@@ -141298,6 +141948,11 @@ td:nth-child(4) {
 | `record_credit_transaction` | `Django Signal (post_save)` | `invoices.CustomerCredit` | Write ledger rows for every credit value change, organization or project. |
 | `record_credit_transaction` | `Django Signal (post_save)` | `invoices.ProjectCredit` | Write ledger rows for every credit value change, organization or project. |
 | `record_integration_poll` | `Custom Signal (integration_polled)` | `—` | Record a polled endpoint against the offering's integration status. |
+| `redetect_on_group_deletion` | `Django Signal (post_delete)` | `openstack.SecurityGroup` | No description |
+| `redetect_on_held_groups_change` | `Django Signal (m2m_changed)` | `Instance_security_groups` | The groups an instance or a port holds changed. From the group's side |
+| `redetect_on_held_groups_change` | `Django Signal (m2m_changed)` | `Port_security_groups` | The groups an instance or a port holds changed. From the group's side |
+| `redetect_on_rule_change` | `Django Signal (post_save)` | `openstack.SecurityGroupRule` | No description |
+| `redetect_on_rule_change` | `Django Signal (post_delete)` | `openstack.SecurityGroupRule` | No description |
 | `refresh_vat_rates_when_enabled` | `Custom Signal (setting_updated)` | `—` | Without rates, pending invoices cannot get VAT until the next month. |
 | `refund_project_credit_on_project_removal` | `Django Signal (pre_delete)` | `structure.Project` | No description |
 | `release_end_date_pause_when_resource_end_date_changes` | `Django Signal (post_save)` | `marketplace.Resource` | Lift the end-date pause once a resource's own end date is moved past today. |
@@ -141326,8 +141981,10 @@ td:nth-child(4) {
 | `resync_discussions_on_requested_resource` | `Django Signal (post_delete)` | `proposal.RequestedResource` | A proposal requested an offering, or dropped one: its offering teams |
 | `resync_discussions_on_role_change` | `Custom Signal (role_granted)` | `—` | A role on a call -- its managers, panel members, reviewers -- on a |
 | `resync_discussions_on_role_change` | `Custom Signal (role_revoked)` | `—` | A role on a call -- its managers, panel members, reviewers -- on a |
+| `retire_environments_of_moved_project` | `Custom Signal (project_moved)` | `structure.Project` | An infosystem limited to a project that moves to another organisation |
 | `revoke_api_keys_of_deleted_user` | `Django Signal (pre_delete)` | `core.User` | Withdraw the API keys assigned to a user before the account is deleted. |
 | `revoke_oauth_tokens_on_deactivation` | `Django Signal (post_save)` | `core.User` | Delete a user's OAuth sessions when the user is deactivated. |
+| `revoke_roles_on_environment_deletion` | `Django Signal (pre_delete)` | `infosystem.InfosystemEnvironment` | Revoke the roles of the infosystem's team before it is deleted: a |
 | `revoke_roles_on_offering_deletion` | `Django Signal (pre_delete)` | `marketplace.Offering` | Revoke active user roles bound to an offering before it is deleted. |
 | `run_reset_actions_upon_cost_policy_deletion` | `Django Signal (post_delete)` | `policy.ProjectEstimatedCostPolicy` | Execute reset actions when a project or organisation policy is deleted. |
 | `run_reset_actions_upon_cost_policy_deletion` | `Django Signal (post_delete)` | `policy.CustomerEstimatedCostPolicy` | Execute reset actions when a project or organisation policy is deleted. |
@@ -141546,7 +142203,7 @@ td:nth-child(4) {
 
 ## Summary
 
-Total unique handlers found: 857
+Total unique handlers found: 864
 
 - **waldur_auth_saml2**: 1 handlers
 - **waldur_auth_social**: 2 handlers
@@ -141554,7 +142211,7 @@ Total unique handlers found: 857
 - **waldur_core**: 360 handlers
 - **waldur_freeipa**: 13 handlers
 - **waldur_lexis**: 1 handlers
-- **waldur_mastermind**: 425 handlers
+- **waldur_mastermind**: 432 handlers
 - **waldur_openportal**: 10 handlers
 - **waldur_openstack**: 22 handlers
 - **waldur_openstack_replication**: 1 handlers
@@ -143514,6 +144171,11 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`MediaTestMixin`](#mediatestmixin) | `waldur_mastermind.demo_presets.tests.test_media` | No description available |
 | [`AudienceRulesMixin`](#audiencerulesmixin) | `waldur_mastermind.feedback.serializers` | Writes nested audience rules: each save replaces the owner's rules |
 | [`FeedbackTestMixin`](#feedbacktestmixin) | `waldur_mastermind.feedback.tests.test_feedback` | No description available |
+| [`DRGatedMixin`](#drgatedmixin) | `waldur_mastermind.infosystem.drim.views` | Every route 404s unless the infosystems and their DR module are on for the ca... |
+| [`DRSettingLogMixin`](#drsettinglogmixin) | `waldur_mastermind.infosystem.drim.views` | The audit events of an organization's DR stores and profiles: on its feed, an... |
+| [`InfosystemEnvironmentDRMixin`](#infosystemenvironmentdrmixin) | `waldur_mastermind.infosystem.drim.views` | The DR actions of InfosystemViewSet |
+| [`DraftRequestMixin`](#draftrequestmixin) | `waldur_mastermind.infosystem.serializers` | The functions of a template put together in the calculator, priced or started... |
+| [`FeatureGatedMixin`](#featuregatedmixin) | `waldur_mastermind.infosystem.views` | Every route 404s until the infosystems are on for the caller, and an action o... |
 | [`PeriodMixin`](#periodmixin) | `waldur_mastermind.invoices.models` | Make subclasses preserve the alters_data attribute on overridden methods |
 | [`PaidCreditAffiliateMixin`](#paidcreditaffiliatemixin) | `waldur_mastermind.invoices.tests.test_credit_lots` | The referred customer's invoice is 300; the affiliate earns 10% |
 | [`SettlementTestMixin`](#settlementtestmixin) | `waldur_mastermind.invoices.tests.test_earlier_invoices_settlement` | No description available |
@@ -143544,7 +144206,10 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`ProviderOfferingSiteAgentMixin`](#providerofferingsiteagentmixin) | `waldur_mastermind.marketplace.site_agent.views` | Site agent configuration and synchronisation of a provider offering |
 | [`ServiceProviderSiteAgentMixin`](#serviceprovidersiteagentmixin) | `waldur_mastermind.marketplace.site_agent.views` | Site agent configuration of a service provider's offerings |
 | [`ProviderOfferingSlurmQosMixin`](#providerofferingslurmqosmixin) | `waldur_mastermind.marketplace.slurm_qos.views` | SLURM partitions and QoS of a provider offering |
+| [`OfferingSoftwareFilterMixin`](#offeringsoftwarefiltermixin) | `waldur_mastermind.marketplace.software_catalog.filters` | The ``offering_uuid`` and ``installed`` filters of packages, versions and tar... |
+| [`VisibleCatalogFieldMixin`](#visiblecatalogfieldmixin) | `waldur_mastermind.marketplace.software_catalog.serializers` | Narrows the ``catalog`` field to the catalogs the request's user may read |
 | [`ProviderOfferingSoftwareCatalogMixin`](#providerofferingsoftwarecatalogmixin) | `waldur_mastermind.marketplace.software_catalog.views` | Software catalogs attached to a provider offering |
+| [`SoftwareCatalogVisibilityMixin`](#softwarecatalogvisibilitymixin) | `waldur_mastermind.marketplace.software_catalog.views` | Narrows a software catalog viewset to the catalogs the caller may read |
 | [`ProviderOfferingStatsMixin`](#providerofferingstatsmixin) | `waldur_mastermind.marketplace.stats.provider_offering_stats` | Counts of an offering's resources and accounts by state |
 | [`ServiceProviderStatsMixin`](#serviceproviderstatsmixin) | `waldur_mastermind.marketplace.stats.service_provider_stats` | The statistics of a service provider: campaigns, customers, resources, offeri... |
 | [`AgentConfigurationTestMixin`](#agentconfigurationtestmixin) | `waldur_mastermind.marketplace.tests.test_agent_configuration` | No description available |
@@ -143556,6 +144221,8 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`LimitActionPermissionMixin`](#limitactionpermissionmixin) | `waldur_mastermind.marketplace.tests.test_order_creation_permission` | No description available |
 | [`OrderResourceVisibilityMixin`](#orderresourcevisibilitymixin) | `waldur_mastermind.marketplace.tests.test_order_resource_visibility` | No description available |
 | [`ServiceTestMixin`](#servicetestmixin) | `waldur_mastermind.marketplace.tests.test_order_services` | No description available |
+| [`SoftwareAvailabilityTestMixin`](#softwareavailabilitytestmixin) | `waldur_mastermind.marketplace.tests.test_provider_software_catalogs` | No description available |
+| [`SoftwareCatalogPushTestMixin`](#softwarecatalogpushtestmixin) | `waldur_mastermind.marketplace.tests.test_provider_software_catalogs` | No description available |
 | [`GuardedRevealMixin`](#guardedrevealmixin) | `waldur_mastermind.marketplace.tests.test_reveal_reauthentication` | What holds for every reveal |
 | [`ScopeHelperAgreementMixin`](#scopehelperagreementmixin) | `waldur_mastermind.marketplace.tests.test_scope_helpers_by_permission` | Each helper must list exactly the scopes has_permission allows |
 | [`GrantMixin`](#grantmixin) | `waldur_mastermind.marketplace.tests.test_slug_permissions` | No description available |
@@ -143609,6 +144276,8 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`ApplicantRolesMixin`](#applicantrolesmixin) | `waldur_mastermind.proposal.tests.test_notification_roles` | No description available |
 | [`PanelChairMixin`](#panelchairmixin) | `waldur_mastermind.proposal.tests.test_panel_chair_completer` | The rapporteur assignment is the panel chair's step |
 | [`PanelExportTestMixin`](#panelexporttestmixin) | `waldur_mastermind.proposal.tests.test_panel_exports` | A call with two panels, physics and chemistry, each with a chair and a member |
+| [`PageCountCacheMixin`](#pagecountcachemixin) | `waldur_mastermind.proposal.tests.test_pdf_page_limits` | Each test counts afresh: the page counts of a process are kept |
+| [`SubmitMixin`](#submitmixin) | `waldur_mastermind.proposal.tests.test_pdf_page_limits` | Each test counts afresh: the page counts of a process are kept |
 | [`ManagerSetupMixin`](#managersetupmixin) | `waldur_mastermind.proposal.tests.test_pool_invitation_expiry` | No description available |
 | [`ActivityReaderMixin`](#activityreadermixin) | `waldur_mastermind.proposal.tests.test_proposal_activity` | No description available |
 | [`ProposalAdminMixin`](#proposaladminmixin) | `waldur_mastermind.proposal.tests.test_proposal_admin` | No description available |
@@ -145209,6 +145878,57 @@ Writes nested audience rules: each save replaces the owner's rules.
 
 **Description:** No description available.
 
+### DRGatedMixin
+
+**Module:** `waldur_mastermind.infosystem.drim.views`
+
+**Description:**
+
+Every route 404s unless the infosystems and their DR module are on
+for the caller. A viewset that serves DR services also opens to the
+caller who is one somewhere while the module is on for anyone: a DR
+service's account is not among the users a feature rule selects.
+
+### DRSettingLogMixin
+
+**Module:** `waldur_mastermind.infosystem.drim.views`
+
+**Description:**
+
+The audit events of an organization's DR stores and profiles: on its
+feed, and on the feeds of the infosystems whose policies use the store
+or profile.
+
+### InfosystemEnvironmentDRMixin
+
+**Module:** `waldur_mastermind.infosystem.drim.views`
+
+**Description:**
+
+The DR actions of InfosystemViewSet. Reading them needs only to see the
+infosystem; changing the policy needs the permission to change it, and
+starting an operation the permission to request one.
+
+### DraftRequestMixin
+
+**Module:** `waldur_mastermind.infosystem.serializers`
+
+**Description:**
+
+The functions of a template put together in the calculator, priced
+or started as a saved template's would be.
+
+**Base classes:** `Serializer`
+
+### FeatureGatedMixin
+
+**Module:** `waldur_mastermind.infosystem.views`
+
+**Description:**
+
+Every route 404s until the infosystems are on for the caller, and an
+action of a module until that module is on for them too.
+
 ### PeriodMixin
 
 **Module:** `waldur_mastermind.invoices.models`
@@ -145549,6 +146269,36 @@ composition root, waldur_mastermind.marketplace.provider_offerings, mixes
 it into ProviderOfferingViewSet, so the offering is looked up, and its
 visibility applied, as for every other action there.
 
+### OfferingSoftwareFilterMixin
+
+**Module:** `waldur_mastermind.marketplace.software_catalog.filters`
+
+**Description:**
+
+The ``offering_uuid`` and ``installed`` filters of packages, versions and targets.
+
+An offering the caller can neither order nor manage matches nothing, the
+same as an unknown uuid, so its links and installation state stay as
+private as the offering.
+
+``catalog_lookup`` is the path from the filtered model to its catalog.
+``installed_expression`` builds, from an offering uuid, the same
+expression the serializer's ``installed`` field is computed from, so the
+filter and the field always agree: rows whose link does not track
+installation match neither true nor false.
+
+### VisibleCatalogFieldMixin
+
+**Module:** `waldur_mastermind.marketplace.software_catalog.serializers`
+
+**Description:**
+
+Narrows the ``catalog`` field to the catalogs the request's user may read.
+
+A hidden pushed catalog is then refused as an unknown uuid would be, in
+the same error and next to any other field's, so a link request does not
+reveal that it exists.
+
 ### ProviderOfferingSoftwareCatalogMixin
 
 **Module:** `waldur_mastermind.marketplace.software_catalog.views`
@@ -145561,6 +146311,19 @@ Its actions are served under /api/marketplace-provider-offerings/: the
 composition root, waldur_mastermind.marketplace.provider_offerings, mixes
 it into ProviderOfferingViewSet, so the offering is looked up, and its
 visibility applied, as for every other action there.
+
+### SoftwareCatalogVisibilityMixin
+
+**Module:** `waldur_mastermind.marketplace.software_catalog.views`
+
+**Description:**
+
+Narrows a software catalog viewset to the catalogs the caller may read.
+
+``catalog_lookup`` is the path from the viewset's model to its catalog.
+The visible catalogs are collected once, as ids, so a list of thousands
+of packages filters on a short list instead of repeating the offering
+visibility query for each row.
 
 ### ProviderOfferingStatsMixin
 
@@ -145645,6 +146408,20 @@ An offering whose plan costs 50 a month, and helpers for both rules.
 ### ServiceTestMixin
 
 **Module:** `waldur_mastermind.marketplace.tests.test_order_services`
+
+**Description:** No description available.
+
+### SoftwareAvailabilityTestMixin
+
+**Module:** `waldur_mastermind.marketplace.tests.test_provider_software_catalogs`
+
+**Description:** No description available.
+
+**Base classes:** `SoftwareCatalogPushTestMixin`
+
+### SoftwareCatalogPushTestMixin
+
+**Module:** `waldur_mastermind.marketplace.tests.test_provider_software_catalogs`
 
 **Description:** No description available.
 
@@ -146203,6 +146980,24 @@ A call with two panels, physics and chemistry, each with a chair and a
 member. One proposal per panel. A blind step of individual reports by
 the panel members, a panel review chaired by the call's panel chair that
 reads those reports, and a technical assessment per requested offering.
+
+### PageCountCacheMixin
+
+**Module:** `waldur_mastermind.proposal.tests.test_pdf_page_limits`
+
+**Description:**
+
+Each test counts afresh: the page counts of a process are kept.
+
+### SubmitMixin
+
+**Module:** `waldur_mastermind.proposal.tests.test_pdf_page_limits`
+
+**Description:**
+
+Each test counts afresh: the page counts of a process are kept.
+
+**Base classes:** `PageCountCacheMixin`
 
 ### ManagerSetupMixin
 
@@ -159481,8 +160276,12 @@ User agreements can also be managed through the Django admin interface at
 
 The Marketplace Terms of Service functionality enables service providers to define
 Terms of Service for their specific marketplace offerings and track user consent.
-If consent enforcement is active, users must accept the Terms of Service before
-accessing certain resources.
+Terms of Service are terms of use: they bind the people who use a resource, its
+project team. If consent enforcement is active, a team member's access on the
+provider's side waits on their consent: their account of the offering, and
+their membership of the remote project of a remote offering. Nothing in the
+Waldur API waits on consent: nobody is refused an order or a change of a
+resource for want of it.
 
 ### Overview
 
@@ -159490,24 +160289,39 @@ The Marketplace Terms of Service system consists of three main components:
 
 1. **Terms of Service Configurations** - Service providers define ToS documents with versioning support
 2. **User Consents** - Users grant consent to specific ToS versions for offerings
-3. **Consent Enforcement** - System enforces consent requirements for resource access
+3. **Consent Enforcement** - The provider gets a project team member's account, or the remote portal their membership, only after consent
 
 ### Key Features
 
 - **Versioning**: Track different versions of Terms of Service
 - **Re-consent Requirements**: Force users to re-consent when ToS is updated
-- **Grace Periods**: Allow time for users to update consent before access is revoked
+- **Grace Periods**: Allow time for users to update consent before their access on the provider's side is withdrawn
 - **Consent Tracking**: Comprehensive tracking of user consents and revocations
-- **Order Integration**: Require ToS acceptance during order creation
+- **Order Integration**: Accept the ToS while placing an order
 
 ### Configuration
 
 #### Enabling ToS Enforcement
 
-ToS consent enforcement is controlled by the `ENFORCE_USER_CONSENT_FOR_OFFERINGS` setting. When enabled, users must have active consent to access resources from offerings that:
+ToS consent enforcement is controlled by the `ENFORCE_USER_CONSENT_FOR_OFFERINGS` setting. When enabled, a user's access on the provider's side waits on their active consent, for offerings with active Terms of Service that:
 
-- Have active Terms of Service configured
-- Have `service_provider_can_create_offering_user` enabled in the offering's plugin options
+- Have `service_provider_can_create_offering_user` enabled in the offering's plugin options: the provider does not see the user's offering account until they consent; or
+- Are remote offerings: the user is not pushed to the remote portal until they consent.
+
+On other offerings the terms are shown, but nothing waits on consent.
+
+#### Who Consents
+
+The terms bind every project role (member, admin, manager) on a project with a
+live resource of the offering, and holders of an account of the offering. The
+ToS page lists those offerings for them; on the offerings where access waits on
+consent, the dashboard prompts them and `user_requires_reconsent` flags the
+resource until they accept.
+
+Nobody is refused an order, or a change of a resource (limits, plan, options,
+renewal), for want of consent: ordering or changing a resource is not use of
+it. Organization roles, the provider and site-wide grants are not asked to
+consent unless they also hold a project role.
 
 ### API Endpoints
 
@@ -159903,7 +160717,7 @@ Authorization: Token <service-provider-token>
 
 ### Order Integration
 
-When creating an order for an offering with Terms of Service, you must include the `accepting_terms_of_service` field.
+When creating an order for an offering with Terms of Service, the orderer may accept the terms with the order by including the `accepting_terms_of_service` field.
 
 #### Create Order with ToS Acceptance
 
@@ -159927,13 +160741,19 @@ Authorization: Token <user-token>
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `accepting_terms_of_service` | Boolean | Conditional | Must be `true` if offering has ToS |
+| `accepting_terms_of_service` | Boolean | No | `true` records the orderer's consent to the active ToS |
 
 **Validation:**
 
-- If the offering has active Terms of Service, `accepting_terms_of_service` must be `true`
+- The order is placed whether or not the terms are accepted
 - If provided as `true`, a consent record is automatically created for the user
-- If the user already has active consent, the order proceeds normally
+- If the user already has active consent, nothing changes
+
+Send `true` only when the user has seen and accepted the terms, for example
+by ticking a checkbox next to them. A client or integration (an SDK, Ansible,
+a CLI) must not send it by default: the order does not need it, and the
+recorded consent is what lets the provider see the user's account and a
+remote offering push the user to the remote project.
 
 ## Workflows
 
@@ -160066,9 +160886,9 @@ Authorization: Token <user-token>
 When `requires_reconsent=True` is set on a ToS configuration:
 
 1. **Grace Period**: Users have `grace_period_days` (default: 60) to update their consent
-2. **During Grace Period**: Users retain access even with outdated consent
-3. **After Grace Period**: Users lose access if consent version doesn't match active ToS version
-4. **Automatic Enforcement**: The system checks consent version when accessing resources
+2. **During Grace Period**: Users keep their access on the provider's side even with outdated consent
+3. **After Grace Period**: An outdated consent is revoked, and the user's access on the provider's side waits on consent again
+4. **Automatic Enforcement**: The account shown to the provider and the remote push follow the consent; orders and resource changes never wait on it
 
 ## Best Practices
 
@@ -160098,8 +160918,8 @@ When `requires_reconsent=True` is set on a ToS configuration:
 ## Related Endpoints
 
 - **Offerings**: `/api/marketplace-provider-offerings/` - Check `has_terms_of_service` field
-- **Orders**: `/api/marketplace-orders/` - Include `accepting_terms_of_service` when creating orders
-- **Resources**: Resource access is automatically enforced based on consent status
+- **Orders**: `/api/marketplace-orders/` - Optionally include `accepting_terms_of_service` when creating orders
+- **Resources**: `user_requires_reconsent` flags resources whose terms the current user, on the project team, still has to accept
 
 ## Configuration Settings
 

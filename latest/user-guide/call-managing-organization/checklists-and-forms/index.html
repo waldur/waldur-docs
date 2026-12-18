@@ -4086,6 +4086,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#limits-on-text-length-and-whole-numbers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits on text length and whole numbers
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#questions-required-only-under-a-condition" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Questions required only under a condition
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#conditional-visibility-question-dependencies" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -26904,6 +26926,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#limits-on-text-length-and-whole-numbers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits on text length and whole numbers
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#questions-required-only-under-a-condition" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Questions required only under a condition
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#conditional-visibility-question-dependencies" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -27091,17 +27135,17 @@
 <tr>
 <td><strong>Text input</strong></td>
 <td>Single-line short text</td>
-<td>—</td>
+<td>Optional minimum and maximum length</td>
 </tr>
 <tr>
 <td><strong>Text area</strong></td>
 <td>Multi-line long text</td>
-<td>—</td>
+<td>Optional minimum and maximum length</td>
 </tr>
 <tr>
 <td><strong>Number</strong></td>
 <td>Numeric input (integer or decimal)</td>
-<td>Optional min/max value</td>
+<td>Optional min/max value; optionally whole numbers only</td>
 </tr>
 <tr>
 <td><strong>Date</strong></td>
@@ -27181,7 +27225,7 @@
 </tbody>
 </table>
 <p>Changing a question's type clears the settings only its old type used, such as
-a number's minimum and maximum, a file's limits, or a group's rows and column
+a number's minimum and maximum, a text's length limits, a file's limits, or a group's rows and column
 rules, and <strong>Fill in from profile</strong> if the new type does not take it. A review
 or guidance trigger that no answer of the new type can match is cleared too. If
 another question's condition on it could not match the new type, change or
@@ -27467,6 +27511,68 @@ saved.</p>
 <p class="admonition-title">Tip</p>
 <p>For a plain yes-or-no answer, use the <strong>Yes/No</strong> type rather than a multiple
 selection with the options Yes and No. The editor warns when it sees one.</p>
+</div>
+<h2 id="limits-on-text-length-and-whole-numbers">Limits on text length and whole numbers</h2>
+<p>A <strong>Text input</strong> or <strong>Text area</strong> question can set how long an answer is:</p>
+<ul>
+<li><strong>Minimum length</strong> (<code>min_length</code>): the fewest characters an answer may have,
+  such as at least 200 for an abstract.</li>
+<li><strong>Maximum length</strong> (<code>max_length</code>): the most characters an answer may have.</li>
+</ul>
+<p>Either can be set alone, and the minimum can be no more than the maximum.
+Spaces and line breaks count as characters. An answer outside the limits is
+refused when the form is saved, with a message naming the limit, so a draft
+cannot hold a text that is still too short. An empty answer can be saved, but
+a question with a minimum length then counts as unanswered.</p>
+<p>A <strong>Number</strong> question can accept <strong>whole numbers only</strong> (<code>integer_only</code>). A
+decimal answer is refused when the form is saved. The minimum and maximum value
+apply as before.</p>
+<p>Both also apply to questions inside a repeating group, where the message names
+the row.</p>
+<p>A limit set or changed after people have answered is checked again when the
+proposal is submitted. An answer that breaks it, required or not, stops the
+submission until it is corrected. Once a question has answers, only staff can
+change its limits.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>The question editor does not offer these settings yet. Set them through the
+API, on the question (<code>/api/checklists-admin-questions/</code>), or with a call
+import.</p>
+</div>
+<h2 id="questions-required-only-under-a-condition">Questions required only under a condition</h2>
+<p>A question can be required only while the answer to another question meets a
+condition, such as <em>Which ethical issues?</em> once <em>Are there ethical issues?</em> is
+answered <em>Yes</em>. Unlike <a href="#conditional-visibility-question-dependencies">conditional visibility</a>,
+the question is shown either way; while the condition is not met, it is
+optional.</p>
+<p>The condition has three parts:</p>
+<ul>
+<li><strong>The other question</strong> (<code>required_when_question</code>): a question of the same
+  form that takes an answer.</li>
+<li><strong>The operator</strong> (<code>required_when_operator</code>): how its answer is compared, with
+  the same operators as conditional visibility, including <strong>Has any answer</strong>.</li>
+<li><strong>The value</strong> (<code>required_when_value</code>): what the answer is compared with. <em>Has
+  any answer</em> needs none.</li>
+</ul>
+<p>While the condition is met, the question counts as any required one: it is
+listed among the unanswered required questions, and the form cannot be
+submitted without it. An answer to a question that is itself hidden requires
+nothing.</p>
+<p>A question inside a repeating group can be required by a question outside the
+group, in every row, or by another question of its own group, row by row. A
+question outside the group cannot be required by one inside it.</p>
+<p>A question is required either always or under a condition, not both. A title,
+instructions or section cannot be required in either way. Once people have
+answered the form, only staff can add or tighten such a condition; removing one
+is always possible. A question the applicant reads cannot be required by an
+answer <a href="#answers-hidden-from-the-applicant">hidden from the applicant</a>. If the
+other question is deleted, the question becomes optional.</p>
+<p>Copying a form, duplicating a call and exporting it keep the condition.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>The question editor does not offer this setting yet. Set it through the
+API, on the question (<code>/api/checklists-admin-questions/</code>), or with a call
+import.</p>
 </div>
 <h2 id="conditional-visibility-question-dependencies">Conditional visibility (question dependencies)</h2>
 <p>Questions can be shown or hidden based on answers to other questions, enabling dynamic forms.</p>
