@@ -1,5 +1,54 @@
 # Changelog
 
+## 8.1.5-rc.14 - 2026-12-18
+
+### Highlights
+
+This release introduces **infosystems**, a way for organizations to model the systems they run on top of their marketplace resources. Each infosystem can be split into environments, with its topology, availability and costs analyzed, and disaster recovery run through an external DR service. Call managers get more control over forms, including conditional requirements, hidden questions, drag-and-drop reordering and checks for setup mistakes. Operators can now load and maintain a catalogue of offerings from a file on every deployment.
+
+### What's New
+
+- **Infosystems**: Organizations can describe the systems they run as infosystems, each with production, staging, test or development environments made of components bound to marketplace resources. Infosystems have their own workspace, team roles (manager, viewer and DR service), audit log and project tab. They are behind feature flags that can be turned on for selected users.
+- **Component discovery and topology**: A discovery wizard suggests components from the organization's resources, including the volumes attached to machines. Dependencies between components are detected from security-group rules, and connections that no rule admits any more are flagged. The topology graph can be downloaded as SVG or PNG, and components can be shared between infosystems of the same organization.
+- **Resilience analysis**: The portal calculates availability from the availability promises along each service path, which providers can set on their offerings, and points out single points of failure. A "How it works" explanation is included.
+- **Disaster recovery**: Admins can set protection policies with validated RPO and RTO, package stores and restore targets, and track backups, validations and recoveries step by step. Recovery plans and approval gates are supported, and signed validation reports can be shared through status links. Every DR operation now runs through an external DR service.
+- **Costs and planning micro-app**: A price calculator works from staff-curated templates, with selectable runtime platforms, services and custom environments, and exports cost plans as CSV and PDF. A capacity forecast covers several years, and the plan wizard prices resizes, plan switches and additions by simulating the organization's next invoice.
+- **Resilience and DR micro-app**: Resilience analysis and disaster recovery now live in their own micro-app, offered only while the matching modules are enabled for the user.
+- **Offering catalogue from file**: Offerings can be loaded and kept up to date from a catalogue file at deployment time, with the same checks as the catalog API. This is supported in Helm (`waldur.offerings`) and Docker Compose (an optional read-only mount).
+- **Site agent software catalogues**: Site agents can push their own software catalogues and record the versions installed.
+- **Per-offering request questions**: Calls can ask offering-specific questions on each resource request, and applicants answer them in the resource request form.
+- **Sent workflow emails**: Call managers can list and export the workflow emails sent for a round's proposals.
+
+### Improvements
+
+- **Checklist and form rules**: Questions now support conditional requirements, text length limits, whole-number answers, an export alias and autofill from the user's profile. A question's answers can be hidden from the applicant. In repeating groups, a question can be shown or hidden based on another answer in the same row.
+- **Call forms app**: Form authors can reorder questions by drag and drop, preview a form as the applicant sees it, set up the Project details fields, and start a workflow step's form from a template, another step or a blank form. The app also shows setup mistakes that the form checks find.
+- **Proposal submission**: Submission is refused when a stored PDF goes over a configurable page limit, or when a supporting document's content does not match its file extension. File answers upload as soon as they are picked, and only changed answers are saved.
+- **Results visibility**: Calls can delay showing a step's outcome and report to applicants until results are published.
+- **Call people**: Call managers can list everyone on a call with their positions, including panel chairs and evaluator roles. The support Users table can show and filter by any role and scope.
+- **Terms of Service**: Consent is now asked only of the project team, and users see the Terms of Service of offerings they use through their project's resources.
+- **Feedback reports**: Staff can now delete feedback reports and sort and filter them by collector, user, page and version.
+- **Tokens**: A personal access token bound to a consumer can read the public catalog, and facet counts now respect a token's bindings.
+- **Marketplace**: The offering component dialog has a unit factor field, and values below 1 are rejected. Order start dates can be set relative to today. Site agents that don't support offering releases now produce a warning instead of a refusal.
+- **Tables and UI**: On phones, table tools move into a header menu. Usage bars turn orange at 80% and red at 100%, and table padding and typography are more consistent. The All settings page has been removed in favour of header search and Overridden settings.
+- **Translations**: Hundreds of German strings were corrected, and the infosystem and DR screens are now translated into German and Estonian.
+
+### Bug Fixes
+
+- Offering imports over existing offerings work again after the new permission checks.
+- Overlapping billing simulations for the same organization no longer deadlock.
+- Clearing a checklist answer now saves it as cleared, and "is one of" conditions keep every selected option.
+- Whitespace around agent backend settings is now trimmed on save.
+
+### Core Component Activity
+
+- **Waldur Mastermind**: [246 commits](https://github.com/waldur/waldur-mastermind/compare/8.1.5-rc.13...8.1.5-rc.14) - infosystems with DR, availability and cost estimation; checklist answer rules; offering catalogue loading; software catalogue push; concurrency and locking hardening.
+- **Waldur Homeport**: [263 commits](https://github.com/waldur/waldur-homeport/compare/8.1.5-rc.13...8.1.5-rc.14) - infosystem workspace and topology; the Resilience and DR and Costs and planning micro-apps; Call forms improvements; table and translation polish.
+- **Waldur Helm**: [1 commit](https://github.com/waldur/waldur-helm/compare/8.1.5-rc.13...8.1.5-rc.14) - load an offering catalogue from `waldur.offerings`.
+- **Waldur Docker Compose**: [3 commits](https://github.com/waldur/waldur-docker-compose/compare/8.1.5-rc.13...8.1.5-rc.14) - optional read-only offering catalogue mount; Keycloak bumped to 26.8.3 for CVE fixes.
+
+---
+
 ## 8.1.5-rc.13 - 2026-12-13
 
 ### Highlights
