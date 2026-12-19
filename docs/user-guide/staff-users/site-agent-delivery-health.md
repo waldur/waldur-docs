@@ -1,0 +1,169 @@
+# Site agent delivery health
+
+A site agent carries out on the provider's backend what the portal decides: it pauses or
+downscales an account by moving it to another QoS, and it confirms each resource whenever
+the portal asks for a sync. When a message is lost, or the agent runs an old release or has
+stopped, the portal still shows the resource as paused while the account keeps running
+jobs on the cluster. Nothing on the resource itself tells you so.
+
+The **Resource delivery** view lists where that has happened. It reads what agents already
+report — the QoS of each account and when they last confirmed a resource — so it works
+with every agent release in the field, and it never changes a resource or asks an agent
+anything.
+
+Only users with the staff or support role see the view and the warnings described here.
+Through the API a personal access token additionally needs the staff or support access
+scope. Everyone else gets a 403 from the endpoints and no warnings on resources.
+
+## Opening the view
+
+Go to **Administration → System management → Site agents** and open the **Resource
+delivery** tab. Each row is a site agent offering; offerings with a problem are listed
+first.
+
+![Resource delivery tab with one offering expanded](../img/site-agent-delivery-health.png)
+
+| Column | What it counts |
+|--------|----------------|
+| **Not applied** | Resources whose reported QoS disagrees with their pause or downscale |
+| **Not confirmed** | Resources that do not answer the syncs the portal asks for |
+| **Not verifiable** | Paused or downscaled resources that cannot be checked (see below) |
+| **Agents** | Each agent of the offering with its version, marked **Outdated**, **Unknown version** or **Silent** when it is |
+
+Expand an offering to list the resources behind its **Not applied** and **Not confirmed**
+counts, oldest sync first: the resource with its backend ID, project and organization, the
+problem, the reason in words, and when the agent last synced it. The resource name opens
+the resource. Not-verifiable resources are only counted, not listed.
+
+Only resources in the OK or Erred state are checked.
+
+## What each problem means
+
+### Not applied on the backend
+
+The agent reports a QoS for the account that does not match the resource:
+
+- the resource is **paused** but the account is not on the offering's paused QoS;
+- the resource is **downscaled** but the account is not on the downscaled QoS;
+- the resource is **neither**, yet the account is still on the paused or downscaled QoS —
+  a lifted pause that never reached the cluster.
+
+The expected QoS names come from the offering's agent configuration (`qos_default`,
+`qos_paused`, `qos_downscaled`). A QoS the provider gave an account for its own reasons is
+left alone: only the paused and downscaled names count.
+
+A change is given **one hour** before it counts. An agent in event mode applies a pause
+within minutes and a polling agent on its next cycle, so a resource paused ten minutes ago
+is not listed. The reason gives the date of the change, the QoS reported and expected, and
+the last sync — for example: *Paused since 2026-11-18, but the site agent reports QoS
+normal, expected paused (last sync 2026-12-16).*
+
+A resource whose agent reports no QoS for its account is not checked. An erred resource is
+often one whose QoS change the backend refused.
+
+### Not confirmed by the site agent
+
+For agents that take events, the portal asks again about a resource whose last sync is more
+than an hour old, a few resources per offering at a time. A resource is
+listed when it was asked after its last sync and that sync is more than **one day** old: the
+agent has not confirmed this resource since. Most often its account no longer exists on the
+backend; otherwise a step of the agent's sync keeps failing for it.
+
+An offering whose agents only poll is never asked, so its count stays at 0 whatever the
+backend holds.
+
+### Not verifiable
+
+The offering does not tell the portal which QoS to expect, so a paused or downscaled
+resource cannot be checked. This is the case when the offering sets no paused or downscaled
+QoS, when the agent is configured to skip QoS swaps, and when QoS enforcement is on — the
+agent then pauses and downscales through job limits instead of a QoS. These resources are
+counted so you know they exist, but are not reported as problems. In the last two cases a
+lifted pause is not checked either.
+
+### Agent problems
+
+- **Outdated** — the agent runs a release older than 1.0.8rc7. Older releases in event
+  mode never apply a pause whose message they missed; 1.0.8rc7 and later re-apply every
+  resource's pause and downscale periodically.
+- **Unknown version** — the agent did not report a version the portal can read.
+- **Silent** — nothing has been heard from the agent for over an hour: none of its
+  processors ran and it made no request in the modes it runs. An agent that only reports
+  usage is never marked silent, as it may legitimately be quiet between reporting runs.
+
+## Warnings on a resource
+
+The same problems are shown on the resource page, above its details, to staff and support
+only.
+
+![Warning on a resource whose pause was not applied](../img/site-agent-delivery-resource-warning.png)
+
+## What to do
+
+- **Not applied** — check the agent named under **Agents**: that it runs, that it is 1.0.8rc7
+  or later, and what its log says about the account. Once the agent applies the QoS and
+  reports it, the resource drops off the list.
+- **Not confirmed** — check whether the account still exists on the backend. If it was
+  removed there, terminate the resource in the portal; if not, check the agent's log for
+  errors on that account.
+- **Outdated** — upgrade the agent.
+- **Silent** — check that the agent's service is running and can reach the portal.
+
+### Asking the agents again
+
+Staff and support can ask the agents to redo their work without leaving the view:
+
+- **Ask the agent to resync**, in the actions of a resource in the expanded list, sends that
+  resource to its site agent again, as **Pull** on the resource page does. The agent then
+  applies the resource's current pause or downscale and reports back.
+- **Synchronize resources**, in the actions of an offering, asks its agents to reconcile every
+  resource of the offering with the backend: missing accounts are recreated and user
+  memberships and limits applied again. It works only when an agent of the offering takes
+  these requests; otherwise the portal says so.
+
+Both reach an agent only through its message queue, so they are offered only when an agent of
+the offering processes events:
+
+- An agent that only polls for work gets no messages. Both actions are disabled for its
+  offering; the agent takes the resources up on its next scheduled run.
+- **Synchronize resources** also needs an agent of version 1.0.5 or later; older agents do not
+  take these requests.
+
+Asking an agent to resync leaves the resource's state as it is. The agent does not report back
+when it is done: the resource drops off the list once the agent applies its QoS and reports it.
+
+Both only repeat what the agent should already have done, so a problem caused by the agent
+itself, such as an outdated release, comes back until the agent is fixed.
+
+### Removing an agent that no longer runs
+
+A record of every agent that registered stays in the portal until someone removes it, so an
+agent host that was retired or replaced keeps an offering marked **Outdated**,
+**Unknown version** or **Silent**, and keeps the command below failing. Staff remove it
+explicitly: **Remove agent** in the actions of the offering, offered for each agent the view
+marks, or **Delete** under **Agent identities**.
+
+Remove only an agent that no longer runs. Its services, processors and event queue go with
+it; an agent that is still running registers again only when it restarts, and receives no
+events until then.
+
+## From the command line and the API
+
+The same checks run from the management command, which prints one line per offering,
+agent and resource with a problem, and exits with status 1 when it found any — so it can be
+used in monitoring:
+
+```bash
+waldur check_site_agent_delivery
+waldur check_site_agent_delivery --offering <offering UUID>
+```
+
+Through the API:
+
+- `GET /api/marketplace-site-agent-delivery-health/` — the counts and agents per offering;
+  `offering_uuid` narrows it to one offering.
+- `GET /api/marketplace-site-agent-delivery-health/resources/` — the affected resources with
+  their reason, paginated; `offering_uuid` and `problem` (`flags_not_applied` or
+  `never_confirmed`) narrow it.
+- `GET /api/marketplace-resources/<uuid>/` — the `delivery_problems` field lists the
+  resource's problems for staff and support, and is `null` for everyone else.
