@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-19T03:04:24.204146Z
+Generated: 2026-12-19T23:08:42.700677Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -18024,6 +18024,12 @@ Scope: user (can also be turned on for selected users by feature rules)
 List the deployment's micro-apps in the quick shortcuts menu, to the users each app is meant for.
 
 Scope: deployment (one value for the whole portal)
+
+## user.show_notification_inbox
+
+Show users the notifications sent to them: a tab in the profile, a bell in the top bar and a count on the dashboard.
+
+Scope: user (can also be turned on for selected users by feature rules)
 
 ## user.show_slug
 
@@ -40064,6 +40070,16 @@ its sensitive ones (`keycloak.keycloak_url`) and of its sensitive component fiel
 publishes it as the `plugin-catalogue.json` artifact of the `Export plugin catalogue` job on
 `main` and on tags, which is where Waldur takes it from.
 
+Beside the plugins it carries `core_component_schema` (from `catalogue_version` 2): the component
+fields the agent core reads for any backend, `unit_factor_reporting` (above 0), `decimal_places`
+(0 or more) and `usage_rounding` (`nearest` or `up`). Waldur checks every entry of an offering's
+`backend_components` against it, whichever backends the offering uses, so a value the agent would
+not take is refused when it is saved. A plugin's component schema describes only what the plugin
+adds. It may still constrain a core field where the plugin needs more: ceph-s3's limits
+`unit_factor_reporting` on the storage component to above 1 and at most 2^60, the range its
+backend enforces. Keep such a schema open (`extra="allow"`), since the core fields sit in the same
+component; the agent itself leaves the core fields to `BackendComponent`.
+
 ### Python 3.10 compatibility
 
 Plugins must run on Python 3.10. Set `model_config = ConfigDict(...)` rather than a
@@ -40357,6 +40373,7 @@ Scopes for optional features:
 |-------|-------------|
 | `RESOURCE.MANAGE_API_KEY` | The backend manages resource API keys (for example LiteLLM) |
 | `OFFERING.MANAGE_BACKEND_RESOURCES` | `resource_import_enabled` is on |
+| `SOFTWARE_CATALOG.PUSH` | The SLURM plugin's `software_catalog` publishes the cluster's catalogue with this token |
 | `OFFERING.UPDATE_COMPONENTS` | Running `waldur_site_load_components` with the PAT |
 | `OFFERING.UPDATE_INTEGRATION` | The backend reads the offering's `secret_options` or `service_attributes` |
 | `SERVICE_PROVIDER.LIST_PROJECTS` | The backend mirrors source project metadata (see the limits below) |
@@ -40981,6 +40998,7 @@ section below.
 | [`unit_factor`](#unit_factor) | `float` | no | `1.0` | Factor for conversion to backend units |
 | [`unit_factor_reporting`](#unit_factor_reporting) | `float` | no | — | Factor for unit conversion in reporting mode. Falls back to unit_factor if not set. |
 | [`decimal_places`](#decimal_places) | `int` | no | `0` | Decimal places the backend can hold for a limit, after unit_factor; a more precise limit is floored and logged. 0 means integers. |
+| [`usage_rounding`](#usage_rounding) | `str` | no | `nearest` | How reported usage is rounded to the two decimals Waldur stores: 'nearest', or 'up' so that any usage bills at least 0.01. |
 | [`accounting_type`](#accounting_type) | `usage \| limit \| one` | yes | — | Component accounting type |
 | [`label`](#label) | `str` | yes | — | Human-readable label for display |
 | [`limit`](#limit) | `float` | no | — | Component limit value |
@@ -41026,8 +41044,11 @@ section below.
 - **Type**: Number
 - **Optional**: Yes
 - **Description**: Factor used instead of `unit_factor` when converting backend usage back to
-  Waldur units, falling back to `unit_factor` when unset. Only the CSCS DWDI reporting backends
-  read it; every other backend uses `unit_factor` for both directions.
+  Waldur units, falling back to `unit_factor` when unset. The CSCS DWDI and ceph-s3 reporting
+  backends read it; every other backend uses `unit_factor` for both directions. Waldur stores
+  `unit_factor` as a 32-bit integer (at most 2147483647), so a billed unit of more than about 2.1
+  billion backend units -- a TB-day of storage counted in bytes, 10^12 -- can only be set here.
+  Waldur passes it to the agent from the agent configuration's `backend_components`.
 
 #### `decimal_places`
 
@@ -41063,6 +41084,35 @@ section below.
       accounting_type: "limit"
       label: "Storage"
   ```
+
+#### `usage_rounding`
+
+- **Type**: String, `nearest` or `up` (case-insensitive)
+- **Default**: `nearest`
+- **Description**: How the usage reported for this component is rounded to the two decimals Waldur
+  stores. `nearest` is what the agent has always done. `up` rounds every figure up, so any usage
+  bills at least 0.01: with storage billed in TiB-days, 50 MB held for a month accrues 0.0014 and is
+  reported as 0.01 instead of 0.00.
+- **Unknown values**: an unknown value falls back to `nearest` with a warning rather than stopping the agent,
+  since Waldur stores whatever is written into its agent configuration.
+- **Where it applies**: the resource usage sent through `set_usage`, its per-day split
+  (`daily_usages`, whose days then sum to the month rounded up) and the accrual of levels, and the
+  ceph-s3 plugin's own rounding of traffic, requests and croit storage. Per-user usage and
+  per-API-key usage are still rounded to nearest.
+- **Backends that round themselves**: slurm, moab, cscs-dwdi, k8s-ut-namespace, nextcloud and the
+  Waldur federation plugin hand over usage already rounded to nearest, so `up` changes nothing for
+  their components. It is meant for backends that hand over unrounded figures: ceph-s3, and any
+  backend whose levels the agent accrues.
+- **Below 0.000001**: a figure that small is taken as float noise and still reported as 0.00.
+- **Switching mid-period**: from `nearest` to `up` is clean. From `up` back to `nearest`, an
+  accrued figure that was rounded up is read once as an edit made in Waldur, logged, and kept, so
+  that period bills up to 0.01 more.
+- **What it costs**: only the figure sent is rounded. The exact figure stays where it is kept --
+  an accrued component's checkpoint, a backend's counters -- so the excess is at most 0.01 per
+  resource and period however many passes report it. An accrued figure up to 0.01 above the exact
+  total is read back as the agent's own, not as an edit made in Waldur.
+- **With configuration served by Waldur**: set it in the agent configuration's `backend_components`
+  for the component, beside `unit_factor_reporting`.
 
 #### `accounting_type`
 
@@ -43889,6 +43939,7 @@ backend needs custom behavior.
 | `evaluate_pending_order` | Returns `ACCEPT` | Custom approval logic for pending orders (see below) |
 | `setup_target_event_subscriptions` | Returns `[]` | STOMP subscriptions to target systems |
 | `get_usage_report_for_period` | Returns `{}` | Historical usage queries for past billing periods |
+| `get_software_catalog` | Returns `None` | Software the backend offers, published in `report` mode |
 | `get_daily_usage_report_for_period` | Returns `{}` | A month's usage per UTC day (see `supports_daily_usage`) |
 | `has_prepaid_components` | Returns `False` | Enable duration-aware limit calculation for prepaid billing |
 | `sync_resource_end_date` | No-op | Synchronise `end_date` between source and target Waldur instances |
@@ -47687,8 +47738,9 @@ waldur_site_agent -m <mode> -c <config-file>
 | `waldur_sync_resource_limits` | Reconcile resource limits once — by default the backend's limits are written to Waldur |
 | `waldur_site_test_order` | Generate an order from a template and run it through a mock (or, with `--use-real-backend`, the real) backend |
 | `waldur_site_load_historical_usage` | Backfill historical usage into Waldur |
+| `waldur_site_agent_software_catalog` | Collect the software catalogue now and publish it to Waldur, or print it with `--dry-run` |
 | `waldur_site_report` | Run one usage report and exit |
-| `waldur_site_export_plugin_catalogue` | Write the catalogue of installed plugins (roles, settings schemas, secret settings) that Waldur vendors; see [Secret settings and roles](docs/configuration-validation.md#secret-settings-and-roles-the-plugin-catalogue) |
+| `waldur_site_export_plugin_catalogue` | Write the catalogue of installed plugins (roles, settings and component schemas, secret settings) that Waldur vendors; see [Secret settings and roles](docs/configuration-validation.md#secret-settings-and-roles-the-plugin-catalogue) |
 
 The utility commands accept `-c` for the configuration file like the agent does;
 `waldur_site_healthz` spells it `--config-file` (plus `--max-age`, `--heartbeat-path` and
@@ -48456,6 +48508,43 @@ nothing, and the metering path divides by 1, reporting byte-days against a GB-da
 price. The backend therefore refuses to construct rather than start and misbill,
 so a missing `unit_factor` fails at agent startup with the component named.
 
+**Billing in TB-days: `unit_factor_reporting`.** The metering divides by
+`unit_factor_reporting` when the component sets one, and by `unit_factor`
+otherwise; ordered ceilings (`max_storage_limit`) always convert with
+`unit_factor`. Waldur stores `unit_factor` as a 32-bit integer, which cannot hold
+10^12, so a TB-day price keeps `unit_factor` at 10^9 -- ceilings stay in whole
+GB, which is finer than whole TB anyway -- and sets the TB factor for metering:
+
+```yaml
+s3_storage:
+  accounting_type: "usage"
+  backend_name: "storage"
+  label: "Storage"
+  measured_unit: "TB-day"
+  unit_factor: 1000000000                 # ordered ceilings, in GB
+  unit_factor_reporting: 1000000000000    # metering, in TB-days
+```
+
+For binary units, TiB-days with ceilings in GiB, use `unit_factor: 1073741824`
+(2^30, which Waldur can store) and `unit_factor_reporting: 1099511627776` (2^40).
+
+With the configuration served by Waldur, `measured_unit` and `unit_factor` are set
+on the offering component and `unit_factor_reporting` in the agent configuration's
+`backend_components`. The offering component then shows a factor of 10^9 beside a
+TB-day unit; that is the ceiling's factor, not a mistake. The same field converts
+the traffic and request components of `rgw_usage`, and croit's series in
+`croit_usage`. Waldur accepts any positive number there; the agent is stricter and
+refuses to start with a factor above 2^60 (an exbibyte, which would report every
+figure as 0.00) or one that turns bytes into something smaller than a byte: above
+1 on a storage component, at least 1 on a traffic or request component.
+
+Changing the billed unit on an offering that already reports is not only a
+configuration change: `rgw_usage` keeps its checkpoint (the month's exact total and
+the last level) in the units it was written in. Make the switch on an offering
+with no usage reported for the current month, or convert that month's rows first.
+Usage is reported to two decimals, so per resource and month the figure is off by
+at most half of 0.01 TB-day (5 GB-days).
+
 Setting `limit_amount`/`limit_period` on this component is harmless but noisy.
 `validate_amount()` only *raises* for non-usage components; for a usage component
 it logs a warning and the report lands anyway. Two things make that warning fire
@@ -48643,10 +48732,11 @@ reported.
   checkpoint may lag (see below), so an outage shorter than a day is billed whole.
 - The checkpoint (the exact total and the moment it is accrued to) is kept in
   Waldur, in the usage row's description, for example
-  `Accrued 123.456789 to 2026-11-21T23:40:12Z, at a level of 9.01 at that moment`.
+  `Accrued 123.456789012345 to 2026-11-21T23:40:12Z, at a level of 9.01 at that moment`.
   A restart, a retry or a second agent instance reads the same checkpoint, so
   nothing is counted twice, and rounding to Waldur's two decimals never drifts the
-  sum. If someone changes the figure in Waldur, accrual continues from theirs.
+  sum. The total keeps twelve decimals, so a small account billed in TiB-days, whose
+  passes each add millionths or less, still adds up. If someone changes the figure in Waldur, accrual continues from theirs.
 - The first pass of a month closes the previous month to its last instant at the
   level it measures. That needs `reporting_periods` of 2 or more (the default) and
   a Waldur that still accepts that month's usage; otherwise the month's last
@@ -60087,6 +60177,8 @@ usage resets) that Waldur Mastermind computes from a periodic usage policy.
   the agent applies what it receives.
 - **Optional extras**: per-user home directories and quotas, project
   directories with Lustre quotas, LDAP project groups.
+- **Software catalogue**: Lmod modules, container images and a local EESSI
+  repository published to the offering's Software tab, with what is installed.
 - **Two execution modes**: the SLURM CLI (`sacctmgr`, `sacct`, `scancel`,
   `sinfo`) or [slurmrestd](https://slurm.schedmd.com/slurmrestd.html).
 
@@ -60209,6 +60301,8 @@ Every key the plugin reads. Keys not listed here are ignored.
   the customer's offerings instead of this one.
 - `backend_id_max_retries` (default: `50`) — With `check_backend_id_uniqueness` (or project-slug
   naming), how many candidate account names to try before the order fails; otherwise one attempt.
+- `software_catalog` (default: unset) — Software to collect from the cluster and publish to
+  Waldur in report mode — see [Software catalogue](#software-catalogue).
 
 ### REST API execution mode
 
@@ -60490,6 +60584,106 @@ The block is passed to the shared [LDAP client](../ldap-client/README.md)
 (`LdapClient`), which the LDAP plugin uses too; the keys and defaults are
 documented in the [LDAP plugin README](../ldap/README.md).
 
+### Software catalogue
+
+In `report` mode the agent can publish the software the cluster offers to the
+offering's Software tab. It needs Waldur with the catalogue push endpoint
+(`marketplace-software-catalogs/push_catalog/`) and
+`set_software_availability` on the offering, and runs only when
+`backend_settings` has a `software_catalog` section:
+
+```yaml
+backend_settings:
+  software_catalog:
+    name: "Cluster A software"   # the cluster's catalogue; unique per organization
+    version: "current"           # default
+    interval_hours: 24           # default; the first cycle after start always collects
+    # waldur_api_token: "..."    # token for the push (see below); default: the offering's token
+    sources:
+      - type: lmod_spider
+        modulepath: ["/apps/modules/all"]
+        # spider_command: /usr/share/lmod/lmod/libexec/spider  # default: $LMOD_DIR/spider
+        # include_hidden: false
+        # timeout_seconds: 600
+      - type: containers
+        paths: ["/apps/containers"]   # <name>_<tag>.sif, as `apptainer pull` names them
+        # pattern: "*.sif"
+        # recursive: false
+        images: ["docker://ghcr.io/example/tool:1.2"]
+      - type: eessi
+        metadata: /cvmfs/example.org/eessi_api_metadata_software.json  # or an http(s) URL
+        mode: availability            # or owned: into the cluster's catalogue
+        eessi_version: "2023.06"      # required in availability mode
+        # cpu_arch: x86_64/amd/zen3
+        # catalog_name: EESSI
+    requestable:
+      - package: CP2K
+        version: "2025.1"
+```
+
+- `lmod_spider` runs `spider -o spider-json` on `modulepath`: one package per
+  module name, one version per module version, with the module's description,
+  URL and category. The module version is kept as is; for an EasyBuild name
+  such as `2024.1-foss-2023b` the version is its release, `2024.1`, so builds
+  of one release group together.
+- `containers` lists image files under `paths` and the OCI references in
+  `images`: one package per image name, one version per tag. The tag is what
+  follows the last `_` when it starts with a digit (or `v` and a digit, or is
+  `latest`); otherwise the whole file name is the image name, version `latest`.
+- `eessi` reads the EESSI-API metadata of a local EESSI repository.
+  In `availability` mode it marks the builds present in it as installed in the
+  shared EESSI catalogue linked to the offering, picked by `catalog_name` and
+  `eessi_version`; only builds of that EESSI version (and of `cpu_arch`, if
+  set) count. Add one source per `cpu_arch` for a cluster with several CPU
+  targets; sources that mark the same catalogue are sent as one list. In
+  `owned` mode its software is published in the cluster's catalogue instead.
+- `requestable` entries are added to the cluster's catalogue as not installed,
+  unless an installed build of the package already has that release.
+
+Each collection pushes the cluster's catalogue with `sync`, so software gone
+from the cluster disappears from it. The push names the offering: Waldur links
+the catalogue to it and, when it loads the push, records in the same
+transaction which versions are installed (everything collected is, `requestable`
+entries are not), switching the link to track installation. Shared catalogues
+such as EESSI are marked with `set_software_availability`, which switches
+tracking on in the same call.
+
+The push is accepted from staff, or from an account holding the
+`SOFTWARE_CATALOG.PUSH` permission on this offering, its organization or its
+service provider. Waldur grants it to offering managers, organization owners and
+service provider managers by default, so the agent's account needs no staff
+rights and no extra role: managing the offering is enough. A personal access
+token for it must carry `SOFTWARE_CATALOG.PUSH`. A separate
+`waldur_api_token` used only for the push may be bound to this offering when
+the account is its manager; the offering's own token must not be (see the
+binding notes in `docs/configuration.md`).
+
+Leave `waldur_api_token` unset when the offering's token belongs to that account,
+or set it to the token of an account that does. A staff token works too.
+
+The first push makes the offering's organization the catalogue's owner. After
+that, only that organization's offerings (and staff) can push to it or link it.
+Waldur keeps a pushed catalogue per organization, by `name`, `version` and type,
+so the name must be unique among the offerings of one organization: two of its
+offerings that use the same `name` share one catalogue, and each push replaces
+what the other pushed. Another organization's catalogue of the same name is a
+separate catalogue. The names of upstream catalogues (`EESSI`, `Spack`, in any
+case) cannot be pushed: with one of them the agent logs a configuration error
+and sends nothing. The catalogue is shown to whoever can see an offering it is
+linked to, so the software of a private offering stays as private as the
+offering.
+
+Publishing is best effort: a failure is logged and the report cycle carries on.
+A source that fails or finds nothing, or one of whose directories is missing
+or empty (an unmounted file system, an EESSI filter that matches no build),
+stops the whole collection, so a partial catalogue never replaces a complete one. Remove a
+source that is empty on purpose. Modules without a version are skipped with a
+warning, since Waldur needs one. A long spider run keeps the liveness heartbeat
+fresh. To see what would be sent, run
+`waldur_site_agent_software_catalog -c config.yaml --dry-run`, which prints the
+payload as JSON on stdout and its logs on stderr, so it can be piped to `jq`; without
+`--dry-run` it publishes at once, regardless of `interval_hours`.
+
 ### Event Processing Configuration
 
 STOMP event processing is configured with top-level keys **on the offering**
@@ -60553,6 +60747,16 @@ service-provider token works with `--no-staff-check`, except for
 usage-based components in past billing periods: Mastermind only lets staff
 backfill those and rejects the submission otherwise. Resources must already
 exist in Waldur, and slurmdbd must still hold job records for the period.
+
+### Publishing the software catalogue
+
+```bash
+waldur_site_agent_software_catalog -c config.yaml --dry-run   # print, send nothing
+waldur_site_agent_software_catalog -c config.yaml -o <offering-uuid>
+```
+
+Collects every offering with a `software_catalog` section (or only `-o`) and
+publishes it now. See [Software catalogue](#software-catalogue).
 
 ### Account Diagnostics
 
@@ -83965,13 +84169,17 @@ DJANGO_SETTINGS_MODULE=waldur_core.server.base_settings \
 ## Architecture metrics
 
 `scripts/marketplace_metrics.py` counts the numbers epic #1486 sets targets
-for: orders built outside `orders.services`, transactions in views and
-serializers, model-signal handlers on `Resource`, `Order` and `Offering`,
-extension mechanisms, imports of marketplace internals from other apps, writes
-to the core models from other apps, cycles between contexts, upward ORM
-reaches, file size, complexity, pyright coverage, `CONTEXT.md` files, and
-views, serializers and filters their own context never uses. Each counter's
-docstring says exactly what it counts.
+for: orders built outside `orders.services`, transactions and model writes in
+views and serializers, model-signal handlers on `Resource`, `Order` and
+`Offering`, extension mechanisms, imports of marketplace internals from other
+apps, writes to the core models from other apps, cycles between contexts,
+upward ORM reaches, file size, complexity, pyright coverage, `CONTEXT.md`
+files, and views, serializers and filters their own context never uses. Each
+counter's docstring says exactly what it counts.
+
+A ratchet holds a breakdown as well as a total where the total alone could
+hide a regression: the signal handlers of each of the three models, and the
+functions at complexity 15 or more beside those at 25 (#1730).
 
 M13 walks every top-level symbol of a context's `views*`, `*serializers*` and
 `filters*` modules through the symbols that reference it, across `src/`. A
@@ -84135,7 +84343,7 @@ earlier one.
 | 5 | Metering | `usage` | component usage and quotas, usage and spending limits, usage reports | `src/waldur_mastermind/marketplace/usage/CONTEXT.md` |
 | 6 | API keys | `api_keys`, `s3_browser` | resource API keys, their spending, and the S3 browser that signs with them | `src/waldur_mastermind/marketplace/api_keys/CONTEXT.md` |
 | 7 | Site agent | `site_agent` | the agent's messages, status and configuration: an adapter over the contexts above | `src/waldur_mastermind/marketplace/site_agent/CONTEXT.md` |
-| 8 | Operations | `offering_templates`, `offering_merge`, `stats` | building offerings from templates, merging offerings, read-only aggregates: tools that act across the contexts above | `src/waldur_mastermind/marketplace/offering_templates/CONTEXT.md` |
+| 8 | Operations | `offering_templates`, `offering_merge` | building offerings from templates, merging offerings: tools that act across the contexts above | `src/waldur_mastermind/marketplace/offering_templates/CONTEXT.md` |
 
 `pricing` (`src/waldur_mastermind/marketplace/pricing/CONTEXT.md`), `shared`
 (fields, validators, log and permission helpers) and the kernel sit under every
@@ -84216,12 +84424,13 @@ follow three boundary rules when interacting with marketplace contexts:
 
 | App | Layer | Relationship to marketplace |
 |-----|-------|-----------------------------|
-| `invoices` | `supporting` | Monthly customer ledger (`Invoice`, `InvoiceItem`, `CustomerCredit`, `ProjectCredit`, `MonthlyCompensation`). Reads `catalog`, `resources`, `orders` and `usage` models, shares pure formulas from `pricing`, and fills `hooks.invoices_billing` and `hooks.invoices_reporting` (`hooks.InvoicesBillingProvider`, `hooks.InvoicesReportingProvider`) so marketplace can check invoice mutability and revenue aggregates without importing `invoices`. |
+| `invoices` | `supporting` | Monthly customer ledger (`Invoice`, `InvoiceItem`, `CustomerCredit`, `ProjectCredit`, `MonthlyCompensation`). Reads `catalog`, `resources`, `orders` and `usage` models, shares pure formulas from `pricing`, and fills `hooks.invoices_billing` and `hooks.invoices_reporting` (`hooks.InvoicesBillingProvider`, `hooks.InvoicesReportingProvider`) so marketplace can check invoice mutability and offering costs without importing `invoices`. Its revenue figures for the reports are `invoices.reports`. |
 | `billing` | `supporting` | Cached `PriceEstimate` rollups per `Project` and `Customer`. Subscribes to marketplace and invoice lifecycle signals and reads `catalog`, `resources` and `invoices`. |
 | `proposal` | `supporting` | Calls for proposals, reviews and resource allocations. Reads `catalog` offerings/plans, registers `dependents.register_provider` and fills `hooks.proposal` (`hooks.ProposalProvider`) to guard offerings/plans used in active calls, and places orders through provisioning entry points. |
 | `policy` | `supporting` | Cost, SLURM periodic and component usage policies (`ProjectEstimatedCostPolicy`, `CustomerEstimatedCostPolicy`, `SlurmPeriodicUsagePolicy`). Subscribes to `signals.resource_creation_validation`, `orders.events.ResourceLimitsApplied` (on commit) and `invoices.signals.component_usage_billed`, fills `hooks.policy` (`hooks.PolicyProvider`), and requests pause/downscale/notify actions on resources. |
-| `promotions` | `supporting` | Promotional `Campaign` discounts on offerings and resources. Fills `hooks.active_campaigns_counter` and `invoices.hooks.promotions`, and subscribes to resource activation signals to apply campaign discounts. |
-| `support` | `supporting` | Helpdesk/ticketing (`Issue`, `Comment`) and request-based order fulfilment (`marketplace_support`). Fills `hooks.unresolved_tickets_counter` and links issues to orders and resources. |
+| `promotions` | `supporting` | Promotional `Campaign` discounts on offerings and resources. Fills `invoices.hooks.promotions`, and subscribes to resource activation signals to apply campaign discounts. |
+| `support` | `supporting` | Helpdesk/ticketing (`Issue`, `Comment`) and request-based order fulfilment (`marketplace_support`). Links issues to orders and resources. |
+| `reporting` | `supporting` | The read-only statistics: `/api/marketplace-stats/` and the `state_counters`, `stats` and `stat` actions on offerings and service providers. Reads marketplace models and `resources.queries`, and imports `invoices.reports`, `support` and `promotions` directly, as one app of their layer; it mounts its viewsets on the marketplace's prefixes. A report that reads a `supporting` app lives here, not in a marketplace context. |
 | `chat` | `supporting` | AI assistant tools and streaming responses. Treats marketplace models and filters as read-only query surfaces and delegates actions to validated API/service entry points. |
 | `marketplace_*` (`marketplace_openstack`, `marketplace_rancher`, `marketplace_remote`, `marketplace_script`, `marketplace_site_agent`, `marketplace_support`, `marketplace_vmware`, `marketplace_openportal`) | `integrations` | Anti-corruption bridges between marketplace provisioning/metering and concrete cloud, HPC or remote backends. Each registers a `plugins.PluginSpec` with `orders.processors` subclasses, syncs backend state into `resources` / `usage` / `accounts`, and settles `Order` lifecycle via `orders.services`. |
 
@@ -84314,8 +84523,10 @@ without is in place, in its tier (`waldur_core.core.events.subscriptions()`).
 
 - `resources.events.ResourceLifecycleEvent` (`ResourceActivated`,
   `ResourceTerminated`, `ResourcePlanChanged`, `ResourceLimitsChanged`),
-  published by `Resource.save` inside the transaction of the save with what
-  `resources.lifecycle` decided the save was. `invoices` bills from it and
+  published inside the transaction of the save, with what
+  `resources.lifecycle` decided the save was, by the command that saves the
+  resource (`resources.lifecycle.save_and_publish`); a save no command makes
+  yet is published from `post_save`. `invoices` bills from it and
   `resources` keeps plan periods by it, both in the transaction. Subscribe to
   these instead of reading `Resource.tracker` for those moments.
 - `resources.events.ResourceMoved`, published by `resources.utils.move_resource`
@@ -84368,8 +84579,8 @@ composed class: it is the one routed, and the base lacks the domain actions.
 
 | Route | Composed in | Base | Mixins from |
 |-------|-------------|------|-------------|
-| `/api/marketplace-provider-offerings/` | `provider_offerings` | `catalog.views.BaseProviderOfferingViewSet` | `accounts`, `maintenance`, `offering_templates`, `orders`, `posix`, `resources`, `site_agent`, `slurm_qos`, `software_catalog`, `stats` |
-| `/api/marketplace-service-providers/` | `service_providers` | `catalog.views.BaseServiceProviderViewSet` | `accounts`, `posix`, `site_agent`, `stats` |
+| `/api/marketplace-provider-offerings/` | `provider_offerings` | `catalog.views.BaseProviderOfferingViewSet` | `accounts`, `maintenance`, `offering_templates`, `orders`, `posix`, `resources`, `site_agent`, `slurm_qos`, `software_catalog` |
+| `/api/marketplace-service-providers/` | `service_providers` | `catalog.views.BaseServiceProviderViewSet` | `accounts`, `posix`, `site_agent` |
 | `/api/marketplace-plans/` | `provider_plans` | `catalog.views.BaseProviderPlanViewSet` | `usage` |
 | `/api/marketplace-provider-resources/` | `provider_resources` | `resources.views.ProviderResourceViewSet` | `posix` |
 
@@ -84395,8 +84606,17 @@ views and admin actions itself, and the marketplace names none of them:
 - **Routes**: the app registers its own viewset on the marketplace prefix with
   a basename of its own. `waldur_openstack.instance_reports.OpenStackInstanceReportViewSet`
   serves `/api/marketplace-stats/openstack_instances/` and
-  `openstack_instances_aggregate/` next to `stats.views.StatsViewSet`.
-  Paths, operation ids and schema components don't change.
+  `openstack_instances_aggregate/` next to `reporting.views.StatsViewSet`;
+  `invoices.service_provider_revenue.ServiceProviderRevenueViewSet` serves
+  `/api/marketplace-service-providers/{uuid}/revenue/` next to
+  `service_providers.ServiceProviderViewSet`; `reporting` adds the offering
+  and service provider statistics actions the same way, and its
+  `ProviderOfferingStatsViewSet` looks the offering up among those
+  `Offering.objects.filter_for_user` shows, as the owner's list does. A viewset that only adds detail
+  actions to another app's route is a `GenericViewSet` with
+  `core.permissions.ActionsPermission`, so the router generates no list or
+  detail route that would shadow the owner's. Paths, operation ids and schema
+  components don't change.
 
 **Serializer fields from another domain.** An offering's detail serializers
 show data other domains own (`software_catalogs`, `partitions`,
@@ -86014,6 +86234,8 @@ When actions are triggered:
 1. `request_slurm_resource_downscaling` → Site agent applies `qos_downscaled` (e.g., "limited")
 2. `request_slurm_resource_pausing` → Site agent applies `qos_paused` (e.g., "paused")
 3. Normal state → Site agent applies `qos_default` (e.g., "normal")
+
+`qos_downscaled` and `qos_paused` have no default: an offering that leaves one unset gets no QoS swap for that action, and Waldur does not fill one in. Set them to QoS names that exist on the cluster.
 
 The policy does not set fairshare. SLURM compares fairshare only between sibling accounts, and the allocation account the policy manages usually has none, so a value set there would not change scheduling. Shares stay as the site sets them; values written by policies before this change remain on the cluster until changed by hand.
 
@@ -93917,6 +94139,7 @@ label, title, message and so on, and `variables` describes each placeholder.
 | `yarn i18n:extract`                                                    | Regenerate `template.json` and `en-GB.json` from the code                                                                        |
 | `yarn i18n:spelling`                                                   | Fail on a British spelling in a source string                                                                                    |
 | `yarn i18n:placeholders [lang …]`                                      | Fail when a translation does not keep the `{placeholders}` and `<tags>` of its key                                               |
+| `yarn i18n:duplicates [lang …]`                                        | Fail when a locale file holds a key twice                                                                                        |
 | `yarn i18n:check`                                                      | Report unused and hardcoded strings and the coverage of every locale (`:dry` for a summary, `:locales` for locale coverage only) |
 | `yarn i18n:check:lang <lang> --locales-only`                           | Coverage of one locale                                                                                                           |
 | `yarn i18n:search search-pattern <lang> "<text>" [keys\|values\|both]` | Find a key or an existing translation                                                                                            |
@@ -93934,6 +94157,9 @@ The style job ("Run style and dependency checks") runs on every merge request th
 - `yarn i18n:placeholders`: every translation in every locale keeps its key's placeholders and tags. A
   renamed or dropped `{name}` shows up raw at runtime, and a dropped `<Link>` loses the link, in that language
   only.
+- `yarn i18n:duplicates`: no locale file holds a key twice. `JSON.parse` keeps the last of two equal keys, so
+  a second translation appended for a key already there replaces the first unseen, and a tool that rewrites
+  the file collapses the pair into an unrelated diff.
 
 "Check translation template is current" re-runs the extraction and reports a stale `template.json`. It is
 allowed to fail.
@@ -94002,6 +94228,9 @@ interface text not yet wrapped in `translate()`. Report it instead.
   introducing a new word for it.
 - **Match the interface.** Button labels are short commands (`Salvesta`, not `Salvestamine`); titles use
   sentence case.
+- **Edit the file as text, and add a key only once.** Before appending a pair, search the file for its key: it may
+  already be there from another merge request. Do not load and rewrite the file with a JSON library, which
+  reorders and reformats it. `yarn i18n:duplicates et` checks this, and CI runs it.
 - **Keep the file valid JSON and its order.** Every entry but the last ends with a comma, and quotes inside a
   translation are written as `\"`. Add new pairs without re-sorting the file, so the diff shows only them. Check with
   `node -e "JSON.parse(require('fs').readFileSync('locales/et.json', 'utf8'))"`.
@@ -123984,6 +124213,181 @@ Reopening works the same way — pick **Open** from the same menu, and the ticke
 
 ---
 
+### Site agent delivery health
+<!-- Source: docs/user-guide/staff-users/site-agent-delivery-health.md -->
+
+# Site agent delivery health
+
+A site agent carries out on the provider's backend what the portal decides: it pauses or
+downscales an account by moving it to another QoS, and it confirms each resource whenever
+the portal asks for a sync. When a message is lost, or the agent runs an old release or has
+stopped, the portal still shows the resource as paused while the account keeps running
+jobs on the cluster. Nothing on the resource itself tells you so.
+
+The **Resource delivery** view lists where that has happened. It reads what agents already
+report — the QoS of each account and when they last confirmed a resource — so it works
+with every agent release in the field, and it never changes a resource or asks an agent
+anything.
+
+Only users with the staff or support role see the view and the warnings described here.
+Through the API a personal access token additionally needs the staff or support access
+scope. Everyone else gets a 403 from the endpoints and no warnings on resources.
+
+## Opening the view
+
+Go to **Administration → System management → Site agents** and open the **Resource
+delivery** tab. Each row is a site agent offering; offerings with a problem are listed
+first.
+
+[Image: Resource delivery tab with one offering expanded]
+
+| Column | What it counts |
+|--------|----------------|
+| **Not applied** | Resources whose reported QoS disagrees with their pause or downscale |
+| **Not confirmed** | Resources that do not answer the syncs the portal asks for |
+| **Not verifiable** | Paused or downscaled resources that cannot be checked (see below) |
+| **Agents** | Each agent of the offering with its version, marked **Outdated**, **Unknown version** or **Silent** when it is |
+
+Expand an offering to list the resources behind its **Not applied** and **Not confirmed**
+counts, oldest sync first: the resource with its backend ID, project and organization, the
+problem, the reason in words, and when the agent last synced it. The resource name opens
+the resource. Not-verifiable resources are only counted, not listed.
+
+Only resources in the OK or Erred state are checked.
+
+## What each problem means
+
+### Not applied on the backend
+
+The agent reports a QoS for the account that does not match the resource:
+
+- the resource is **paused** but the account is not on the offering's paused QoS;
+- the resource is **downscaled** but the account is not on the downscaled QoS;
+- the resource is **neither**, yet the account is still on the paused or downscaled QoS —
+  a lifted pause that never reached the cluster.
+
+The expected QoS names come from the offering's agent configuration (`qos_default`,
+`qos_paused`, `qos_downscaled`). A QoS the provider gave an account for its own reasons is
+left alone: only the paused and downscaled names count.
+
+A change is given **one hour** before it counts. An agent in event mode applies a pause
+within minutes and a polling agent on its next cycle, so a resource paused ten minutes ago
+is not listed. The reason gives the date of the change, the QoS reported and expected, and
+the last sync — for example: *Paused since 2026-11-18, but the site agent reports QoS
+normal, expected paused (last sync 2026-12-16).*
+
+A resource whose agent reports no QoS for its account is not checked. An erred resource is
+often one whose QoS change the backend refused.
+
+### Not confirmed by the site agent
+
+For agents that take events, the portal asks again about a resource whose last sync is more
+than an hour old, a few resources per offering at a time. A resource is
+listed when it was asked after its last sync and that sync is more than **one day** old: the
+agent has not confirmed this resource since. Most often its account no longer exists on the
+backend; otherwise a step of the agent's sync keeps failing for it.
+
+An offering whose agents only poll is never asked, so its count stays at 0 whatever the
+backend holds.
+
+### Not verifiable
+
+The offering does not tell the portal which QoS to expect, so a paused or downscaled
+resource cannot be checked. This is the case when the offering sets no paused or downscaled
+QoS, when the agent is configured to skip QoS swaps, and when QoS enforcement is on — the
+agent then pauses and downscales through job limits instead of a QoS. These resources are
+counted so you know they exist, but are not reported as problems. In the last two cases a
+lifted pause is not checked either.
+
+### Agent problems
+
+- **Outdated** — the agent runs a release older than 1.0.8rc7. Older releases in event
+  mode never apply a pause whose message they missed; 1.0.8rc7 and later re-apply every
+  resource's pause and downscale periodically.
+- **Unknown version** — the agent did not report a version the portal can read.
+- **Silent** — nothing has been heard from the agent for over an hour: none of its
+  processors ran and it made no request in the modes it runs. An agent that only reports
+  usage is never marked silent, as it may legitimately be quiet between reporting runs.
+
+## Warnings on a resource
+
+The same problems are shown on the resource page, above its details, to staff and support
+only.
+
+[Image: Warning on a resource whose pause was not applied]
+
+## What to do
+
+- **Not applied** — check the agent named under **Agents**: that it runs, that it is 1.0.8rc7
+  or later, and what its log says about the account. Once the agent applies the QoS and
+  reports it, the resource drops off the list.
+- **Not confirmed** — check whether the account still exists on the backend. If it was
+  removed there, terminate the resource in the portal; if not, check the agent's log for
+  errors on that account.
+- **Outdated** — upgrade the agent.
+- **Silent** — check that the agent's service is running and can reach the portal.
+
+### Asking the agents again
+
+Staff and support can ask the agents to redo their work without leaving the view:
+
+- **Ask the agent to resync**, in the actions of a resource in the expanded list, sends that
+  resource to its site agent again, as **Pull** on the resource page does. The agent then
+  applies the resource's current pause or downscale and reports back.
+- **Synchronize resources**, in the actions of an offering, asks its agents to reconcile every
+  resource of the offering with the backend: missing accounts are recreated and user
+  memberships and limits applied again. It works only when an agent of the offering takes
+  these requests; otherwise the portal says so.
+
+Both reach an agent only through its message queue, so they are offered only when an agent of
+the offering processes events:
+
+- An agent that only polls for work gets no messages. Both actions are disabled for its
+  offering; the agent takes the resources up on its next scheduled run.
+- **Synchronize resources** also needs an agent of version 1.0.5 or later; older agents do not
+  take these requests.
+
+Asking an agent to resync leaves the resource's state as it is. The agent does not report back
+when it is done: the resource drops off the list once the agent applies its QoS and reports it.
+
+Both only repeat what the agent should already have done, so a problem caused by the agent
+itself, such as an outdated release, comes back until the agent is fixed.
+
+### Removing an agent that no longer runs
+
+A record of every agent that registered stays in the portal until someone removes it, so an
+agent host that was retired or replaced keeps an offering marked **Outdated**,
+**Unknown version** or **Silent**, and keeps the command below failing. Staff remove it
+explicitly: **Remove agent** in the actions of the offering, offered for each agent the view
+marks, or **Delete** under **Agent identities**.
+
+Remove only an agent that no longer runs. Its services, processors and event queue go with
+it; an agent that is still running registers again only when it restarts, and receives no
+events until then.
+
+## From the command line and the API
+
+The same checks run from the management command, which prints one line per offering,
+agent and resource with a problem, and exits with status 1 when it found any — so it can be
+used in monitoring:
+
+```bash
+waldur check_site_agent_delivery
+waldur check_site_agent_delivery --offering <offering UUID>
+```
+
+Through the API:
+
+- `GET /api/marketplace-site-agent-delivery-health/` — the counts and agents per offering;
+  `offering_uuid` narrows it to one offering.
+- `GET /api/marketplace-site-agent-delivery-health/resources/` — the affected resources with
+  their reason, paginated; `offering_uuid` and `problem` (`flags_not_applied` or
+  `never_confirmed`) narrow it.
+- `GET /api/marketplace-resources/<uuid>/` — the `delivery_problems` field lists the
+  resource's problems for staff and support, and is `null` for everyone else.
+
+---
+
 ### Team management for staff
 <!-- Source: docs/user-guide/staff-users/team-management-staff.md -->
 
@@ -140971,6 +141375,7 @@ introducing `SUBSCRIBE_*` permissions that would have to be kept in sync.
 - event_consumer_webhook_updated
 - feedback_report_created
 - feedback_report_deleted
+- feedback_reports_exported
 - feedback_survey_answered
 - freeipa_profile_created
 - freeipa_profile_deleted
@@ -141411,6 +141816,7 @@ td:nth-child(4) {
 | `delete_service_settings_on_scope_delete` | `Django Signal (pre_delete)` | `waldur_vmware.Port` | If VM that contains service settings were deleted - all settings |
 | `delete_service_settings_on_scope_delete` | `Django Signal (pre_delete)` | `waldur_vmware.Disk` | If VM that contains service settings were deleted - all settings |
 | `delete_stale_event_subscriptions` | `Django Signal (post_delete)` | `authtoken.Token` | Delete stale event subscriptions for a user when their token is deleted. |
+| `drop_conditions_on_question_delete` | `Django Signal (pre_delete)` | `checklist.Question` | The questions required by the answer to a deleted question become |
 | `emit_user_lifecycle` | `Django Signal (post_save)` | `core.User` | No description |
 | `emit_user_lifecycle_delete` | `Django Signal (pre_delete)` | `core.User` | No description |
 | `emit_user_profile` | `Django Signal (post_save)` | `core.User` | No description |
@@ -141947,7 +142353,7 @@ td:nth-child(4) {
 | `propagate_attachment_to_parent` | `Django Signal (post_save)` | `support.Attachment` | Propagate new attachments from child issues back to parent issues. |
 | `propagate_comment_to_parent` | `Django Signal (post_save)` | `support.Comment` | Propagate new public comments from child issues back to parent issues. |
 | `protect_pool_holding_project_group_gids` | `Django Signal (pre_delete)` | `marketplace.PosixIdPool` | Refuse to delete a pool on its own while project groups hold GIDs from it. |
-| `publish_after_save` | `Django Signal (post_save)` | `marketplace.Resource` | ``post_save`` receiver: publish what this save of ``instance`` was. |
+| `publish_after_save` | `Django Signal (post_save)` | `marketplace.Resource` | ``post_save`` receiver: publish what this save of ``instance`` was, |
 | `purge_offering_role_groups_on_scope_delete` | `Django Signal (post_delete)` | `marketplace.Resource` | Drop OfferingRoleGroup rows that pointed at a now-deleted scope. |
 | `purge_offering_role_groups_on_scope_delete` | `Django Signal (post_delete)` | `marketplace.ResourceProject` | Drop OfferingRoleGroup rows that pointed at a now-deleted scope. |
 | `reconcile_offering_profile_on_offering_changed` | `Django Signal (post_save)` | `marketplace.Offering` | When an Offering is saved, schedule a reconciliation task. Cheap |
@@ -142212,12 +142618,12 @@ td:nth-child(4) {
 
 ## Summary
 
-Total unique handlers found: 864
+Total unique handlers found: 865
 
 - **waldur_auth_saml2**: 1 handlers
 - **waldur_auth_social**: 2 handlers
 - **waldur_autoprovisioning**: 2 handlers
-- **waldur_core**: 360 handlers
+- **waldur_core**: 361 handlers
 - **waldur_freeipa**: 13 handlers
 - **waldur_lexis**: 1 handlers
 - **waldur_mastermind**: 432 handlers
@@ -144058,6 +144464,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`UserChecklistMixin`](#userchecklistmixin) | `waldur_core.checklist.mixins` | Mixin for ViewSets that provide checklist functionality to end users |
 | [`DependenciesInfoMixin`](#dependenciesinfomixin) | `waldur_core.checklist.serializers` | Serves a question's ``dependencies_info``: the conditions on other questions'... |
 | [`AnswerFileUploadMixin`](#answerfileuploadmixin) | `waldur_core.checklist.tests.test_answer_file_upload` | No description available |
+| [`FormMixin`](#formmixin) | `waldur_core.checklist.tests.test_answer_rules` | No description available |
 | [`ColumnRuleMixin`](#columnrulemixin) | `waldur_core.checklist.tests.test_column_rules` | No description available |
 | [`CountLimitMixin`](#countlimitmixin) | `waldur_core.checklist.tests.test_count_limits` | No description available |
 | [`FormMixin`](#formmixin) | `waldur_core.checklist.tests.test_duplicate` | A form with a select question, a question shown for one of its options, a sec... |
@@ -144219,8 +144626,6 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`VisibleCatalogFieldMixin`](#visiblecatalogfieldmixin) | `waldur_mastermind.marketplace.software_catalog.serializers` | Narrows the ``catalog`` field to the catalogs the request's user may read |
 | [`ProviderOfferingSoftwareCatalogMixin`](#providerofferingsoftwarecatalogmixin) | `waldur_mastermind.marketplace.software_catalog.views` | Software catalogs attached to a provider offering |
 | [`SoftwareCatalogVisibilityMixin`](#softwarecatalogvisibilitymixin) | `waldur_mastermind.marketplace.software_catalog.views` | Narrows a software catalog viewset to the catalogs the caller may read |
-| [`ProviderOfferingStatsMixin`](#providerofferingstatsmixin) | `waldur_mastermind.marketplace.stats.provider_offering_stats` | Counts of an offering's resources and accounts by state |
-| [`ServiceProviderStatsMixin`](#serviceproviderstatsmixin) | `waldur_mastermind.marketplace.stats.service_provider_stats` | The statistics of a service provider: campaigns, customers, resources, offeri... |
 | [`AgentConfigurationTestMixin`](#agentconfigurationtestmixin) | `waldur_mastermind.marketplace.tests.test_agent_configuration` | No description available |
 | [`AgentConfigurationTrustTestMixin`](#agentconfigurationtrusttestmixin) | `waldur_mastermind.marketplace.tests.test_agent_configuration_trust` | An offering with a SLURM agent configuration, its owner, service provider man... |
 | [`CustomerRuleMixin`](#customerrulemixin) | `waldur_mastermind.marketplace.tests.test_customer_order_auto_approval` | An offering whose plan costs 50 a month, and helpers for both rules |
@@ -144267,6 +144672,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`PoolRoundSerializerMixin`](#poolroundserializermixin) | `waldur_mastermind.proposal.serializers` | The round of a pool invitation: on a call whose team is per round, every invi... |
 | [`ReadRestrictedSerializerMixin`](#readrestrictedserializermixin) | `waldur_mastermind.proposal.serializers` | ``field`` narrows what its own list or object returns when read, and nothing ... |
 | [`_RoundStepChoiceMixin`](#_roundstepchoicemixin) | `waldur_mastermind.proposal.serializers` | Names a call step of the round's call by step_uuid or its key |
+| [`TeamMixin`](#teammixin) | `waldur_mastermind.proposal.tests.test_administrative_checks` | No description available |
 | [`UploadClientMixin`](#uploadclientmixin) | `waldur_mastermind.proposal.tests.test_answer_file_upload` | No description available |
 | [`AnsweredFormMixin`](#answeredformmixin) | `waldur_mastermind.proposal.tests.test_answered_call_forms` | No description available |
 | [`ApplicantCapacityMixin`](#applicantcapacitymixin) | `waldur_mastermind.proposal.tests.test_applicant_capacity` | No description available |
@@ -144416,6 +144822,12 @@ questions' answers that show it. Declare the field as a
 ### AnswerFileUploadMixin
 
 **Module:** `waldur_core.checklist.tests.test_answer_file_upload`
+
+**Description:** No description available.
+
+### FormMixin
+
+**Module:** `waldur_core.checklist.tests.test_answer_rules`
 
 **Description:** No description available.
 
@@ -146334,33 +146746,6 @@ The visible catalogs are collected once, as ids, so a list of thousands
 of packages filters on a short list instead of repeating the offering
 visibility query for each row.
 
-### ProviderOfferingStatsMixin
-
-**Module:** `waldur_mastermind.marketplace.stats.provider_offering_stats`
-
-**Description:**
-
-Counts of an offering's resources and accounts by state.
-
-Served under /api/marketplace-provider-offerings/: the composition root,
-waldur_mastermind.marketplace.provider_offerings, mixes it into
-ProviderOfferingViewSet. It reads the offering's resources and its users'
-accounts, which the catalog that owns the offering does not depend on.
-
-### ServiceProviderStatsMixin
-
-**Module:** `waldur_mastermind.marketplace.stats.service_provider_stats`
-
-**Description:**
-
-The statistics of a service provider: campaigns, customers, resources,
-offerings, tickets and orders.
-
-Served under /api/marketplace-service-providers/: the composition root,
-waldur_mastermind.marketplace.service_providers, mixes it into
-ServiceProviderViewSet. It reads the provider's resources and orders, which
-the catalog that owns the service provider does not depend on.
-
 ### AgentConfigurationTestMixin
 
 **Module:** `waldur_mastermind.marketplace.tests.test_agent_configuration`
@@ -146849,6 +147234,12 @@ request's ``field`` names the fields of that answer for.
 **Description:**
 
 Names a call step of the round's call by step_uuid or its key.
+
+### TeamMixin
+
+**Module:** `waldur_mastermind.proposal.tests.test_administrative_checks`
+
+**Description:** No description available.
 
 ### UploadClientMixin
 
@@ -158600,7 +158991,7 @@ Sent when resource downscale, access restriction, or pause state changes.
 
 Sent by:
 
-- `marketplace_site_agent/utils.py:push_resource_update_message`
+- `marketplace_site_agent/utils.py:_send_resource_update_message`
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
