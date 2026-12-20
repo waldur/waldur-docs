@@ -88,7 +88,10 @@ information the call manager expects reviewers to weigh:
 
 - **Details overview** — call, round, deadline and applicant.
 - **Project details** — name, summary, description, science fields with their shares, and duration.
-- **Resource requests** — the offerings and quantities requested.
+- **Resource requests** — the offerings and quantities requested. When an
+  offering asks its own questions on each request, expand the request to read
+  the applicant's answers under **Request details**. As the offering's team on
+  a per-offering assessment, you see only your own offering's requests.
 - **Project team** — members and their roles.
 - **Compliance checklist** — the applicant's answers, when the proposal was
   submitted under a compliance checklist.

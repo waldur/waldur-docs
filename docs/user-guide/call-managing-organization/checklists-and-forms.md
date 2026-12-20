@@ -18,6 +18,7 @@ Checklists in Waldur serve multiple purposes:
 |---|---|
 | **Proposal compliance** | Questions that proposal submitters must answer |
 | **Workflow step evaluation** | The form evaluators (or the applicant, on an applicant step) fill in at a workflow step — see [Workflow configuration](workflow-configuration.md#evaluation-checklists) |
+| **Resource request form** | Questions asked on each resource request for one offering of a call — see [Request questions per offering](#request-questions-per-offering) |
 | **Offering compliance** | Compliance checks for service provider offerings |
 | **Project compliance** | Compliance checks for projects |
 | **Project metadata** | Additional project information collection |
@@ -504,6 +505,61 @@ Evaluation checklists for individual workflow steps are attached in each step's
 settings instead (see [Workflow configuration](workflow-configuration.md)).
 
 When a proposal is created, the system automatically creates a checklist completion record for that proposal. Submitters must answer all required questions before submitting.
+
+## Request questions per offering
+
+**Performed by:** Call manager
+
+The compliance checklist is asked once per proposal. Questions that belong to
+one resource request, such as the partition, node hours, number of jobs or
+wall-clock time of an HPC request, are better asked on the request itself: a
+**resource request form** (checklist type `resource_request`) is asked on each
+resource request for one offering of the call, and every request keeps its own
+answers. Use one when the questions differ from offering to offering, or when
+a proposal can request the same offering more than once; keep questions about
+the proposal as a whole in the compliance checklist.
+
+To set one up:
+
+1. Create the form under **Administration → Compliance → Checklists**, with
+   **Checklist type** *Resource request form*. Like the other forms of a call,
+   it can belong to the call's organization (see
+   [Shared and organization checklists](#shared-and-organization-checklists))
+   and can hold [titles, instructions and sections](#titles-instructions-and-sections).
+2. Attach it to an offering of the call: on the call's **Resources** tab,
+   expand the offering and choose the form under **Request questions** (see
+   [Questions on each resource request](call-resources-and-team.md#questions-on-each-resource-request)).
+
+Each offering of a call takes at most one form, and offerings without one ask
+nothing. A form of another organization, or a form another call owns, cannot
+be chosen. The form can be set, changed or cleared only while no proposal has
+a request on that offering; after that it is fixed, so the answers already
+given stay against the questions they answer. Duplicating or exporting a call
+keeps each offering's form.
+
+Applicants answer the questions in the resource request dialog (see
+[Questions on a resource request](applicant-guide.md#questions-on-a-resource-request)).
+A proposal with a required question unanswered on any request cannot be
+submitted, and the refusal names the offering and the questions:
+
+```text
+Answer the required questions of the resource requests: GPU Partition (Node hours, Wall-clock time).
+```
+
+The answers are shown in the request's row on the proposal page, to whoever
+may read the request: the call team, reviewers, and the offering's team on a
+[per-offering assessment](workflow-configuration.md#per-step-settings), which
+reads only its own offering's requests. They are also in the proposal PDF and
+in the **Resource requests** sheet of the proposals export (see
+[Data export](data-export.md#resource-requests-sheet)).
+
+!!! note
+    Existing compliance questions are not moved into request forms. If a
+    call's compliance checklist already asks per-offering questions, the call
+    manager decides whether to move them: add them to a resource request form,
+    attach it to the offering, and remove them from the compliance checklist.
+    A compliance checklist can be changed only while the call has no
+    proposals, and a request form only while the offering has no requests.
 
 ## Checklist completion tracking { data-requires="feature:marketplace.show_call_management_functionality !feature:marketplace.call_only" }
 

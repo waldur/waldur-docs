@@ -23,11 +23,35 @@ Define available resources on the **Resources** tab:
 - Expand an offering to set what a proposal may request of each of its components: **Any
   amount**, **Fixed at**, **At least** or **Up to** an amount
 - Offerings that require a purchase order pass that requirement on to the call — see [Purchase orders in calls](purchase-orders.md)
+- Expand an offering to choose the **Request questions** asked on each request for it — see
+  below
 
 ![Offerings configured for the call](../img/call_offerings_list.png)
 
 What applicants can request from these offerings is narrowed further by the call's
 [resource templates](application-form.md#resource-templates).
+
+### Questions on each resource request
+
+An offering can ask its own questions on every resource request for it, such as the
+partition, node hours or wall-clock time a request needs. The questions come from a
+**resource request form**, a checklist of type *Resource request form* created under
+**Administration → Compliance → Checklists** (see
+[Request questions per offering](checklists-and-forms.md#request-questions-per-offering)).
+
+1. On the **Resources** tab, expand the offering.
+2. Under **Request questions**, pick a form from those of the call's organization and the
+   shared ones. Clear the field to ask nothing.
+
+The **Request questions** column of the offerings list shows each offering's form. The form
+can be chosen for an offering in any state, including once the provider has accepted it,
+but it cannot be changed once a proposal has requested the offering: saving another form,
+or clearing it, is then refused with *Proposals have already requested this offering: its
+request checklist can no longer change.*
+
+Applicants answer the questions on each request, and cannot submit the proposal while a
+required one is unanswered. Reviewers, and the offering's team on a per-offering
+assessment, read the answers in the request's row on the proposal page.
 
 ## Role mapping
 
