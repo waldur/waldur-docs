@@ -85,16 +85,28 @@ item as applicants see it: a question, or a whole section or repeating group,
 together with the questions whose answers show it and those it shows in turn.
 Unsaved changes in the settings appear in the preview straight away. Answers you
 try in it show and hide questions as they would on the real form; nothing is
-saved or uploaded, and **Reset** clears them. **Preview the whole application**
-opens the call's dry run (see
+saved or uploaded, and **Reset** clears them.
+
+**Preview the whole application**, under the preview, opens the whole form in
+the order applicants fill it in, each section as a card of its own. Try answers
+in it the same way, across all sections. The form stands between the parts every
+application has: **Project details**, with the fields the call asks for,
+**Resource requests** and **Project team**. You can fill in Project details and
+choose from the call's resource templates; adding other resources or team
+members needs a real application. On a step's form, **Preview the whole form**
+shows the form alone.
+
+To see what happens to an application after it is submitted, use the call's dry
+run (see
 [Checking the workflow before activation](call-activation.md#checking-the-workflow-before-activation)).
 
 ### Forms you cannot change here
 
 A form that is not the call's own, such as one other calls or the whole portal
 also use, is **shared**. Only staff can change it, so for you it shows *This
-form is shared* instead of the editor. Staff can edit every form, shared ones
-included.
+form is shared* instead of the editor. You can still see its questions with
+**Preview the whole application** (**Preview the whole form** on a step). Staff
+can edit every form, shared ones included.
 
 ### Forms people have answered
 
