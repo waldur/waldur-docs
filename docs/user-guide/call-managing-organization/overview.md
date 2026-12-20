@@ -87,7 +87,7 @@ included:
 - **The evaluation's workflow** — no evaluation step is completed, rejected or advanced, on one
   proposal or for a whole round, and no decision is reopened. Changes cannot be requested from
   applicants, nor submitted by them.
-- **Reviews and contributions** — reviews cannot be submitted, sent back or removed; no reviewer
+- **Reviews and contributions** — reviews cannot be submitted, declined or removed; no reviewer
   is assigned, invited, suggested or bids, and assignments cannot be accepted, declined or
   reassigned; the evaluation's contributions and step checklists cannot be submitted, reopened,
   handed on, accepted or declined; evaluator roles cannot be confirmed and conflicts of interest

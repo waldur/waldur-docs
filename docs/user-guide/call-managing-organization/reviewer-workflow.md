@@ -72,9 +72,9 @@ evaluating.
 
 A review opens on the **Reviewer** view. The header shows the proposal name, the
 state of your review, and the proposal's position in the call's workflow (for example
-*Step 1 of 4: Administrative check*). The **Progress** panel on the right lets
-you jump between sections and holds the **Submit review** and **Send back**
-actions.
+*Step 1 of 10: Administrative check*). The **Progress** panel on the right lets
+you jump between sections and holds the **Submit review** and
+**Decline review** actions.
 
 On a call that requires COI confirmation, a banner sits above the proposal —
 *This call requires a conflict of interest declaration* — warning you that you
@@ -193,7 +193,7 @@ The review dialog offers two ways to save:
 - **Submit review** — finalises the review and moves it to the *Submitted*
   state. On COI-enabled steps this requires the confirmation toggle to be on.
 
-**Send back** in the Progress panel (rather than the dialog) rejects your
+**Decline review** in the Progress panel (rather than the dialog) rejects your
 review after you confirm: the review moves to the *Rejected* state and the call
 managers are notified. It does not return the proposal to the applicant.
 
