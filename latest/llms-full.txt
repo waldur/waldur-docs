@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-20T20:58:43.233321Z
+Generated: 2026-12-20T21:26:35.583711Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -8614,7 +8614,7 @@ Matrix component versions live in `.env`. Bump them deliberately:
 | Variable | Default | Component |
 |---|---|---|
 | `WALDUR_TUWUNEL_IMAGE_TAG` | `v1.9.4` | Tuwunel homeserver — requires 1.7.0+ for Synapse-compatible `registration_shared_secret`. **Kept in lockstep with the Helm chart's `matrixChat.homeserver.imageTag`** — one supported homeserver version across both packaging paths |
-| `WALDUR_LIVEKIT_IMAGE_TAG` | `v1.14.0` | LiveKit SFU |
+| `WALDUR_LIVEKIT_IMAGE_TAG` | `v1.14.1` | LiveKit SFU |
 
 Both publish multi-arch (`linux/amd64` and `linux/arm64`) manifests for the pinned tags. Re-check with `docker buildx imagetools inspect <image>:<tag>` after bumps.
 
@@ -42732,8 +42732,9 @@ the move to quorum queues is described where it applies.
 Messages published while the agent is not consuming wait in the queue, as long as the queue's node
 is up. Nothing is lost by the agent being away, unless it stays away for more than an hour (TTL)
 or more than 10 000 messages pile up. Messages Waldur tries to publish while the queue's node is
-down are not stored anywhere; the periodic reconciliation (`RECONCILIATION_PERIOD_MINUTES`,
-default 60) catches up on orders and memberships missed that way.
+down are not stored anywhere. They are made up by the agent's periodic reconciliation
+(`RECONCILIATION_PERIOD_MINUTES`, default 60) and by Waldur, which sends again the orders and
+resources an agent has not acted on; see [Reliability and Recovery](reliability.md).
 
 ### The queue's node goes down
 
@@ -42909,6 +42910,7 @@ queue and `STOMP_UNHEALTHY_AFTER_MINUTES` set to 3:
 | `WALDUR_SITE_AGENT_STOMP_HANDLER_STUCK_AFTER_MINUTES` | `30` | How long one message handler may run before its queue counts as down |
 | `WALDUR_SITE_AGENT_HEARTBEAT_PATH` | `/tmp/waldur-site-agent-heartbeat` | The heartbeat file the liveness check reads |
 | `WALDUR_SITE_AGENT_RECONCILIATION_PERIOD_MINUTES` | `60` | How often orders, memberships and resources are reconciled with Waldur regardless of events |
+| `WALDUR_SITE_AGENT_RESOURCE_STATUS_RECONCILIATION_MINUTES` | `60` | How often every resource's paused/downscaled status is applied again; `0` turns it off |
 
 ---
 
@@ -43944,6 +43946,9 @@ backend needs custom behavior.
 | Method | Default | When to override |
 |---|---|---|
 | `_on_backend_resource_created` | No-op | Create what is addressed by the backend ID later (group, directory, QoS) |
+| `_is_created_for` | Return `False` | Let a rerun adopt what an interrupted order created |
+| `_get_backend_resource_description` | Resource name | Record the resource's uuid for `_is_created_for` |
+| `_on_backend_resource_adopted` | Calls `_on_backend_resource_created` | Finish an interrupted creation |
 | `post_create_resource` | No-op | Post-creation setup; set `resource.backend_metadata` to push data to Waldur |
 | `_pre_delete_resource` | No-op | Pre-deletion cleanup (cancel jobs) |
 | `post_delete_resource` | No-op | Post-deletion cleanup (e.g., remove child offerings linked to the resource) |
@@ -44959,6 +44964,13 @@ The base implementation creates the resource under the id it is given,
 which is right for backends where the agent names things (SLURM accounts,
 LDAP groups, Harbor projects).
 
+An order can stop after the resource is created and before Waldur stores its id:
+the agent restarts, or the Waldur API is down. The order then runs again without a
+`backend_id`, and finds its own resource in the way. Record the Waldur resource's
+uuid on what you create, in the same request if the system allows it, and override
+`_is_created_for` to check it. Without that the rerun takes the next candidate name
+and creates a second resource, or fails. `plugins/slurm` and `plugins/harbor` do this.
+
 **If your system assigns its own ids** (cloud VMs, droplets, remote orders),
 override both:
 
@@ -45721,6 +45733,79 @@ The CI publish job calls `bump_versions.py` as a safety net
 before building. If versions are already correct from the release
 script, this is a no-op. If someone tagged manually without
 running the release script, CI still stamps the correct versions.
+
+---
+
+### Reliability and Recovery
+<!-- Source: docs/admin-guide/providers/site-agent/docs/reliability.md -->
+
+# Reliability and Recovery
+
+No single message has to arrive for work to get done. The agent and Waldur both repair what was
+missed, so most failures heal on their own. This page lists what recovers by itself and how fast,
+what needs a person, and what to watch. The linked pages have the details.
+
+## What recovers by itself
+
+Polling agents (`order_process`, `membership_sync`, `report`) read the current state from Waldur
+on every cycle (every 5 minutes for orders and memberships, every 30 for usage), so a missed cycle
+is made up by the next one. Event-mode agents (`event_process`) act on messages, and missed
+messages are made up by the following:
+
+| What went wrong | What repairs it | Within |
+|---|---|---|
+| Connection to the broker dropped, a RabbitMQ node restarted | The agent reconnects with a growing backoff; after 10 failed attempts its watchdog retries once a minute | Seconds, at most about 2 minutes after the broker is back |
+| The agent's queue was deleted, or its RabbitMQ user replaced | The agent registers the queue again; Waldur creates the queue and the user | Seconds |
+| A message was lost or expired (more than an hour in the queue) | The agent's reconciliation pass: orders stuck for 30 minutes, API key commands, offering users, project accounts | 60 minutes |
+| A pause or downscale message was lost | The agent applies every resource's paused/downscaled status again | 60 minutes |
+| The agent never acted on an order | Waldur sends again pending-provider orders older than an hour, and executing orders unchanged for an hour (up to 7 days after creation) | 1 hour |
+| The agent never confirmed a resource | Waldur asks the agent about resources not synced for an hour, 50 per offering per run, each at most once an hour | 10 minutes per run |
+| An API key's limit pause failed at the backend | Waldur sends the pause again | 5 minutes |
+| An offering user account is missing | Waldur creates it | 3 hours |
+| SLURM periodic usage limits drifted | Waldur sends the current settings again | 10 minutes |
+| The agent is stuck: a queue down for 15 minutes, or a handler running for 30 | The agent stops its liveness heartbeat, and the probe makes the orchestrator restart it | About 20 minutes |
+
+Handlers are idempotent: they re-read the order or resource from Waldur, so a message handled
+twice does no harm. A handler that fails is logged and its message dropped; the next
+reconciliation tries the work again.
+
+## What needs a person
+
+- **A configuration change in Waldur.** An agent with `configuration_source: waldur` keeps the
+  configuration it loaded at start. Every 10 minutes it compares it with what Waldur serves, and
+  logs `restart needed` with the names of what changed. Restart its services.
+- **A refused registration or an unreachable federation target.** A restart would not fix these,
+  so they never fail liveness. They are logged at ERROR and retried; fix the cause they name.
+- **A retired or replaced agent host.** Its identity keeps the offering marked **Outdated**.
+  Remove it under **Administration → Site agents**.
+- **A broker outage longer than an hour.** Queued messages expire. The reconciliation above
+  catches up, but only at its own pace.
+
+## What to watch
+
+- **Liveness**: each service writes its own heartbeat file, and
+  `waldur_site_healthz --liveness-only` fails when it is more than 5 minutes old. See
+  [Heartbeat file per service](deployment.md#heartbeat-file-per-service).
+- **Waldur, for staff and support**: **Administration → Site agents**.
+  - **Resource delivery**: pauses and downscales not applied, resources never confirmed,
+    agents outdated or silent. `waldur check_site_agent_delivery` gives the same checks
+    from the command line.
+  - **Agent identities**: each agent's version, configuration version and event delivery.
+- **Waldur, for the provider**: an offering's integration shows **Disconnected** after an hour
+  without a request from its agent, and a daemon service shows **Idle** after 10 minutes
+  without a processor run. The `report` service is exempt from both.
+
+The intervals above are defaults. The agent's are set with environment variables; see
+[Environment variables](configuration.md#environment-variables).
+
+## Further reading
+
+- [Event Mode: Broker Failures and Recovery](event-mode-broker-failures.md): each broker failure,
+  measured recovery times and log messages
+- [Plugin Architecture](architecture.md#periodic-reconciliation): reconciliation, message
+  handling and the STOMP watchdog in depth
+- [Configuration source](configuration.md#configuration_source): configuration served by Waldur
+  and the restart-needed check
 
 ---
 
@@ -47831,6 +47916,8 @@ For operators deploying the agent:
 - [Deployment Guide](docs/deployment.md)
 - [Running in Docker](docs/docker.md) - the container image, one container per mode, TLS and health checks
 - [Selling Ceph S3 storage](docs/ceph-s3-guide.md) - a walkthrough from cluster preparation to a consumer's first upload
+- [Reliability and Recovery](docs/reliability.md) - what heals by itself, how fast, what needs a person
+  and what to watch
 - [Event Mode: Broker Failures and Recovery](docs/event-mode-broker-failures.md) - what the agent does
   when RabbitMQ or its queue fails, how long recovery takes, and what it logs
 - [Upgrading Guide](docs/upgrading.md)
@@ -60271,6 +60358,9 @@ Every key the plugin reads. Keys not listed here are ignored.
   allocation account itself) or `none` (leave it to slurmdbd). See
   [Upgrading](docs/upgrading.md#default_account_policy).
 - `slurm_bin_path` (default: `/usr/bin`) — Directory holding the SLURM binaries.
+- `command_timeout_seconds` (default: `600`) — Seconds one SLURM command may run before it is killed
+  and reported as failed. The liveness heartbeat is kept fresh meanwhile, so a longer value is safe
+  under Kubernetes; raise it where a month's `sacct` usage query takes longer.
 - `cluster_name` (default: unset) — Scope every command / REST payload to one cluster. Required in
   REST mode.
 - `execution_mode` (default: `cli`) — `cli` or `rest`.
@@ -60419,6 +60509,17 @@ there too. So with either setting, configure typed GPU components or a generic
 `gres/gpu` component, never both, or such GPUs are billed twice. Before
 switching a billed offering, compare a month of
 `sacct --format=JobID,ReqTRES,AllocTRES` output.
+
+### Account ownership marker
+
+The description of each allocation account is the Waldur resource's name followed by
+`waldur-resource-<resource uuid>`. If an order is interrupted before Waldur has stored
+the account name, the agent finds the marker when it processes the order again, and
+finishes setting up that account instead of creating another one.
+
+Do not remove the marker while an order is being processed. Accounts created by earlier
+agent versions have none and work as before, but are never adopted. In CLI mode a `|` in
+a name is written as `/`, since `sacctmgr` separates fields with it.
 
 ### Account settings: users vs. accounts
 
@@ -61010,7 +61111,7 @@ is set, `sacctmgr` commands get a `cluster=` filter and `sacct` / `scancel` get
 
 ```bash
 # Accounts
-sacctmgr add account hpc_alloc1 description="..." organization="..." parent="hpc_proj1"
+sacctmgr add account hpc_alloc1 description="... waldur-resource-<uuid>" organization="..." parent="hpc_proj1"
 sacctmgr modify account where name=hpc_alloc1 set parent=hpc_proj2
 sacctmgr remove account where name=hpc_alloc1
 
@@ -80021,6 +80122,336 @@ SUBSCRIPTION_QUEUE_ARGUMENTS = {
 
 ---
 
+### Field contributions
+<!-- Source: docs/developer-guide/guides/field-contributions.md -->
+
+# Field contributions
+
+How an app shows its data on another app's serializer, and why it replaced
+`pre_serializer_fields` for that.
+
+## The problem
+
+`pre_serializer_fields` let a downstream app add a field to an upstream
+serializer without the upstream importing it:
+
+```python
+def add_payment_profile(sender, fields, **kwargs):
+    fields["payment_profiles"] = serializers.SerializerMethodField()
+    setattr(sender, "get_payment_profiles", get_payment_profiles)
+```
+
+That keeps the dependency graph clean, but every receiver then decides alone
+how to load its data, one object at a time. Measured on `GET /api/customers/`
+(10 receivers on `CustomerSerializer`, staff user, both feature flags on):
+
+| | page of 2 | page of 10 | per row |
+|---|---|---|---|
+| all fields, before | 45 queries | 173 queries | +16 |
+| all fields, after | 29 queries | 69 queries | +5 |
+| each contributed field alone, before | 5 to 12 queries | 5 to 44 queries | +1 to +4 |
+| each contributed field alone, after | 4 or 5 queries | 4 or 5 queries | 0 |
+
+The five queries per row left are `CustomerSerializer`'s own fields
+(`users_count` among them), not contributions.
+
+The causes, each of which a receiver had to avoid by hand:
+
+- a getter that queries per row (`is_service_provider`,
+  `call_managing_organization_uuid`, `payment_profiles`,
+  `has_active_helpdesk`, `has_affiliate_links`), with a "use the prefetch if
+  there is one" branch that no view fed;
+- a bulk loader whose missing key reads as "not loaded": an organization
+  without project credits fell back to its own query
+  (`customer_unallocated_credit`);
+- a bulk loader that loads models rather than values:
+  `billing_price_estimate` got every `PriceEstimate` in one query and then
+  `NestedPriceEstimateSerializer` ran three invoice item aggregates per row.
+
+Around the signal grew three more registries that only existed to feed it:
+`catalog.detail_loaders`, `structure_hooks.register_{project,customer}_bulk_fetcher`
+and the `FINANCIAL_FIELD_CONCEALERS` table, which names billing's fields in
+`structure`. A receiver is matched to the exact sender class, so subclasses
+needed loops over `get_subclasses()` or a global receiver checking
+`issubclass` on every serializer of the system.
+
+## The design
+
+`waldur_core.core.contributions`. A **contribution** is one batch load and the
+fields read from it:
+
+```python
+CUSTOMER_CREDIT = contributions.Contribution(
+    key="invoices.credit",
+    load=load_customer_credits,          # (objects, ctx) -> {obj.pk: row}
+    fields={
+        "customer_credit": contributions.Projection(
+            CREDIT_FIELD, get=attrgetter("credit")
+        ),
+        "customer_unallocated_credit": contributions.Projection(
+            CREDIT_FIELD, get=attrgetter("unallocated")
+        ),
+    },
+)
+
+# InvoicesConfig.ready()
+contributions.register(structure_serializers.CustomerSerializer, CUSTOMER_CREDIT)
+```
+
+The rules are few, and each one removes a way the old receivers went wrong:
+
+1. **One load per response.** `load` gets every object the serializer renders
+   in the response: the page of a list, the one object of a detail view, and
+   for a nested serializer every nested object across the whole page. It is
+   called on the first field access and kept on the serializer that renders
+   the rows.
+2. **A missing key is the default.** An object `load` leaves out shows the
+   projection's `default`. There is no per-object fallback query, so "has no
+   data" and "was not loaded" cannot be confused again.
+3. **Values, not models.** A row is whatever the fields render from. If a
+   value needs an aggregate, `load` computes it for the batch.
+4. **Pay only for what is rendered.** `load` runs only when one of its fields
+   is in the response, so `?field=` that leaves them out costs nothing.
+   `visible(ctx)` turns a contribution off for a response (a feature flag)
+   without loading.
+5. **The field is a real field.** `Projection.field` is an ordinary read-only
+   DRF field (`BooleanField`, `SlugRelatedField`, a nested serializer with
+   `many=True`). It renders the value and documents it in OpenAPI with no
+   `extend_schema_field`. `ValueField(schema=...)` passes a value through as
+   it is and documents it as `schema`.
+6. **Inherited, ordered, checked.** A contribution applies to subclasses of
+   its target, declared now or later; `register(..., subclasses=False)` keeps
+   it on the target alone. Fields are ordered by contribution key, not by app
+   loading order, unless the serializer reserves a place: a reverse relation
+   its `Meta.fields` lists is a slot the contributed field fills in place
+   (catalog lists `partitions` for slurm_qos). A writable field, a name the
+   serializer declares, a concrete model field it lists, or two contributions
+   of one name fail at registration, at startup.
+7. **What the user may not see is left out by its owner.** A row of
+   `contributions.OMIT` leaves the contribution's fields out of that object's
+   representation. The app that owns the figure decides, with the rule of the
+   app that owns the visibility setting: billing leaves a project's price
+   estimate out with `structure.managers.get_billing_concealed_project_ids()`,
+   which reads the organization's `project_billing_visibility`.
+
+`RenderContext` gives a loader the request and user, and `memo(key, fn)`
+computes something once per response for everyone who needs it:
+`structure_serializers.customer_project_visibility()` is computed once and
+shared by `CustomerListSerializer` and billing's loader, and
+`structure_serializers.project_read_only_only_ids()` once for the five loaders
+that treat a reader through a read-only grant differently.
+
+A parent that renders objects one at a time, each with a serializer of its
+own built in a getter (`ResourceSerializer.get_creation_order()` returns
+`OrderDetailsSerializer(order, context=self.context).data`), calls
+`contributions.preload(OrderDetailsSerializer, orders, self.context)` for the
+page first. Each such serializer is a root of one object and cannot see the
+others, but it shares the parent's context and reads what was preloaded.
+
+Rendering is an instance attribute on the copied field
+(`field.get_attribute`), not a subclass, so the field keeps its class and
+drf-spectacular documents it as before.
+
+### Nested serializers
+
+The batch is found by walking from the root serializer's instance down the
+fields that lead to the serializer being rendered. A contribution on
+`ProjectRowSerializer`, nested with `many=True` in a customer list, is loaded
+once with the projects of every organization on the page. Walking reads the
+nested relation; when the view does not prefetch it, rendering it would query
+it per row anyway, and the walk adds that cost once more.
+
+## Alternatives considered
+
+| | What | For | Against |
+|---|---|---|---|
+| A | Keep the signal, add a helper for `setattr` and match subclasses | Smallest change | Every loading problem above stays; four registries stay |
+| **B** | **Typed registry of contributions (chosen)** | One mechanism for field, load, visibility and schema; N+1 is structurally hard; checked at startup | A second way to extend a serializer until the signal is gone; the batch walk is new code in a hot path |
+| C | Compose serializer mixins in each app shell, like viewsets | Fully static, Go to Definition works | `CustomerSerializer` is imported and nested in dozens of places; every one would need the composed class |
+| D | Move other apps' data under `extensions.<app>` or to their own endpoints | Cleanest boundaries | Breaks the API and Homeport |
+| E | SQL annotations registered per model | One query, no Python batching | Only for values SQL can express; can be added to B as a second kind of loader |
+
+## Trade-offs of the chosen design
+
+For:
+
+- Query count no longer depends on page size for any contributed field, and a
+  new contribution gets that without trying.
+- The owning app keeps the loading, the visibility rule and the field in one
+  place. `structure` no longer names `billing_estimates` or `credits`.
+- Field types come from real DRF fields, so the OpenAPI schema needs no
+  annotations, and a wrong type is visible in the class.
+- Mistakes fail at startup (`ImproperlyConfigured`), not as a silently
+  overwritten field.
+
+Against:
+
+- `load` takes a little more thought than a getter: it is written for many
+  objects. Most loaders here are four lines.
+- The batch walk does not see objects rendered outside the serializer's own
+  tree, such as `PaymentProfileSerializer(profiles, many=True).data` built by
+  hand inside a getter. Those load per call, as before.
+- A field is replaced by an instance attribute. It is a narrow, tested use of
+  Python, but it is not a DRF extension point.
+
+## What the prototype changes
+
+### Organizations
+
+Migrated: all ten receivers of `CustomerSerializer` (catalog, proposal,
+support, invoices × 4, billing), `payment_profiles` on
+`MarketplaceProviderCustomerSerializer` and on billing's
+`FinancialReportSerializer`. Removed: `register_customer_bulk_fetcher` and
+its two fetchers, the customer branches of `get_price_estimate`, and the
+per-serializer `_PaymentProfileAccess.for_serializer` cache.
+
+### Projects
+
+Migrated: `billing_price_estimate` (billing), `project_credit` (invoices),
+`has_metrics` (marketplace_metrics), `awarded_proposal` (proposal),
+`marketplace_resource_count` and `resources_count` (marketplace; the latter
+was declared by `structure` and filled from marketplace's bulk fetcher).
+Removed from `structure`: `register_project_bulk_fetcher`,
+`FINANCIAL_FIELD_CONCEALERS`, `ProjectSerializer.FINANCIAL_FIELDS` and its
+`to_representation()`, which named those fields to pop or rewrite them,
+`granted_resource_counts()`, and the `count_project_active_resources` and
+`get_granted_resource_counts` methods of the marketplace port.
+`ProjectListSerializer` now loads only the project's own metadata.
+
+The project list had no N+1 before: its bulk fetchers worked. The query
+counts stay flat (staff 12 → 13, a project manager 15 → 14, for any page
+size); what changed is who knows what. Each app now loads, conceals and
+documents its own figure, and `structure` names none of them.
+
+### Resources
+
+Migrated: the eleven `marketplace_*` fields every plugin resource serializer
+shows (on `BaseResourceSerializer`, which replaces the loop over
+`get_subclasses()` that missed classes declared after it), `delivery_problems`
+(site_agent, staff and support only, on `ResourceSerializer`, which replaces a
+receiver that checked `issubclass` on every serializer), a nested volume's
+`marketplace_resource_uuid` and a router's `offering_external_ips`
+(marketplace_openstack), a floating IP's `instance_*` (openstack) and an
+instance's `rancher_cluster` (rancher). `get_external_ip()` now reads an
+offering's subnets and mapping once for all its addresses
+(`external_ip_mapper()`).
+
+Each of the eleven marketplace fields ran its own
+`Resource.objects.get(scope=...)`. A staff user, page of 2 and of 8:
+
+| | before | after |
+|---|---|---|
+| `openstack-instances` with nested volumes and `rancher_cluster` | 71 → 257 queries (+31 per row) | 14 → 14 |
+| `openstack-volumes` | 26 → 92 (+11) | 5 → 5 |
+| `openstack-routers` | 14 → 44 (+5) | 7 → 7 |
+| `openstack-floating-ips` | 10 → 28 (+3) | 5 → 5 |
+
+The OpenAPI schema of these serializers is unchanged.
+
+### Orders
+
+Migrated: `award` (proposal) and `issue` (marketplace_support) on
+`OrderDetailsSerializer`. Removed: `OrderDetailsSerializer.page_loaders`, a
+second per-page loader registry that existed for exactly these two fields;
+`ResourceSerializer.load_page()` preloads the orders it nests instead.
+
+`award` asked whether the viewer may open the proposal once per proposal;
+it is one query per page now. A staff user, page of 2 and of 8: the order
+list took 10 → 16 queries, 9 → 9 now; `?field=award` no longer loads the
+issues, nor `?field=issue` the awards. Resources with their nested orders
+stay constant (14 → 15 for any page size). The OpenAPI schema is unchanged.
+
+### Billing on the provider's lists and the cost policies
+
+Migrated: `billing_price_estimate` on `MarketplaceProviderCustomerSerializer`,
+`MarketplaceProviderCustomerProjectSerializer` and `ProviderOfferingSerializer`
+(what the current month's invoice items of their resources add up to, now
+summed for a whole page from one query,
+`invoices.utils.get_billing_price_estimates_by_group()`), and on both
+estimated cost policy serializers. A loader reads what the view put in the
+serializer's context with `ctx.get()`: the provider's lists read
+`service_provider`.
+
+A staff user, page of 2 and of 6: each provider list took 6 → 10 queries,
+6 → 6 now, with the same values. The policies lose four queries per row; the
+eleven per row they still cost are their own fields.
+
+### Offerings
+
+Migrated: `software_catalogs`, `partitions` and `qos_profiles` (slots of
+`ProviderOfferingDetailsSerializer`, which replace the receiver that checked
+`issubclass` on every serializer), `integration_status` (site_agent, the
+provider's details only), `config_drive_default` (marketplace_openstack) and
+`promotion_campaigns` (promotions, the public details only). Removed:
+`catalog.detail_loaders`, which prefetched partitions only for a detail
+request; the loaders batch lists too. A software catalog's `package_count` is
+counted for the page in the same query.
+
+A staff user, page of 2 and of 6: the provider's offering list took
+29 → 69 queries, 15 → 15 now; the public one 28 → 72, 14 → 14 now. The
+OpenAPI schema is unchanged.
+
+`config_drive_default`, `promotion_campaigns`, `integration_status` and
+Rancher's `rancher_cluster` were connected to one exact class, which booking's
+`OfferingSerializer` and `OpenStackInstanceCreateSerializer` extend; they are
+registered with `subclasses=False` so those keep their fields as they were.
+Look for such subclasses with the URLconf loaded: a subclass declared in an
+app's serializers module does not exist before something imports it.
+
+### Admin announcements and users/me
+
+Migrated: the nine `maintenance_*` fields of `AdminAnnouncementSerializer`
+(notifications) and `call_positions` of `UserMeSerializer` (proposal), both
+on their exact class. The maintenance values go out as the model holds them,
+through `ValueField`, so the response is unchanged byte for byte; a
+`ValueField` may give its OpenAPI schema written out as a dict where no DRF
+field describes it. A staff user, page of 2 and of 6: the announcement list
+took 16 → 40 queries, 7 → 7 now. The OpenAPI schema is unchanged.
+
+### Visible differences, to review
+
+- The contributed fields come after the serializer's own, ordered by
+  contribution key. Values and types are the same.
+- `payment_profiles` is documented as nullable, which it always was.
+- `billing_price_estimate` on an organization's **detail** view now follows
+  the list: a user who sees only some of its projects gets the sum of those
+  projects' estimates. The detail view used to show the whole organization's
+  estimate, because the flag that would have restricted it
+  (`request._user_has_full_visibility`) is never set.
+- `billing_price_estimate` of an organization's **estimated cost policy**
+  shows the organization's estimate. It was always zero: the getter looked up
+  a `PriceEstimate` of the policy itself, which has none.
+- `billing_price_estimate` of a project in a **list** is now computed as on
+  its detail view (`NestedPriceEstimateSerializer`): `total` is the stored
+  estimate, and `current`/`tax_current` count elapsed time only in the current
+  month. The list used to recompute `total` from invoice items and always
+  count elapsed time, so list and detail could disagree.
+
+### Remote offering read-only fields and removal of `pre_serializer_fields`
+
+Migrated: `marketplace_remote`'s `mark_synced_fields_as_read_only` receivers on
+`OfferingOverviewUpdateSerializer` and `OfferingOptionsUpdateSerializer`. Both
+serializers now use `SyncedOfferingFieldsMixin`, which reads
+`PluginSpec.synced_offering_fields` (already declared by `marketplace_remote`).
+Removed: `waldur_core.core.signals.pre_serializer_fields` (`waldur_core/core/signals.py`),
+its emission in `AugmentedSerializerMixin.get_fields()`, and its fallback calls
+in `WaldurOpenApiInspector`.
+
+### Follow-ups
+
+`users_count`, a field of `CustomerSerializer` itself, still costs a query per
+row; it can become a contribution of `structure` to its own serializer.
+
+## Checking a contribution
+
+`src/waldur_core/structure/tests/test_customer_contributions.py` and
+`test_project_contributions.py` are the pattern: render a page of two and a
+page of eight, all contributed fields and each one alone, and assert the same
+number of queries; for a concealed figure, assert it is left out of both the
+list and the detail view.
+
+---
+
 ### How to Reconcile a Long-Diverged Fork
 <!-- Source: docs/developer-guide/guides/how-to-reconcile-a-fork.md -->
 
@@ -80832,27 +81263,43 @@ resource_object_id = models.PositiveIntegerField(...)
 resource = GenericForeignKey('resource_content_type', 'resource_object_id')
 ```
 
-## Signal-Based Field Injection
+## Fields Other Apps Contribute
 
-### Extensible Serializers
-
-Avoid circular dependencies by using signals for field injection:
+An app shows its data on another app's serializer with a contribution
+(`waldur_core.core.contributions`), registered from its `AppConfig.ready()`.
+The serializer's app imports nothing from it. `load` gets every object of the
+response at once, so the field costs the same for any page size:
 
 ```python
-# Host serializer
-class ProjectSerializer(core_serializers.AugmentedSerializerMixin, ...):
-    pass
+def load_service_providers(customers, ctx):
+    return {
+        provider.customer_id: provider
+        for provider in ServiceProvider.objects.filter(
+            customer_id__in=[customer.pk for customer in customers]
+        )
+    }
 
-# Guest application injects fields
-def add_marketplace_resource_uuid(sender, fields, **kwargs):
-    fields["marketplace_resource_uuid"] = serializers.SerializerMethodField()
-    setattr(sender, "get_marketplace_resource_uuid", get_marketplace_resource_uuid)
+CUSTOMER_SERVICE_PROVIDER = contributions.Contribution(
+    key="catalog.service_provider",
+    load=load_service_providers,
+    fields={
+        "is_service_provider": contributions.Projection(
+            serializers.BooleanField(read_only=True),
+            get=lambda provider: True,
+            default=False,
+        ),
+    },
+)
 
-core_signals.pre_serializer_fields.connect(
-    sender=structure_serializers.ProjectSerializer,
-    receiver=add_marketplace_resource_uuid,
+# In MarketplaceConfig.ready()
+contributions.register(
+    structure_serializers.CustomerSerializer, CUSTOMER_SERVICE_PROVIDER
 )
 ```
+
+An object `load` leaves out shows the `default`; never query per object in a
+projection. The target must use `AugmentedSerializerMixin`. See
+[Field contributions](field-contributions.md) for the rules and the design.
 
 ## Standard Meta Class Configuration
 
@@ -83895,7 +84342,12 @@ it is embedded.
 The type is sniffed from the content at upload time (`File.mime_type`), not
 taken from the file name. Restrict what a field accepts with a
 `FileTypeValidator` on its serializer: `ImageValidator` for images,
-`DocumentValidator` for documents.
+`DocumentValidator` (or `document_validator(formats)`) for documents. A
+validator that lists extensions also holds a file named as a document format
+to that format: a DOCX renamed `.pdf`, or a PNG renamed `.jpg`, is refused
+even where both formats are allowed, and a `.doc` must be a Word document.
+`ImageValidator` lists no extensions, so it accepts any image type under any
+name.
 
 ## Adding a file field
 
@@ -84389,7 +84841,7 @@ M13 (see Architecture metrics).
 
 | Interface | Exposes | Visible to |
 |-----------|---------|------------|
-| Domain | `models`, `limits`, `spending_periods`, `options`, `permissions`, `fields`, `role_scopes`, `offering_resources`, `provider_accounts`, `agent_configuration`, `detail_loaders` | everyone |
+| Domain | `models`, `limits`, `spending_periods`, `options`, `permissions`, `fields`, `role_scopes`, `offering_resources`, `provider_accounts`, `agent_configuration` | everyone |
 | HTTP layer | `views`, `serializers`, `filters`, `utils` | the app shell and the marketplace contexts that compose or subclass them; `views` and `serializers` also to `waldur_core.server`, which registers the nested service-provider routes and names a serializers enum for drf-spectacular |
 | Wiring | `urls`, `handlers`, `tasks` | the app shell |
 
@@ -84460,8 +84912,8 @@ when you touch its code.
 
 | From → to | What it is | Way out |
 |-----------|------------|---------|
-| `resources` → `usage`, `orders` → `usage` | `Resource.spending_limits` is validated and shown through `usage.spending_limits`; `resources.limits` reads `ComponentQuota`; resource handlers call usage handlers | `usage` fills the spending limit fields through `pre_serializer_fields`, answers quotas through a port, and connects its own handlers |
-| `resources` → `resource_projects`, `resources` → `accounts` | resource views and serializers list resource projects, team users with consent, and a provider user's roles | mixins from `resource_projects` and `accounts` on the composed resource viewset, serializer fields through `pre_serializer_fields` |
+| `resources` → `usage`, `orders` → `usage` | `Resource.spending_limits` is validated and shown through `usage.spending_limits`; `resources.limits` reads `ComponentQuota`; resource handlers call usage handlers | `usage` contributes the spending limit fields through `waldur_core.core.contributions`, answers quotas through a port, and connects its own handlers |
+| `resources` → `resource_projects`, `resources` → `accounts` | resource views and serializers list resource projects, team users with consent, and a provider user's roles | mixins from `resource_projects` and `accounts` on the composed resource viewset, serializer fields through `waldur_core.core.contributions` |
 | `catalog` → `offering_templates` (the foreign key `Offering.template`) | an offering records the template it was built from | the link moves to `offering_templates` |
 
 `orm_coupling_report.py --scope waldur_mastermind.marketplace` lists the ORM
@@ -84707,8 +85159,7 @@ views and admin actions itself, and the marketplace names none of them:
   buttons. The app's `ready()` calls that function: `django.contrib.admin`
   precedes every app, so autodiscovery has registered all admins by then,
   whatever the order of the apps after it. Importing the marketplace admin at
-  module level instead loads it, and the serializers it imports, out of turn,
-  which reorders fields that `pre_serializer_fields` receivers add.
+  module level instead loads it, and the serializers it imports, out of turn.
   `waldur_pid.admin` adds the DataCite actions to the offering admin.
   `marketplace_openstack.admin` adds "Restore OpenStack limits" and the
   lost-instances button to the resource admin. An `ExecutorAdminAction` added
@@ -84732,16 +85183,13 @@ views and admin actions itself, and the marketplace names none of them:
 show data other domains own (`software_catalogs`, `partitions`,
 `qos_profiles`). `catalog` keeps the names in
 `ProviderOfferingDetailsSerializer.Meta.fields`, so they keep their place in
-the API, and the owning domain fills them in through `pre_serializer_fields`
-(`software_catalog.serializers.add_software_catalogs`,
-`slurm_qos.serializers.add_partitions_and_qos_profiles`).
-`MarketplaceConfig.ready()` connects them with one receiver that checks
-`issubclass` on every call: a signal's sender is the exact class, and
-subclasses such as booking's `OfferingSerializer` are declared in other apps,
-some after `ready()` runs. The data such a field shows is loaded by the owning
-domain too: it registers a prefetch with `catalog.detail_loaders`
-(`slurm_qos.serializers.prefetch_partitions_and_qos_profiles`), which the
-offering views apply to a detail request.
+the API, and the owning domain fills those slots as contributions
+(`software_catalog.serializers.OFFERING_SOFTWARE_CATALOGS`,
+`slurm_qos.serializers.OFFERING_PARTITIONS`,
+`slurm_qos.serializers.OFFERING_QOS_PROFILES`), registered in
+`MarketplaceConfig.ready()`. A contribution reaches subclasses such as booking's
+`OfferingSerializer` too, whenever they are declared, and loads its data for a
+whole page at once; see [Field contributions](field-contributions.md).
 
 A rule that reads only the upstream domain's own data stays there, even when
 it names a downstream model: whether an offering can give resource project
@@ -84877,9 +85325,9 @@ adapters in one step without scanning multi-thousand-line modules:
   metrics check (M1).
 - **Helpers, tasks and handlers** go into the owning domain's `utils.py`,
   `tasks.py` and `handlers.py`.
-- **Code that registers on import** (`pre_serializer_fields` receivers,
-  `structure_filters` backends) sits at the bottom of the defining module, and
-  `MarketplaceConfig.ready()` imports that module so every process has it.
+- **Code that registers on import** (`structure_filters` backends) sits at the
+  bottom of the defining module, and `MarketplaceConfig.ready()` imports that
+  module so every process has it.
 
 ### Moving code between modules
 
@@ -95764,8 +96212,8 @@ Whatever the setting, an app is only ever listed for the users its
 ```json
 {
   "waldur": {
-    "title": "Calls for providers",
-    "description": "Requests, assessments and awards in calls",
+    "title": "Provider call desk",
+    "description": "Invitations, assessments and awards in calls",
     "icon": "megaphone",
     "visibleTo": {
       "features": ["marketplace.show_call_management_functionality"],
@@ -104316,16 +104764,28 @@ item as applicants see it: a question, or a whole section or repeating group,
 together with the questions whose answers show it and those it shows in turn.
 Unsaved changes in the settings appear in the preview straight away. Answers you
 try in it show and hide questions as they would on the real form; nothing is
-saved or uploaded, and **Reset** clears them. **Preview the whole application**
-opens the call's dry run (see
+saved or uploaded, and **Reset** clears them.
+
+**Preview the whole application**, under the preview, opens the whole form in
+the order applicants fill it in, each section as a card of its own. Try answers
+in it the same way, across all sections. The form stands between the parts every
+application has: **Project details**, with the fields the call asks for,
+**Resource requests** and **Project team**. You can fill in Project details and
+choose from the call's resource templates; adding other resources or team
+members needs a real application. On a step's form, **Preview the whole form**
+shows the form alone.
+
+To see what happens to an application after it is submitted, use the call's dry
+run (see
 [Checking the workflow before activation](call-activation.md#checking-the-workflow-before-activation)).
 
 ### Forms you cannot change here
 
 A form that is not the call's own, such as one other calls or the whole portal
 also use, is **shared**. Only staff can change it, so for you it shows *This
-form is shared* instead of the editor. Staff can edit every form, shared ones
-included.
+form is shared* instead of the editor. You can still see its questions with
+**Preview the whole application** (**Preview the whole form** on a step). Staff
+can edit every form, shared ones included.
 
 ### Forms people have answered
 
