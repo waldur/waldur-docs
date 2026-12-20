@@ -13944,6 +13944,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#finding-users-by-role" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Finding users by role
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#site-wide-grants" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -26650,6 +26661,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#finding-users-by-role" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Finding users by role
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#site-wide-grants" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -26882,6 +26904,36 @@ X-Result-Count:<span class="w"> </span><span class="m">1</span>
 </code></pre></div></td></tr></tbody></table></div>
 <p>The total number of matches is returned in the <code>X-Result-Count</code> header, and <code>Link</code> carries the
 pagination cursors.</p>
+<h2 id="finding-users-by-role">Finding users by role</h2>
+<p><code>/api/users/</code> takes two filters on the grants a user holds:</p>
+<table>
+<thead>
+<tr>
+<th>Filter</th>
+<th>Matching</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>?role=&lt;UUID&gt;</code></td>
+<td>The user holds an active, unexpired grant of this role on any scope. Repeat the parameter for several roles: any of them matches</td>
+</tr>
+<tr>
+<td><code>?role_scope_uuid=&lt;UUID&gt;</code></td>
+<td>The user holds an active, unexpired grant on this scope: a call, organization, project, proposal, offering or other role scope</td>
+</tr>
+</tbody>
+</table>
+<p>Given together, they match <strong>the same grant</strong>: a user who reviews call B and
+manages call A is not returned for the reviewer role on call A. Role UUIDs come
+from <a href="#listing-the-available-roles"><code>/api/roles/</code></a>.</p>
+<div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1</span></pre></div></td><td class="code"><div><pre><span></span><code>GET<span class="w"> </span>/api/users/?role<span class="o">=</span>&lt;call<span class="w"> </span>reviewer<span class="w"> </span>role<span class="w"> </span>UUID&gt;<span class="p">&amp;</span><span class="nv">role_scope_uuid</span><span class="o">=</span>&lt;call<span class="w"> </span>UUID&gt;
+</code></pre></div></td></tr></tbody></table></div>
+<p>The older <code>?organization_roles=&lt;name&gt;</code> and <code>?project_roles=&lt;name&gt;</code> filters
+still work as before: they match an active grant of a role by its name, such
+as <code>CALL.MANAGER</code>, on any scope, whatever their names say.</p>
+<p>Panel chairs, vice-chairs and rapporteurs are not role grants, so these
+filters do not find them.</p>
 <h2 data-mentions="setting:PAT_ENABLED" id="site-wide-grants">Site-wide grants</h2>
 <p>A deployment can define site-wide roles, whose permissions apply on every object rather than on
 one organization or project. A grant of one appears in <code>/api/user-permissions/</code> with
