@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-20T03:04:12.881035Z
+Generated: 2026-12-20T13:02:06.747361Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -103503,6 +103503,35 @@ template, unless several templates use it; then choose one here.
     but the proposal cannot be submitted until it is there — see
     [Purchase orders in calls](purchase-orders.md).
 
+#### Questions on a resource request
+
+An offering of the call may ask its own questions on each request for it, such
+as the partition, node hours or wall-clock time you need. They are answered on
+the request, and each request keeps its own answers:
+
+- **When you add a resource** with **Add resource**, the **New resource**
+  dialog ends with a **Details** page holding the offering's questions, after
+  **Select offering**, **Configure request** and, where the offering has one,
+  **Additional configuration**. They work as the compliance checklist's
+  questions do, including follow-up questions and tables of rows. **Create**
+  stays disabled until the required questions shown are answered, and saves
+  the request together with its answers. **Edit resource request** reopens the
+  dialog with the saved answers. If the request is saved but an answer is
+  refused, the dialog stays on **Details** with the message under the question;
+  correct it and save again, which updates the same request rather than
+  creating another one.
+- **On a template-based call**, the templates table has a **Request details**
+  column. Once the template is saved, **Answer questions** in its row opens the
+  questions of that request.
+
+A request with a required question still unanswered says *Questions to answer:
+edit the request* in the table, the **Resource requests** step is not ticked,
+and **Submit** stays disabled. The submission is refused with a message naming
+the offering and the questions, such as *Answer the required questions of the
+resource requests: GPU Partition (Node hours).*
+
+Expand a request in the table to read its answers under **Request details**.
+
 ### Compliance checklist
 
 When the call has a **compliance checklist**, a **Compliance checklist** step
@@ -104809,11 +104838,35 @@ Define available resources on the **Resources** tab:
 - Expand an offering to set what a proposal may request of each of its components: **Any
   amount**, **Fixed at**, **At least** or **Up to** an amount
 - Offerings that require a purchase order pass that requirement on to the call — see [Purchase orders in calls](purchase-orders.md)
+- Expand an offering to choose the **Request questions** asked on each request for it — see
+  below
 
 [Image: Offerings configured for the call]
 
 What applicants can request from these offerings is narrowed further by the call's
 [resource templates](application-form.md#resource-templates).
+
+### Questions on each resource request
+
+An offering can ask its own questions on every resource request for it, such as the
+partition, node hours or wall-clock time a request needs. The questions come from a
+**resource request form**, a checklist of type *Resource request form* created under
+**Administration → Compliance → Checklists** (see
+[Request questions per offering](checklists-and-forms.md#request-questions-per-offering)).
+
+1. On the **Resources** tab, expand the offering.
+2. Under **Request questions**, pick a form from those of the call's organization and the
+   shared ones. Clear the field to ask nothing.
+
+The **Request questions** column of the offerings list shows each offering's form. The form
+can be chosen for an offering in any state, including once the provider has accepted it,
+but it cannot be changed once a proposal has requested the offering: saving another form,
+or clearing it, is then refused with *Proposals have already requested this offering: its
+request checklist can no longer change.*
+
+Applicants answer the questions on each request, and cannot submit the proposal while a
+required one is unanswered. Reviewers, and the offering's team on a per-offering
+assessment, read the answers in the request's row on the proposal page.
 
 ## Role mapping
 
@@ -105173,6 +105226,7 @@ Checklists in Waldur serve multiple purposes:
 |---|---|
 | **Proposal compliance** | Questions that proposal submitters must answer |
 | **Workflow step evaluation** | The form evaluators (or the applicant, on an applicant step) fill in at a workflow step — see [Workflow configuration](workflow-configuration.md#evaluation-checklists) |
+| **Resource request form** | Questions asked on each resource request for one offering of a call — see [Request questions per offering](#request-questions-per-offering) |
 | **Offering compliance** | Compliance checks for service provider offerings |
 | **Project compliance** | Compliance checks for projects |
 | **Project metadata** | Additional project information collection |
@@ -105659,6 +105713,61 @@ Evaluation checklists for individual workflow steps are attached in each step's
 settings instead (see [Workflow configuration](workflow-configuration.md)).
 
 When a proposal is created, the system automatically creates a checklist completion record for that proposal. Submitters must answer all required questions before submitting.
+
+## Request questions per offering
+
+**Performed by:** Call manager
+
+The compliance checklist is asked once per proposal. Questions that belong to
+one resource request, such as the partition, node hours, number of jobs or
+wall-clock time of an HPC request, are better asked on the request itself: a
+**resource request form** (checklist type `resource_request`) is asked on each
+resource request for one offering of the call, and every request keeps its own
+answers. Use one when the questions differ from offering to offering, or when
+a proposal can request the same offering more than once; keep questions about
+the proposal as a whole in the compliance checklist.
+
+To set one up:
+
+1. Create the form under **Administration → Compliance → Checklists**, with
+   **Checklist type** *Resource request form*. Like the other forms of a call,
+   it can belong to the call's organization (see
+   [Shared and organization checklists](#shared-and-organization-checklists))
+   and can hold [titles, instructions and sections](#titles-instructions-and-sections).
+2. Attach it to an offering of the call: on the call's **Resources** tab,
+   expand the offering and choose the form under **Request questions** (see
+   [Questions on each resource request](call-resources-and-team.md#questions-on-each-resource-request)).
+
+Each offering of a call takes at most one form, and offerings without one ask
+nothing. A form of another organization, or a form another call owns, cannot
+be chosen. The form can be set, changed or cleared only while no proposal has
+a request on that offering; after that it is fixed, so the answers already
+given stay against the questions they answer. Duplicating or exporting a call
+keeps each offering's form.
+
+Applicants answer the questions in the resource request dialog (see
+[Questions on a resource request](applicant-guide.md#questions-on-a-resource-request)).
+A proposal with a required question unanswered on any request cannot be
+submitted, and the refusal names the offering and the questions:
+
+```text
+Answer the required questions of the resource requests: GPU Partition (Node hours, Wall-clock time).
+```
+
+The answers are shown in the request's row on the proposal page, to whoever
+may read the request: the call team, reviewers, and the offering's team on a
+[per-offering assessment](workflow-configuration.md#per-step-settings), which
+reads only its own offering's requests. They are also in the proposal PDF and
+in the **Resource requests** sheet of the proposals export (see
+[Data export](data-export.md#resource-requests-sheet)).
+
+!!! note
+    Existing compliance questions are not moved into request forms. If a
+    call's compliance checklist already asks per-offering questions, the call
+    manager decides whether to move them: add them to a resource request form,
+    attach it to the offering, and remove them from the compliance checklist.
+    A compliance checklist can be changed only while the call has no
+    proposals, and a request form only while the offering has no requests.
 
 ## Checklist completion tracking { data-requires="feature:marketplace.show_call_management_functionality !feature:marketplace.call_only" }
 
@@ -106191,6 +106300,28 @@ writes it as a CSV of every page, with the table's filters applied:
 Reviewers' private notes are never exported, and text that would start a
 spreadsheet formula is written with a leading apostrophe.
 
+#### Resource requests sheet
+
+When an offering of the call asks
+[its own questions on each resource request](checklists-and-forms.md#request-questions-per-offering),
+the proposals export as an Excel workbook has a second sheet, **Resource
+requests**, with one row per request of the exported proposals: **Proposal
+ID**, **Proposal name**, **Round**, **Offering**, **Plan**, **Limits** (each
+requested amount, such as `CPU hours: 1000 h; Storage: 10 TB`), then one
+column per question. A question's column is headed by its
+[export alias](checklists-and-forms.md#export-aliases-and-answers-from-the-profile),
+or else its text; when the call's offerings use more than one form, the form's
+name comes first. **Full report** in the portal downloads a CSV, which has no
+second sheet, so ask the API for the workbook:
+
+```bash
+curl -H "Authorization: Token YOUR_TOKEN" -o proposals.xlsx \
+  "https://waldur.example.com/api/proposal-protected-calls/CALL_UUID/export-proposals/?file_format=xlsx"
+```
+
+The CSV, and the workbook of a call whose offerings ask nothing, are
+unchanged.
+
 ### Panel evaluation sheets { data-requires="feature:marketplace.show_call_management_functionality !feature:marketplace.call_only" }
 
 Panels meet with a spreadsheet of their proposals' evaluations. Most of an
@@ -106256,8 +106387,8 @@ meeting. Waldur builds it on the server, from what the person downloading it
 may read, so each reader gets their own version:
 
 - **Everyone who can open the proposal** gets the application as the applicant
-  filled it: fields, summary and description, requested resources, team and the
-  names of its attachments. Applicant details follow the call's applicant
+  filled it: fields, summary and description, requested resources with the
+  answers to each request's questions, team and the names of its attachments. Applicant details follow the call's applicant
   visibility settings, and an offering's provider sees only their own
   offerings' requests.
 - **The call team** (call managers, call organisers, staff and support) also
@@ -107884,7 +108015,10 @@ information the call manager expects reviewers to weigh:
 
 - **Details overview** — call, round, deadline and applicant.
 - **Project details** — name, summary, description, science fields with their shares, and duration.
-- **Resource requests** — the offerings and quantities requested.
+- **Resource requests** — the offerings and quantities requested. When an
+  offering asks its own questions on each request, expand the request to read
+  the applicant's answers under **Request details**. As the offering's team on
+  a per-offering assessment, you see only your own offering's requests.
 - **Project team** — members and their roles.
 - **Compliance checklist** — the applicant's answers, when the proposal was
   submitted under a compliance checklist.
@@ -170212,7 +170346,7 @@ waldur-cli marketplace resource list [OPTIONS]
 | Flag | Type | Description |
 | --- | --- | --- |
 | `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `backend_id` (string), `category_uuid` (string), `created` (string), `created_before` (string), `customer` (string), `customer_uuid` (string), `downscaled` (boolean), `flavor_name` (string), `has_terminate_date` (boolean), `image_name` (string), `is_attached` (boolean), `is_in_grace_period` (boolean), `lexis_links_supported` (boolean), `limit_based` (boolean), `modified` (string), `modified_before` (string), `name` (string), `name_exact` (string), `offering` (string), `offering_billable` (boolean), `offering_shared` (boolean), `offering_slug` (string), `offering_type` (string), `offering_uuid` (string), `only_limit_based` (boolean), `only_usage_based` (boolean), `order_state` (string), `parent_offering_uuid` (string), `paused` (boolean), `plan_uuid` (string), `project_name` (string), `project_uuid` (string), `provider_uuid` (string), `query` (string), `resource_attributes` (string), `restrict_member_access` (boolean), `runtime_state` (string), `scope` (string), `service_manager_uuid` (string), `slug` (string), `state` (string), `usage_based` (boolean), `visible_to_providers` (boolean), `visible_to_username` (string). |
-| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: api_key_counts, attributes, available_actions, backend_id, backend_metadata, can_terminate, category_icon, category_title, category_uuid, created, creation_order, current_usages, customer_abbreviation, customer_name, customer_slug, customer_uuid, description, display_limits, downscaled, effective_id, end_date, end_date_requested_by, end_date_updated_at, endpoints, error_message, error_traceback, grace_period_end_date, has_api_keys, is_in_grace_period, is_limit_based, is_usage_based, last_sync, limit_usage, limits, modified, name, offering, offering_account_settings, offering_backend_id, offering_billable, offering_components, offering_description, offering_image, offering_name, offering_plugin_options, offering_release_settings, offering_shared, offering_slug, offering_state, offering_thumbnail, offering_type, offering_uuid, option_secrets, options, order_in_progress, parent_name, parent_offering_name, parent_offering_slug, parent_offering_uuid, parent_uuid, paused, plan, plan_description, plan_name, plan_unit, plan_uuid, prepaid_total_component_types, project, project_description, project_effective_end_date, project_end_date, project_end_date_requested_by, project_is_in_grace_period, project_name, project_slug, project_start_date, project_uuid, provider_description, provider_name, provider_slug, provider_uuid, renewal_date, report, resource_effective_end_date, resource_type, resource_uuid, restrict_member_access, scope, service_settings_uuid, slug, spending_limit_status, spending_limits, state, terminated_at, url, usage_limit_restriction, usage_limit_resumes_at, user_requires_reconsent, username, uuid. |
+| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: api_key_counts, attributes, available_actions, backend_id, backend_metadata, can_terminate, category_icon, category_title, category_uuid, created, creation_order, current_usages, customer_abbreviation, customer_name, customer_slug, customer_uuid, delivery_problems, description, display_limits, downscaled, effective_id, end_date, end_date_requested_by, end_date_updated_at, endpoints, error_message, error_traceback, grace_period_end_date, has_api_keys, is_in_grace_period, is_limit_based, is_usage_based, last_sync, limit_usage, limits, modified, name, offering, offering_account_settings, offering_backend_id, offering_billable, offering_components, offering_description, offering_image, offering_name, offering_plugin_options, offering_release_settings, offering_shared, offering_slug, offering_state, offering_thumbnail, offering_type, offering_uuid, option_secrets, options, order_in_progress, parent_name, parent_offering_name, parent_offering_slug, parent_offering_uuid, parent_uuid, paused, plan, plan_description, plan_name, plan_unit, plan_uuid, prepaid_total_component_types, project, project_description, project_effective_end_date, project_end_date, project_end_date_requested_by, project_is_in_grace_period, project_name, project_slug, project_start_date, project_uuid, provider_description, provider_name, provider_slug, provider_uuid, renewal_date, report, resource_effective_end_date, resource_type, resource_uuid, restrict_member_access, scope, service_settings_uuid, slug, spending_limit_status, spending_limits, state, terminated_at, url, usage_limit_restriction, usage_limit_resumes_at, user_requires_reconsent, username, uuid. |
 | `--order FIELDS` | string | Sort server-side (comma-separated, `-` prefix for descending). Valid: -backend_id, -created, -customer_name, -end_date, -name, -offering_name, -plan_name, -project_name, -state, backend_id, created, customer_name, end_date, name, offering_name, plan_name, project_name, state. |
 | `--jmespath EXPR` | string | Reshape the already-fetched result client-side (https://jmespath.org). |
 | `--limit N` | integer | Stop after this many items. |
