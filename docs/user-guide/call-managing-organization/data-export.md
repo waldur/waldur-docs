@@ -57,6 +57,28 @@ writes it as a CSV of every page, with the table's filters applied:
 Reviewers' private notes are never exported, and text that would start a
 spreadsheet formula is written with a leading apostrophe.
 
+#### Resource requests sheet
+
+When an offering of the call asks
+[its own questions on each resource request](checklists-and-forms.md#request-questions-per-offering),
+the proposals export as an Excel workbook has a second sheet, **Resource
+requests**, with one row per request of the exported proposals: **Proposal
+ID**, **Proposal name**, **Round**, **Offering**, **Plan**, **Limits** (each
+requested amount, such as `CPU hours: 1000 h; Storage: 10 TB`), then one
+column per question. A question's column is headed by its
+[export alias](checklists-and-forms.md#export-aliases-and-answers-from-the-profile),
+or else its text; when the call's offerings use more than one form, the form's
+name comes first. **Full report** in the portal downloads a CSV, which has no
+second sheet, so ask the API for the workbook:
+
+```bash
+curl -H "Authorization: Token YOUR_TOKEN" -o proposals.xlsx \
+  "https://waldur.example.com/api/proposal-protected-calls/CALL_UUID/export-proposals/?file_format=xlsx"
+```
+
+The CSV, and the workbook of a call whose offerings ask nothing, are
+unchanged.
+
 ### Panel evaluation sheets { data-requires="feature:marketplace.show_call_management_functionality !feature:marketplace.call_only" }
 
 Panels meet with a spreadsheet of their proposals' evaluations. Most of an
@@ -122,8 +144,8 @@ meeting. Waldur builds it on the server, from what the person downloading it
 may read, so each reader gets their own version:
 
 - **Everyone who can open the proposal** gets the application as the applicant
-  filled it: fields, summary and description, requested resources, team and the
-  names of its attachments. Applicant details follow the call's applicant
+  filled it: fields, summary and description, requested resources with the
+  answers to each request's questions, team and the names of its attachments. Applicant details follow the call's applicant
   visibility settings, and an offering's provider sees only their own
   offerings' requests.
 - **The call team** (call managers, call organisers, staff and support) also

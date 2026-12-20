@@ -174,6 +174,35 @@ template, unless several templates use it; then choose one here.
     but the proposal cannot be submitted until it is there — see
     [Purchase orders in calls](purchase-orders.md).
 
+#### Questions on a resource request
+
+An offering of the call may ask its own questions on each request for it, such
+as the partition, node hours or wall-clock time you need. They are answered on
+the request, and each request keeps its own answers:
+
+- **When you add a resource** with **Add resource**, the **New resource**
+  dialog ends with a **Details** page holding the offering's questions, after
+  **Select offering**, **Configure request** and, where the offering has one,
+  **Additional configuration**. They work as the compliance checklist's
+  questions do, including follow-up questions and tables of rows. **Create**
+  stays disabled until the required questions shown are answered, and saves
+  the request together with its answers. **Edit resource request** reopens the
+  dialog with the saved answers. If the request is saved but an answer is
+  refused, the dialog stays on **Details** with the message under the question;
+  correct it and save again, which updates the same request rather than
+  creating another one.
+- **On a template-based call**, the templates table has a **Request details**
+  column. Once the template is saved, **Answer questions** in its row opens the
+  questions of that request.
+
+A request with a required question still unanswered says *Questions to answer:
+edit the request* in the table, the **Resource requests** step is not ticked,
+and **Submit** stays disabled. The submission is refused with a message naming
+the offering and the questions, such as *Answer the required questions of the
+resource requests: GPU Partition (Node hours).*
+
+Expand a request in the table to read its answers under **Request details**.
+
 ### Compliance checklist
 
 When the call has a **compliance checklist**, a **Compliance checklist** step
