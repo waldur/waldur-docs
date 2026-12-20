@@ -100,6 +100,30 @@ X-Result-Count: 1
 The total number of matches is returned in the `X-Result-Count` header, and `Link` carries the
 pagination cursors.
 
+## Finding users by role
+
+`/api/users/` takes two filters on the grants a user holds:
+
+| Filter | Matching |
+|--------|----------|
+| `?role=<UUID>` | The user holds an active, unexpired grant of this role on any scope. Repeat the parameter for several roles: any of them matches |
+| `?role_scope_uuid=<UUID>` | The user holds an active, unexpired grant on this scope: a call, organization, project, proposal, offering or other role scope |
+
+Given together, they match **the same grant**: a user who reviews call B and
+manages call A is not returned for the reviewer role on call A. Role UUIDs come
+from [`/api/roles/`](#listing-the-available-roles).
+
+```bash
+GET /api/users/?role=<call reviewer role UUID>&role_scope_uuid=<call UUID>
+```
+
+The older `?organization_roles=<name>` and `?project_roles=<name>` filters
+still work as before: they match an active grant of a role by its name, such
+as `CALL.MANAGER`, on any scope, whatever their names say.
+
+Panel chairs, vice-chairs and rapporteurs are not role grants, so these
+filters do not find them.
+
 ## Site-wide grants { data-mentions="setting:PAT_ENABLED" }
 
 A deployment can define site-wide roles, whose permissions apply on every object rather than on
