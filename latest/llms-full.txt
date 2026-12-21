@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-20T21:26:35.583711Z
+Generated: 2026-12-21T02:44:17.195942Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -80452,6 +80452,126 @@ list and the detail view.
 
 ---
 
+### Filter contributions
+<!-- Source: docs/developer-guide/guides/filter-contributions.md -->
+
+# Filter contributions
+
+How an app adds query filters and ordering keys to another app's `FilterSet`
+without the upstream app importing it (`waldur_core.core.filter_contributions`).
+
+## The problem
+
+Before filter contributions, cross-app filtering and ordering used three
+different mechanisms:
+
+1. **Custom hook ports per filter**: the upstream `FilterSet` declared the
+   downstream filter's name, type, and label itself, then delegated execution
+   through `structure/hooks.py` or `marketplace/hooks.py`
+   (`AccessSubnetFilter.offering_uuid`, `OfferingFilter.accessible_via_calls`,
+   `OfferingFilter.open_for_proposals`, `OrderFilter.from_award`).
+2. **`ExternalFilterBackend` subclasses**: `ExternalCustomerFilterBackend`
+   (4 backends) and `ExternalOfferingFilterBackend` (empty). Each backend
+   hand-parsed `request.query_params` (frequently ignoring `false` or skipping
+   validation), hand-wrote `get_schema_operation_parameters()`, checked nothing
+   for name clashes, depended on app load order, and could not participate in
+   `FacetsMixin`.
+3. **Standalone ordering backends**: `ProjectEstimatedCostFilter` emitted a
+   second `o` query parameter in OpenAPI alongside `ProjectFilter.o` instead of
+   extending the endpoint's single `o` enum, while `AccessSubnetOrderingFilter`
+   hardcoded `offering:<uuid>` prefix parsing in `structure`.
+
+## The design
+
+`waldur_core.core.filter_contributions` mirrors `waldur_core.core.contributions`
+for filters and orderings:
+
+```python
+# waldur_mastermind/proposal/apps.py
+filter_contributions.register(
+    orders_api_extensions.OrderFilter,
+    FilterContribution(
+        key="proposal.order_award",
+        filters={
+            "from_award": django_filters.BooleanFilter(
+                method=_filter_orders_from_award,
+                label="Placed by a proposal's award",
+            ),
+        },
+    ),
+)
+
+# waldur_mastermind/billing/apps.py
+filter_contributions.register(
+    structure_filters.ProjectFilter,
+    FilterContribution(
+        key="billing.estimated_cost",
+        orderings={
+            "estimated_cost": OrderContribution(
+                annotate=annotate_project_estimated_cost,
+                null_order="smallest",
+                label="Estimated cost",
+            ),
+        },
+    ),
+)
+```
+
+### Rules
+
+1. **Native `FilterSet` integration.** Target `FilterSet` classes inherit
+   `ContributedFilterSet`, whose `base_filters` dynamically merges the class's
+   own filters with every registered contribution. Because `django-filter`,
+   `drf-spectacular`, and `FacetsMixin` all read `FilterSet.base_filters`,
+   contributed filters and orderings get validation, OpenAPI schema generation,
+   and facet support automatically.
+2. **Real `django_filters.Filter` instances.** Contributed filters use standard
+   DRF/django-filter types (`BooleanFilter`, `RelatedUUIDFilter`, etc.) with a
+   callable `method` (never a string method name). Filters that need the
+   request, user, or view wrap their callable with `with_context(fn)` to receive
+   a `FilterContext(request, user, view, filterset)`.
+3. **Unified `o` ordering.** `FilterContribution.orderings` extends the
+   target's `o` `OrderingFilter` in place, merging contributed keys into a
+   single OpenAPI `o` enum and running `annotate(queryset, ctx)` only when that
+   ordering key is requested. `null_order="smallest"` matches
+   `core_utils.order_with_nulls` (NULLs first ascending, NULLs last descending).
+   Dynamic prefix keys (such as `o=offering:<uuid>`) use
+   `PrefixOrderContribution` together with `ContributedOrderingFilter`.
+4. **Inherited, ordered, checked.** Contributions apply to subclasses declared
+   before or after registration (`subclasses=False` restricts to the exact
+   class), are sorted deterministically by `key`, and raise
+   `ImproperlyConfigured` at startup on any filter-name, ordering-key, or
+   prefix clash.
+5. **Isolated in tests.** `with filter_contributions.registry.override():`
+   replaces the registry for the duration of a test without mutating any
+   `FilterSet` class.
+6. **Visibility stays separate.** Unconditional access-control backends
+   (`ExternalResourceVisibilityBackend`, `UserFilterBackend.register_extra_query`,
+   `PATScopeListFilter`, `GenericRoleFilter`) are authorization rules, not
+   user query parameters; they do not belong in `filter_contributions`.
+
+## Migrated filters and orderings
+
+- **`CustomerFilter`**: `has_resources` (`marketplace.resources`),
+  `service_provider_uuid` and `is_service_provider` (`marketplace.catalog`),
+  `is_call_managing_organization` (`proposal`). Removed
+  `ExternalCustomerFilterBackend` and the unused `ExternalOfferingFilterBackend`.
+  All three boolean filters now use honest `BooleanFilter` semantics (supporting
+  both `true` and `false`).
+- **`AccessSubnetFilter` / `AccessSubnetViewSet`**: `offering_uuid` and
+  `o=offering:<uuid>` (`marketplace.catalog`). Removed
+  `AccessSubnetOrderingFilter` and the corresponding hooks in
+  `structure/hooks.py`.
+- **`OfferingFilter`**: `accessible_via_calls` and `open_for_proposals`
+  (`proposal`). Removed `offering_ids_in_active_calls` and
+  `offering_ids_open_for_proposals` from `marketplace/hooks.py`.
+- **`OrderFilter`**: `from_award` (`proposal`). Removed
+  `filter_orders_from_award` from `marketplace/hooks.py`.
+- **`ProjectFilter`**: `o=estimated_cost` (`billing`). Removed
+  `ProjectEstimatedCostFilter` and `register_project_estimated_cost_subquery`.
+
+---
+
 ### How to Reconcile a Long-Diverged Fork
 <!-- Source: docs/developer-guide/guides/how-to-reconcile-a-fork.md -->
 
@@ -85190,6 +85310,16 @@ the API, and the owning domain fills those slots as contributions
 `MarketplaceConfig.ready()`. A contribution reaches subclasses such as booking's
 `OfferingSerializer` too, whenever they are declared, and loads its data for a
 whole page at once; see [Field contributions](field-contributions.md).
+
+**Filters and orderings from another domain.** Query filters and `o=` ordering
+keys owned by a downstream app are registered on the upstream `ContributedFilterSet`
+through `waldur_core.core.filter_contributions` from `AppConfig.ready()` (for
+example `proposal`'s `accessible_via_calls`, `open_for_proposals`, and `from_award`
+on `OfferingFilter` and `OrderFilter`, imported via `api_extensions`; `billing`'s
+`o=estimated_cost` on `ProjectFilter`; `marketplace`'s `has_resources`,
+`is_service_provider`, `service_provider_uuid`, and `AccessSubnetFilter`
+`offering_uuid` / `o=offering:<uuid>`). See
+[Filter contributions](filter-contributions.md).
 
 A rule that reads only the upstream domain's own data stays there, even when
 it names a downstream model: whether an offering can give resource project
@@ -109263,6 +109393,27 @@ Rules that apply to every holder:
 - Members of the applicant team, ineligible users and users with a recorded conflict cannot be assigned.
 
 A role that no enabled step assigns, takes contributions from or is completed by is marked **Not used by any enabled step** under **Evaluator roles**, and proposals do not ask for its holders. A role is used by naming it: as **Assigns roles** on an assignment step, as the **Responsible role** of a step its holders complete, as the **Contributors** of a step they contribute to, and as a notification recipient. A role that was ever assigned, or that a step or rule uses, cannot be deleted.
+
+### Domain panels and their chairs
+
+Under **Evaluation workflow → Panels** a call defines its domain panels: the science domains and sub-domains each covers, its members (chosen from the call's panel members) and its chair, one of the members. A proposal goes to the panel covering its primary science field when its evaluation starts, and an evaluator role whose **Who may hold it** is **The chair of the proposal's panel** is held by that panel's chair.
+
+Where the chair is named depends on where the call names its team (the **Team** tab):
+
+- **The same team for every round**: the panel's **Edit** dialog sets one **Chair** for every round.
+- **A team per round**: each round has its own chair of the panel, as it has its own panel members. A different person may chair the same panel in the next cut-off, and the chair of one round chairs nothing in another. The **Chair per round** column lists each round's chair, and the panel's **Set chair for a round** action names one: pick the round, then one of the panel's members. Leaving **Chair** empty clears the round's seat.
+
+[Image: Panels of a call whose team is per round, with each round's chair]
+
+[Image: Setting a panel's chair for one round]
+
+A round's chair must:
+
+- sit on the panel;
+- hold the panel member role on that round (granted on the round's team);
+- on a call that requires expert contracts, have a contract signed for that round.
+
+The seat is cleared when the round's panel member role is revoked or the person leaves the panel. A chair who is replaced or cleared loses the evaluator roles held as the panel's chair on that round's proposals. **Copy team from** copies another round's panel chairs to the rounds that name none. When the call's team moves to per round, each panel's chair becomes its chair in the rounds named that they hold the role for; when it moves back to the call, the chair of the panel's first round chairs it for every round.
 
 ### Input steps
 
