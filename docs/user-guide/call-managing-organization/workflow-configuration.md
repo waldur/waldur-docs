@@ -235,6 +235,27 @@ Rules that apply to every holder:
 
 A role that no enabled step assigns, takes contributions from or is completed by is marked **Not used by any enabled step** under **Evaluator roles**, and proposals do not ask for its holders. A role is used by naming it: as **Assigns roles** on an assignment step, as the **Responsible role** of a step its holders complete, as the **Contributors** of a step they contribute to, and as a notification recipient. A role that was ever assigned, or that a step or rule uses, cannot be deleted.
 
+### Domain panels and their chairs
+
+Under **Evaluation workflow → Panels** a call defines its domain panels: the science domains and sub-domains each covers, its members (chosen from the call's panel members) and its chair, one of the members. A proposal goes to the panel covering its primary science field when its evaluation starts, and an evaluator role whose **Who may hold it** is **The chair of the proposal's panel** is held by that panel's chair.
+
+Where the chair is named depends on where the call names its team (the **Team** tab):
+
+- **The same team for every round**: the panel's **Edit** dialog sets one **Chair** for every round.
+- **A team per round**: each round has its own chair of the panel, as it has its own panel members. A different person may chair the same panel in the next cut-off, and the chair of one round chairs nothing in another. The **Chair per round** column lists each round's chair, and the panel's **Set chair for a round** action names one: pick the round, then one of the panel's members. Leaving **Chair** empty clears the round's seat.
+
+![Panels of a call whose team is per round, with each round's chair](../img/cm-panels-round-chairs.png)
+
+![Setting a panel's chair for one round](../img/cm-panel-set-round-chair.png)
+
+A round's chair must:
+
+- sit on the panel;
+- hold the panel member role on that round (granted on the round's team);
+- on a call that requires expert contracts, have a contract signed for that round.
+
+The seat is cleared when the round's panel member role is revoked or the person leaves the panel. A chair who is replaced or cleared loses the evaluator roles held as the panel's chair on that round's proposals. **Copy team from** copies another round's panel chairs to the rounds that name none. When the call's team moves to per round, each panel's chair becomes its chair in the rounds named that they hold the role for; when it moves back to the call, the chair of the panel's first round chairs it for every round.
+
 ### Input steps
 
 A step can read what earlier steps produced for the same proposal: list them under **Input steps**. The step's people then see an **inputs** section on the proposal with the input steps' submitted contributions, answers and reviews.
