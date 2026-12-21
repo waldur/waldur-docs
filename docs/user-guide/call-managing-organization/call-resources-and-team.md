@@ -104,6 +104,10 @@ A panel member's row offers **Set as panel chair** and **Set as vice-chair**. St
 the panel members, or the panel chair or vice-chair, as the role that completes or contributes to them (see
 [Workflow configuration](workflow-configuration.md#per-step-settings)).
 
+On a call that requires signed expert contracts, a panel member or reviewer without one is
+still added, marked **Waiting for contract**, and gets access once both parties have signed.
+See [Expert contracts and pre-assigned experts](expert-contracts.md).
+
 The reviewer pool itself is managed on the call's **Manage → Reviewer pool** tab. See
 [Reviewer management](reviewer-management.md#reviewer-pool-management).
 
