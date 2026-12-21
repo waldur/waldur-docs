@@ -30,12 +30,28 @@ first.
 | **Not verifiable** | Paused or downscaled resources that cannot be checked (see below) |
 | **Agents** | Each agent of the offering with its version, marked **Outdated**, **Unknown version** or **Silent** when it is |
 
+An offering that no agent has registered for shows **No agent registered** under **Agents**.
+
 Expand an offering to list the resources behind its **Not applied** and **Not confirmed**
 counts, oldest sync first: the resource with its backend ID, project and organization, the
-problem, the reason in words, and when the agent last synced it. The resource name opens
-the resource. Not-verifiable resources are only counted, not listed.
+problem, and when the agent last synced it. Point at the info icon beside the problem to read
+the reason in words. The resource name opens the resource. Not-verifiable resources are only
+counted, not listed.
 
 Only resources in the OK or Erred state are checked.
+
+## The other tabs
+
+- **Agent identities** — one row per registered agent, with the offering it serves (the name
+  opens the offering) and its version. Expand a row for its configuration, dependencies and
+  services. **Event delivery** shows the agent's event queue; an agent whose services all poll
+  the API on a schedule needs none and is marked **Polling only**.
+- **Agent services** — the services of every agent and their mode. Expand a service to see the
+  details of the agent it belongs to, as under **Agent identities**.
+- **Agent processors** — the backend processors of each service and when they last ran.
+- **Agent tokens** — staff only: the tokens of the agents' service accounts.
+
+![An agent that only polls, expanded under Agent identities](../img/site-agent-identity-polling-only.png)
 
 ## What each problem means
 
