@@ -1,5 +1,67 @@
 # Changelog
 
+## 8.1.5-rc.15 - 2026-12-22
+
+### Highlights
+
+This release extends the proposal and review workflow. Calls can now pre-assign experts who become active once their contract is signed, panel chairs can pick rapporteurs ranked by expertise match with conflicts of interest flagged, and applicants can decline optional award items while still accepting the award. The new Expert workspace lets experts read proposals, write reports and manage their profile, and a provider call desk gives service providers one place to follow demand, requests and awards. Operators get better views into site agent delivery and RabbitMQ health, and organization, project, offering and resource lists load much faster.
+
+### What's New
+
+- **Expert workspace**: Experts can read assigned proposals, write and submit reports, report conflicts of interest and see their role, draft progress and upcoming reports on the Tasks page. They can also manage their profile, availability and conflict-of-interest disclosures, including withdrawing a disclosure while keeping it on record.
+- **Expert contracts**: Calls can pre-assign experts, who are activated and notified once both signatures on their contract are recorded. Experts see a call's proposals only under a signed contract, and the "Waiting for your contract" list shows only contracts that the call requires.
+- **Rapporteur picking**: Domain panel chairs can pick rapporteurs from a round's available experts in the Expert workspace. Candidates are ordered by how well their expertise matches the proposal, show their workload and any conflict that rules them out, and each pick shows its contract and report status.
+- **Per-round panel chairs**: Calls can appoint a different domain panel chair for each round.
+- **Optional award items**: Call managers can mark requested offerings as optional to accept, and applicants can decline those items while accepting the award. Declined items are left out of the allocation outcome count.
+- **Provider call desk**: Service providers can view their offerings in calls with rounds, limits, budget and request questions, along with demand totals, request commitments and award amounts. The sidebar is grouped by call stage, and staff can switch to any provider.
+- **Call forms app**: Organizers can preview the whole application, use and keep their organization's form templates, see which forms belong to the call and link back to the call.
+- **Summed form questions**: A number question can show the sum of other questions in its form, limited to answers the applicant is allowed to read.
+- **Technical assessment amounts**: Hosting entities can record a recommended amount for each requested offering during technical assessment.
+- **Notification inbox**: Users can see the notifications Waldur sent them, including ones matched by email address. The inbox can be turned on or off with a feature toggle.
+- **Proposal contact emails**: Applicant mail can be copied to a proposal's contact emails, and mail rules accept extra addresses.
+- **Site agent delivery health**: Staff and support can see where a site agent has not applied what Waldur asked, both in Administration and on the affected resource.
+- **Chat calls**: Users can ask people in the chat to join a call, join straight from a toast, and see @room mentions highlighted. Calls now fit the space they are shown in.
+- **Cookie consent and feedback export**: Each user's cookie consent decision is now stored, and feedback reports can be exported as an anonymised zip.
+- **Terms of Service banner**: A top banner is shown while offering Terms of Service remain unaccepted.
+
+### Improvements
+
+- Call managers can extend one evaluator's contribution deadline on selected proposals and open the response to reviews for a subset of a round's proposals with its own deadline.
+- Steps can hold individual reports at their deadline and complete once every report is in.
+- Rating questions are scored on the call's scale segments.
+- Only call managers see how many reviews are in, and the option to complete a step is offered only when the manager is allowed to complete it.
+- Conflicts of interest are detected for evaluator role holders and candidates.
+- A round's sent emails show read state and list proposals that received no result notice. Proposals can be exported as XLSX, and the round's Sent emails and Rounds tables have been tidied.
+- Applicants can choose only the requested offerings available in the current round, and providers can see which rounds each call offering is open to.
+- My proposals shows requested changes, and "Send back" has been renamed to "Decline review".
+- The site agent admin pages name each agent's offering, recognise polling-only agents and show when each service was last active.
+- RabbitMQ and PubSub views show consumers as unknown when the broker keeps no statistics, and return a clear error when the broker cannot be reached. Docker Compose now keeps RabbitMQ management statistics enabled.
+- Resource flags record whether a grace period, usage limit or staff restriction set them. Grace period audit messages now include dates.
+- The offering catalog can set up site-agent clusters, and each catalog link's CPU restriction now applies to an offering's software list.
+- Organization, project, offering, order and OpenStack resource lists run far fewer database queries. For example, a page of OpenStack instances dropped from 257 queries to 14.
+- Celery has been upgraded to 5.7.0, matrix-js-sdk to 45.4.0 and livekit-client to 2.26.3. Tuwunel has been bumped to v2.1.1 with a higher password login limit, LiveKit to v1.14.1 and RabbitMQ to 4.4.2. Token registration is closed on homeservers that use single sign-on.
+
+### Bug Fixes
+
+- Text in HTML-cleaned fields keeps the characters it was typed with, and existing data has been migrated to match.
+- Document uploads are refused when the file's content is a different allowed format than its extension suggests.
+- The ORCID connection state is now tied to the user and their profile and is checked on the callback. Connections finish at `/orcid-callback/` and return to the app that started them.
+- Expired role grants are no longer matched by the organization and project role user filters.
+- The "changes submitted" email no longer claims that parts were changed.
+- A chat room stays usable after a message fails to send, and text added to the composer while a message is sending is kept.
+- The resource page still loads when the policy that set its flag cannot be read.
+- Query tables no longer refetch their list on every render.
+- SLURM QoS swap defaults that the plugin does not support are no longer offered.
+
+### Core Component Activity
+
+- **Waldur Mastermind**: [106 commits](https://github.com/waldur/waldur-mastermind/compare/8.1.5-rc.14...8.1.5-rc.15) - expert contracts and rapporteur picking, optional award items, per-round panel chairs, site agent delivery health, and faster serializers and filters
+- **Waldur Homeport**: [75 commits](https://github.com/waldur/waldur-homeport/compare/8.1.5-rc.14...8.1.5-rc.15) - Expert workspace, provider call desk, Call forms templates and preview, notification inbox, and chat call improvements
+- **Waldur Helm**: [5 commits](https://github.com/waldur/waldur-helm/compare/8.1.5-rc.14...8.1.5-rc.15) - Tuwunel, LiveKit, RabbitMQ and PostgreSQL version updates
+- **Waldur Docker Compose**: [5 commits](https://github.com/waldur/waldur-docker-compose/compare/8.1.5-rc.14...8.1.5-rc.15) - RabbitMQ management statistics, Matrix SSO registration closure, and Tuwunel, LiveKit and RabbitMQ updates
+
+---
+
 ## 8.1.5-rc.14 - 2026-12-18
 
 ### Highlights
