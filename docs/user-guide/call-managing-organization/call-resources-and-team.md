@@ -25,6 +25,8 @@ Define available resources on the **Resources** tab:
 - Offerings that require a purchase order pass that requirement on to the call — see [Purchase orders in calls](purchase-orders.md)
 - Expand an offering to choose the **Request questions** asked on each request for it — see
   below
+- Expand an offering to make it **Optional to accept** — see
+  [Offerings an applicant may decline](#offerings-an-applicant-may-decline)
 
 ![Offerings configured for the call](../img/call_offerings_list.png)
 
@@ -52,6 +54,27 @@ request checklist can no longer change.*
 Applicants answer the questions on each request, and cannot submit the proposal while a
 required one is unanswered. Reviewers, and the offering's team on a per-offering
 assessment, read the answers in the request's row on the proposal page.
+
+### Offerings an applicant may decline
+
+Some offerings are offered alongside the resources rather than as part of them, such as
+support or training. Mark such an offering **Optional to accept** and an applicant who
+accepts the award may decline what is awarded on it, while keeping the rest of the
+award (see [Declining optional items](applicant-guide.md#declining-optional-items)).
+
+1. On the **Resources** tab, expand the offering.
+2. Click the edit button beside **Optional to accept**, switch it on and **Confirm**.
+
+![Making an offering optional to accept](../img/call-offering-optional-to-accept.png)
+
+The setting can be changed in any state of the offering. Once an applicant has declined an
+item on an offering, the offering stays optional: switching it off is refused.
+
+A declined item is not provisioned, cannot be ordered by hand afterwards, and no longer
+counts against the call's budgets. The applicant's answer shows on each awarded item,
+and the call's proposal export gains a **Declined by applicant** column when the call
+has an optional offering. Declining the whole award still cancels the proposal, as
+before.
 
 ## Role mapping
 

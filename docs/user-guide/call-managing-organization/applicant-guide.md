@@ -455,6 +455,28 @@ granted access.
 
 ![Accept award confirmation](../img/applicant-award-accept.png)
 
+### Declining optional items
+
+A call can mark some of its offerings as optional to accept, typically support or
+training offered alongside the resources. Items awarded on such an offering carry an
+**Optional** badge in **Awarded resources**.
+
+![An optional item in the awarded resources](../img/applicant-awarded-optional-item.png)
+
+**Accept award** then opens a dialog that lists the optional items, each switched on.
+Switch an item off to decline it and keep the rest of the award.
+
+![Accepting an award with an optional item](../img/applicant-award-accept-optional.png)
+
+A declined item is not provisioned. It is marked **Declined by applicant**, and the call
+managers and the offering's managers are told.
+
+![An item the applicant declined](../img/applicant-award-declined-item.png)
+
+Only optional items can be declined this way. To decline everything, use **Decline
+award**: when every awarded item is optional, the dialog refuses to accept none of
+them. Your answer to each item is final once the award is accepted.
+
 **Decline award** asks for a **Reason for declining** — it is required — and
 moves the proposal to **Canceled**. Use it when you can no longer take up the
 allocation.
