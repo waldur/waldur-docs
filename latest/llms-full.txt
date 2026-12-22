@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-22T10:03:40.502350Z
+Generated: 2026-12-22T12:50:11.471494Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -22016,6 +22016,50 @@ Reminds a reviewer that their assignment batch expires soon; the lead time is se
 
 ```
 
+### proposal.award_items_declined
+
+Tells a call's managers and an offering's managers that the applicant accepted the award but declined what it grants on the offering, which is therefore not provisioned.
+
+#### Templates
+
+=== "proposal/award_items_declined_subject.txt"
+
+```txt
+
+    {{ proposal_name }}: the applicant declined the award on {{ offering_name }}
+
+```
+
+=== "proposal/award_items_declined_message.txt"
+
+```txt
+
+    Hello,
+
+    The applicant of proposal "{{ proposal_name }}" of call "{{ call_name }}" accepted the award but declined {% if item_count == 1 %}the item{% else %}the {{ item_count }} items{% endif %} awarded on "{{ offering_name }}". Nothing is provisioned on that offering for this proposal; the rest of the award is.
+
+    The proposal:
+    {{ proposal_url }}
+
+    This is an automated message from {{ site_name }}.
+
+```
+
+=== "proposal/award_items_declined_message.html"
+
+```txt
+
+    <html>
+    <body>
+        <p>Hello,</p>
+        <p>The applicant of proposal "<strong>{{ proposal_name }}</strong>" of call "<strong>{{ call_name }}</strong>" accepted the award but declined {% if item_count == 1 %}the item{% else %}the {{ item_count }} items{% endif %} awarded on "<strong>{{ offering_name }}</strong>". Nothing is provisioned on that offering for this proposal; the rest of the award is.</p>
+        <p>The proposal: <a href="{{ proposal_url }}">{{ proposal_url }}</a></p>
+        <p><em>This is an automated message from {{ site_name }}.</em></p>
+    </body>
+    </html>
+
+```
+
 ### proposal.award_provision_failed
 
 Tells a call's managers that allocation could not order an awarded item, and why.
@@ -22245,6 +22289,63 @@ Tells an evaluator or provider that a contribution slot of a workflow step -- a 
     <p>The proposal:</p>
     {% endif %}
     <a href="{{ proposal_url }}">{{ proposal_url }}</a>
+
+    <p><em>This is an automated message from {{ site_name }}. Please do not reply to this email.</em></p>
+    </body>
+    </html>
+
+```
+
+### proposal.expert_assignments_activated
+
+Tells an expert named on a call ahead of their contract that it is signed by both parties, and what they may now work on.
+
+#### Templates
+
+=== "proposal/expert_assignments_activated_subject.txt"
+
+```txt
+
+    Your expert contract for call {{ call_name }} is signed
+
+```
+
+=== "proposal/expert_assignments_activated_message.txt"
+
+```txt
+
+    Dear {{ expert_name }},
+
+    Your expert contract for {% if round_name %}the round "{{ round_name }}" of {% endif %}call "{{ call_name }}" is now signed by both parties. What you were named for is open to you:
+    {% for assignment in assignments %}
+    - {{ assignment }}{% endfor %}
+
+    Open the call:
+
+    {{ call_url }}
+
+    This is an automated message from {{ site_name }}. Please do not reply to this email.
+
+```
+
+=== "proposal/expert_assignments_activated_message.html"
+
+```txt
+
+    <html>
+    <head>
+        <meta charset="UTF-8">
+    </head>
+    <body>
+    <p>Dear {{ expert_name }},</p>
+
+    <p>Your expert contract for {% if round_name %}the round "<strong>{{ round_name }}</strong>" of {% endif %}call "<strong>{{ call_name }}</strong>" is now signed by both parties. What you were named for is open to you:</p>
+    <ul>
+    {% for assignment in assignments %}<li>{{ assignment }}</li>
+    {% endfor %}</ul>
+    <p>Open the call:</p>
+
+    <a href="{{ call_url }}">{{ call_url }}</a>
 
     <p><em>This is an automated message from {{ site_name }}. Please do not reply to this email.</em></p>
     </body>
@@ -25541,7 +25642,7 @@ td:nth-child(4) {
 | `delete-dangling-event-subscriptions` | `waldur_core.logging.delete_dangling_event_subscriptions` | 1 hour | No description available |
 | `delete-expired-events` | `waldur_core.logging.delete_expired_events` | Cron: `30 4 * * * (m/h/dM/MY/d)` | Delete events older than EVENT_RETENTION_DAYS, with their feed entries.<br><br>WALDUR_CORE["EVENT_RETENTION_DAYS"] is a deployment setting, not a runtime<br>one; 0 (the default) keeps events forever. Events are deleted oldest first<br>in batches, each in its own transaction, so the first run on a large table<br>neither holds one long transaction nor locks the table. Feed rows go with<br>their event through the cascade.<br><br>A run stops after EVENT_RETENTION_TIME_BUDGET seconds, or when the soft<br>time limit interrupts it, and queues a fresh run for the rest. Overlapping<br>runs (a manual one, or a queued one meeting the next beat) skip the rows<br>another run has locked rather than wait for them.<br><br>Returns the number of events this run deleted. |
 | `delete-expired-notification-deliveries` | `waldur_core.logging.delete_expired_notification_deliveries` | Cron: `45 4 * * * (m/h/dM/MY/d)` | Delete per-recipient notification records older than<br>NOTIFICATION_DELIVERY_RETENTION_DAYS.<br><br>WALDUR_CORE["NOTIFICATION_DELIVERY_RETENTION_DAYS"] is a deployment<br>setting, not a runtime one; 0 keeps the records forever. Rows are deleted<br>oldest first in batches, each in its own transaction, skipping rows<br>another run holds. A deleted user's records go with the user.<br><br>Returns the number of records deleted. |
-| `delete-idle-ephemeral-event-consumers` | `waldur_core.logging.delete_idle_ephemeral_event_consumers` | 1 hour | Delete ephemeral (browser) event consumers nobody reads any more.<br><br>The realtime UI registers an ephemeral consumer per tab and deletes it on<br>explicit logout. A tab that is closed, or whose session simply ends, leaves<br>the consumer behind, and its queue keeps receiving every event for its<br>bindings. The owner's DRF token usually stays valid after a tab closes, so<br>the token-based sweeps do not catch this case.<br><br>- Owner deactivated, or without an active DRF token or PAT (OIDC-registered<br> consumers excepted, see ``_owner_signed_out``): deleted at once.<br>- Queue with a reader: ``unread_since`` is cleared.<br>- Queue without a reader, or missing: ``unread_since`` is stamped on the<br> first run that sees it, and the consumer is deleted once that is older<br> than ``EVENT_CONSUMER_EPHEMERAL_IDLE_HOURS`` (at least one hour).<br><br>Readers are sampled once per run (hourly), so a consumer goes up to an hour<br>past the threshold before it is deleted. The whole broker is read in one<br>request first; if that fails, nothing is deleted this run: an unreadable<br>broker is not evidence of an unread queue, and a row must not be deleted<br>while its queue and RabbitMQ user cannot be removed. |
+| `delete-idle-ephemeral-event-consumers` | `waldur_core.logging.delete_idle_ephemeral_event_consumers` | 1 hour | Delete ephemeral (browser) event consumers nobody reads any more.<br><br>The realtime UI registers an ephemeral consumer per tab and deletes it on<br>explicit logout. A tab that is closed, or whose session simply ends, leaves<br>the consumer behind, and its queue keeps receiving every event for its<br>bindings. The owner's DRF token usually stays valid after a tab closes, so<br>the token-based sweeps do not catch this case.<br><br>- Owner deactivated, or without an active DRF token or PAT (OIDC-registered<br> consumers excepted, see ``_owner_signed_out``): deleted at once.<br>- Queue with a reader: ``unread_since`` is cleared.<br>- Queue without a reader, or missing: ``unread_since`` is stamped on the<br> first run that sees it, and the consumer is deleted once that is older<br> than ``EVENT_CONSUMER_EPHEMERAL_IDLE_HOURS`` (at least one hour).<br><br>Readers are sampled once per run (hourly), so a consumer goes up to an hour<br>past the threshold before it is deleted. The whole broker is read in one<br>request first; if that fails, nothing is deleted this run: an unreadable<br>broker is not evidence of an unread queue, and a row must not be deleted<br>while its queue and RabbitMQ user cannot be removed.<br><br>A broker that keeps no statistics (management_agent.disable_metrics_collector,<br>on in the official rabbitmq image) lists queues without a reader count. An<br>existing queue is then neither stamped nor deleted as unread; signed-out<br>owners and missing queues are still handled. |
 | `delete-old-feedback-screenshots` | `waldur_mastermind.feedback.delete_old_screenshots` | 1 day | No description available |
 | `delete-old-verifications` | `waldur_core.onboarding.delete_old_verifications` | 1 day | This task runs daily to delete verifications that are in FAILED or EXPIRED<br>status and were last modified more than 30 days ago. |
 | `delete-stale-event-subscriptions` | `waldur_core.logging.delete_stale_event_subscriptions` | 1 day | No description available |
@@ -25606,7 +25707,7 @@ td:nth-child(4) {
 | `remove_deleted_robot_accounts` | `waldur_mastermind.marketplace.remove_deleted_robot_accounts` | 1 day | Remove robot accounts that are in DELETED state.<br>This task runs daily to clean up robot accounts that have been marked for deletion. |
 | `resend-stuck-invitations` | `waldur_core.users.resend_stuck_invitations` | 1 hour | Reconcile stuck invitations that were never sent due to errors or broker/worker downtime. |
 | `reset-slurm-policy-periods` | `waldur_mastermind.policy.reset_slurm_policies_on_period_boundary` | Cron: `0 1 * * * (m/h/dM/MY/d)` | Re-evaluate paused/downscaled SLURM resources whose current period has no usage.<br><br>Runs daily (idempotent). For each SlurmPeriodicUsagePolicy, checks whether any<br>active resources are still paused or downscaled while having 0% usage in the<br>current period — which means the pause carried over from a previous period and<br>should be cleared.<br><br>This is safe to re-run: if the resource is already unpaused, re-evaluation<br>with 0% usage is a no-op. If Celery beat was down or the queue was flushed,<br>the next successful run catches up automatically.<br><br>A restricted resource the policy no longer covers is re-evaluated whatever<br>its usage or the policy's period, when the policy may lift one of its<br>flags, so it lifts what it set there even if the change of coverage was<br>missed when it happened. |
-| `restore-event-consumer-queues` | `waldur_core.logging.restore_event_consumer_queues` | 5 minutes | Recreate missing consumer queues and reconnect consumers left deaf.<br><br>Temporary, for site agents older than 1.0.8-rc.7. When their queue is<br>deleted, RabbitMQ cancels their subscription but keeps their connection<br>open; they only log the cancellation, never register again, and stay<br>subscribed to nothing until restarted. They do reconnect and subscribe when<br>their connection drops, so for every registered RabbitMQ consumer this:<br><br>- recreates its queue when it is missing (current type and arguments);<br>- when the queue was missing or has no reader, closes the consumer's<br> connections in its vhost that are older than ``DEAF_CONNECTION_GRACE``.<br> A connection with nothing to read from is deaf; the consumer reconnects<br> and subscribes to the queue that now exists.<br><br>Agents from 1.0.8-rc.7 recover by themselves; closing one of their<br>connections only makes them reconnect. The broker is read in two requests<br>(queues, connections); if either fails nothing is done this run. |
+| `restore-event-consumer-queues` | `waldur_core.logging.restore_event_consumer_queues` | 5 minutes | Recreate missing consumer queues and reconnect consumers left deaf.<br><br>Temporary, for site agents older than 1.0.8-rc.7. When their queue is<br>deleted, RabbitMQ cancels their subscription but keeps their connection<br>open; they only log the cancellation, never register again, and stay<br>subscribed to nothing until restarted. They do reconnect and subscribe when<br>their connection drops, so for every registered RabbitMQ consumer this:<br><br>- recreates its queue when it is missing (current type and arguments);<br>- when the queue was missing or has no reader, closes the consumer's<br> connections in its vhost that are older than ``DEAF_CONNECTION_GRACE``.<br> A connection with nothing to read from is deaf; the consumer reconnects<br> and subscribes to the queue that now exists.<br><br>Agents from 1.0.8-rc.7 recover by themselves; closing one of their<br>connections only makes them reconnect. The broker is read in two requests<br>(queues, connections); if either fails nothing is done this run.<br><br>A broker that keeps no statistics (management_agent.disable_metrics_collector,<br>on in the official rabbitmq image) lists queues without a reader count and<br>no connections at all. Readers cannot be judged then, so missing queues are<br>still recreated but no connection is closed. |
 | `resume-stale-bulk-step-decisions` | `waldur_mastermind.proposal.resume_stale_bulk_step_decisions` | 5 minutes | Dispatch again the bulk step decisions that have stopped moving. |
 | `resume-work-after-archive` | `waldur_mastermind.proposal.resume_work_after_archive` | 1 hour | Carry on what an archived call left standing, once it is active again:<br>the call activated, or -- periodically -- every active call, so the work<br>is picked up whatever activated it and whatever failed before<br>(``workflow_service.resume_after_archive``). Tells the applicant of a<br>decision as usual. Returns how many steps were carried on. |
 | `retry-attachment-forwarding` | `waldur_mastermind.support.retry_attachment_forwarding` | 15 minutes | Push again the copies the forwarding tasks could not deliver.<br><br>A copy left waiting once a task's retries are spent, because its desk was<br>down for longer, or left claimed by a worker that died mid-push, would<br>otherwise stay hidden and off its desk for good. Each is pushed again<br>until it has had ``MAX_PUSH_ATTEMPTS`` pushes, and is then given up as<br>``ERRED`` and noted on the processing log of the routed ticket. |
@@ -25624,7 +25725,7 @@ td:nth-child(4) {
 | `send-round-report-reminders` | `waldur_mastermind.proposal.send_round_report_reminders` | 1 day | Remind the authors of draft round reports of a step due in<br>``ROUND_REPORT_REMINDER_DAYS`` days, once per lead time, recorded in the<br>round step's ledger. Returns how many reports were reminded of. |
 | `send-scheduled-broadcast-notifications` | `waldur_mastermind.notifications.send_scheduled_broadcast_messages` | 12 hours | Send broadcast messages that have been scheduled for delivery. |
 | `send-version-update-notification` | `waldur_core.send_version_update_notification` | Cron: `0 9 * * * (m/h/dM/MY/d)` | Email VERSION_UPDATE_NOTIFICATION_EMAILS when a newer Waldur release exists.<br><br>The version is chosen the way the "Upgrade available" dialog chooses it<br>from the changelog index, but without the dialog's fallback to the latest<br>GitHub tag when the index cannot be fetched: that tag may be a release<br>candidate, which a stable deployment must not be told to upgrade to, and<br>unlike the dialog an email cannot be taken back on the next check.<br><br>Each address receives each release once: VersionUpdateNotification records<br>who was told about which version, so an address added later still gets the<br>current release and the daily run stays quiet otherwise. |
-| `send-workflow-step-deadline-reminders` | `waldur_mastermind.proposal.send_workflow_step_deadline_reminders` | 1 day | Fire ``deadline_approaching`` rules for active steps whose lead time is today.<br><br>A reminder is sent when the deadline falls ``days_before`` calendar days<br>after today, both dates read in the time zone of the managing<br>organization's working calendar, and is recorded in the<br>instance ledger so the daily beat cannot repeat it. Steps<br>already past their deadline are left to ``mark_expired_workflow_steps``. |
+| `send-workflow-step-deadline-reminders` | `waldur_mastermind.proposal.send_workflow_step_deadline_reminders` | 1 day | Fire ``deadline_approaching`` rules for active steps whose lead time is today.<br><br>A reminder is sent when the deadline falls ``days_before`` calendar days<br>after today, both dates read in the time zone of the managing<br>organization's working calendar, and is recorded in the<br>instance ledger so the daily beat cannot repeat it. Steps<br>already past their deadline are left to ``mark_expired_workflow_steps``.<br><br>A step one of whose contributions was given a later date is due at the<br>latest such date (``contribution_deadlines.effective_deadline``), and is<br>reminded of against it. Whoever holds an open contribution of it is left<br>out of the rules addressing its contributors, and reminded of their own<br>date instead (``_send_contribution_deadline_reminders``); reached as its<br>completer, or overseeing it, they are told the step's date too. |
 | `send_telemetry` | `waldur_mastermind.marketplace.send_metrics` | 1 day | Send anonymous usage metrics and telemetry data to the Waldur team. |
 | `start-evaluation-for-closed-rounds` | `waldur_mastermind.proposal.start_evaluation_for_closed_rounds` | 1 hour | Start the evaluation of proposals held for their round's cut-off.<br><br>A call that evaluates at the cut-off leaves each proposal ``submitted``<br>with its steps pending. Once the round's cut-off has passed, this activates<br>the first pending step of every such proposal, one transaction per<br>proposal so a single failure does not hold back the rest of the batch.<br><br>The candidates are not filtered on the call's current setting: only a<br>held submission leaves a proposal ``submitted`` with a pending step, so a<br>proposal held just before a manager switched the call back is still<br>started rather than stranded. Idempotent: a started proposal is<br>``in_review`` and is not picked up again.<br><br>The rounds whose cut-off has passed enter ``evaluating`` first, so the<br>batch starts under a round that says it is being evaluated. |
 | `structure-set-erred-stuck-resources` | `waldur_core.structure.SetErredStuckResources` | 1 hour | This task marks all resources which have been provisioning for more than 3 hours as erred. |
@@ -30784,6 +30885,31 @@ This is an automated message from the {{ site_name }}. Please do not reply to th
 
 ```
 
+### expert_assignments_activated_message.html (waldur_mastermind.proposal)
+
+```html
+
+<html>
+<head>
+    <meta charset="UTF-8">
+</head>
+<body>
+<p>Dear {{ expert_name }},</p>
+
+<p>Your expert contract for {% if round_name %}the round "<strong>{{ round_name }}</strong>" of {% endif %}call "<strong>{{ call_name }}</strong>" is now signed by both parties. What you were named for is open to you:</p>
+<ul>
+{% for assignment in assignments %}<li>{{ assignment }}</li>
+{% endfor %}</ul>
+<p>Open the call:</p>
+
+<a href="{{ call_url }}">{{ call_url }}</a>
+
+<p><em>This is an automated message from {{ site_name }}. Please do not reply to this email.</em></p>
+</body>
+</html>
+
+```
+
 ### proposal_submission_deadline_approaching_message.txt (waldur_mastermind.proposal)
 
 ```txt
@@ -31128,6 +31254,24 @@ Decision made: Proposal {{ proposal_state }} - {{ proposal_name }}
 
 ```
 
+### expert_assignments_activated_message.txt (waldur_mastermind.proposal)
+
+```txt
+
+Dear {{ expert_name }},
+
+Your expert contract for {% if round_name %}the round "{{ round_name }}" of {% endif %}call "{{ call_name }}" is now signed by both parties. What you were named for is open to you:
+{% for assignment in assignments %}
+- {{ assignment }}{% endfor %}
+
+Open the call:
+
+{{ call_url }}
+
+This is an automated message from {{ site_name }}. Please do not reply to this email.
+
+```
+
 ### proposal_withdrawn_message.html (waldur_mastermind.proposal)
 
 ```html
@@ -31251,6 +31395,14 @@ Your offering's team acts in these steps of the call: {{ team_steps }}. You will
 Your calls: {{ calls_url }}
 
 This is an automated message from {{ site_name }}.
+
+```
+
+### award_items_declined_subject.txt (waldur_mastermind.proposal)
+
+```txt
+
+{{ proposal_name }}: the applicant declined the award on {{ offering_name }}
 
 ```
 
@@ -31535,6 +31687,14 @@ This is an automated message from the {{ site_name }}. Please do not reply to th
 
 ```
 
+### expert_assignments_activated_subject.txt (waldur_mastermind.proposal)
+
+```txt
+
+Your expert contract for call {{ call_name }} is signed
+
+```
+
 ### new_review_submitted_subject.txt (waldur_mastermind.proposal)
 
 ```txt
@@ -31798,6 +31958,21 @@ All reviews complete for proposal: {{ proposal_name }}
     <p>
         This is an automated message from the {{ site_name }}. Please do not reply to this email.
     </p>
+</body>
+</html>
+
+```
+
+### award_items_declined_message.html (waldur_mastermind.proposal)
+
+```html
+
+<html>
+<body>
+    <p>Hello,</p>
+    <p>The applicant of proposal "<strong>{{ proposal_name }}</strong>" of call "<strong>{{ call_name }}</strong>" accepted the award but declined {% if item_count == 1 %}the item{% else %}the {{ item_count }} items{% endif %} awarded on "<strong>{{ offering_name }}</strong>". Nothing is provisioned on that offering for this proposal; the rest of the award is.</p>
+    <p>The proposal: <a href="{{ proposal_url }}">{{ proposal_url }}</a></p>
+    <p><em>This is an automated message from {{ site_name }}.</em></p>
 </body>
 </html>
 
@@ -32371,6 +32546,21 @@ Conflict of interest reported: {{ proposal_name }}
 ```txt
 
 {{ call_name }}: a round opened, with {{ offering_name }}
+
+```
+
+### award_items_declined_message.txt (waldur_mastermind.proposal)
+
+```txt
+
+Hello,
+
+The applicant of proposal "{{ proposal_name }}" of call "{{ call_name }}" accepted the award but declined {% if item_count == 1 %}the item{% else %}the {{ item_count }} items{% endif %} awarded on "{{ offering_name }}". Nothing is provisioned on that offering for this proposal; the rest of the award is.
+
+The proposal:
+{{ proposal_url }}
+
+This is an automated message from {{ site_name }}.
 
 ```
 
@@ -75309,14 +75499,18 @@ for the call) and the `field` that fixes it, so the UI can open that setting.
   missing or later step or an outcome that ends the proposal first, an input
   read from the same or a later stage, a decision or applicant step inside a
   parallel stage, and a notification rule that can never reach anyone.
-- **Warnings** never block: durations up to the decision longer than the
-  round's time to decision (allocation date minus cut-off, else the call's
-  `target_decision_days`, else the review duration), steps without a duration,
+- **Warnings** never block: a decision due after the round's decision date
+  (its allocation date, else the call's `target_decision_days` or the review
+  duration counted from the cut-off), steps without a duration,
   a negative outcome that changes nothing, blind review released with reviewer
   identities shown, an empty reviewer pool, notification gaps, and the
   domain-panel and round-step rules once those features are configured.
 - **Info**: roles the call managers assign by hand, and each step that differs
   from the template the call was created from.
+
+The decision's due date comes from each round's own step schedule: its
+durations and fixed dates on the call's working calendar. A template, or a call
+without rounds, has no schedule, so its durations are added up as calendar days.
 
 The form rules read the questions of the call's forms: a file question that
 accepts every file type, a multi-select offering only Yes and No, two questions
@@ -80400,12 +80594,14 @@ contributions.register(structure_serializers.CustomerSerializer, CUSTOMER_CREDIT
    pre-formatted value through unchanged and documents it with `schema`.
 6. **Inherited, ordered, checked.** Both `batch_fields` and registered
    contributions apply to subclasses (`register(..., subclasses=False)`
-   restricts a cross-app contribution to the exact target class). A serializer's
+   restricts a cross-app contribution to the exact target class). A subclass
+   may override an inherited `FieldBatch` by reusing its `key`. A serializer's
    own `batch_fields` keep their declaration order; cross-app contributions are
    ordered deterministically by `key` unless the serializer reserves a slot in
    `Meta.fields` (a reverse relation listed in `Meta.fields` keeps its
-   position). Writable fields, duplicate keys, or clashes with declared fields
-   or concrete model fields fail with `ImproperlyConfigured`.
+   position). Writable fields, duplicate keys on the same class, or clashes
+   with declared fields or concrete model fields fail with
+   `ImproperlyConfigured`.
 7. **Visibility belongs to the owner.** Returning `contributions.OMIT` as the
    row for an object removes that batch's fields from that object's
    representation.
@@ -115382,6 +115578,60 @@ pending orders and recent errors. Only staff and support users get this tool.
 
 ---
 
+### Notifications
+<!-- Source: docs/user-guide/end-users/notifications.md -->
+
+# Notifications
+
+Waldur emails you when something happens that concerns you: an order is done,
+an invoice is ready, you are invited to a project or assigned a review. Your
+**Notifications** page keeps a copy of those emails, so you can read them again
+even if one was lost or filtered as spam.
+
+The page and the bell are there only if your administrator turned them on.
+
+## Find your notifications
+
+Click the bell at the top right of any page, including the apps. A dot on the
+bell means you have notifications you haven't opened yet. You can also open
+**Notifications** in your profile.
+
+Your user dashboard shows **New notifications** with how many arrived since you
+last opened the page.
+
+## Read a notification
+
+The list shows the newest first. Each row has:
+
+- **Status**: **Unread** until you open it, then **Read**.
+- **Kind**: what it's about, such as **Orders**, **Proposals** or
+  **Invitations**.
+- **Delivery**: **Sent**, **Failed**, or **Not sent** when that kind of email
+  is switched off on your site.
+
+Click a row to read the email as it was sent. Opening it marks it as read. Click
+**Mark all as read** to mark the whole list at once. Use the filter button to
+show only some kinds or delivery states.
+
+Open the row's **⋮** menu to go to what the notification is about, such as the
+order, project, proposal or support request.
+
+## Links that work only from the email
+
+Links that sign you in or accept an invitation are personal, so Waldur doesn't
+keep them, and passwords aren't kept either. Where the email had one, the copy
+shows **Email only**. Use the link in the email itself, or the row's **⋮** menu,
+which offers the same in Waldur where there is one, for example
+**View your invitations**.
+
+## Address match { data-requires="setting:NOTIFICATIONS_MATCH_BY_ADDRESS" }
+
+If your administrator turned on matching by address, the list also shows
+emails that were sent to your email address before they were recorded for your
+account. They are marked **Address match**.
+
+---
+
 ### Passkeys
 <!-- Source: docs/user-guide/end-users/passkeys.md -->
 
@@ -141809,6 +142059,7 @@ introducing `SUBSCRIBE_*` permissions that would have to be kept in sync.
 
 - call_document_added
 - call_document_removed
+- expert_assignments_activated
 - review_assignment_force_unblocked
 - review_assignments_closed_on_leaving_pool
 - reviewer_invitation_force_accepted
@@ -142423,6 +142674,7 @@ introducing `SUBSCRIBE_*` permissions that would have to be kept in sync.
 - auth_login_failed_with_saml2
 - auth_login_failed_with_username
 - auth_login_failed_with_valimo
+- cookie_consent_updated
 - dedicated_user_created
 - event_consumer_registered_with_broad_credential
 - event_consumer_resync_requested
@@ -143063,6 +143315,8 @@ td:nth-child(4) {
 | `recalculate_count_quota` | `Django Signal (post_delete)` | `waldur_vmware.Port` | Recalculate count quota when an instance is created or deleted. |
 | `recalculate_count_quota` | `Django Signal (post_delete)` | `waldur_vmware.Disk` | Recalculate count quota when an instance is created or deleted. |
 | `recalculate_count_quota` | `Django Signal (post_delete)` | `marketplace.Order` | Recalculate count quota when an instance is created or deleted. |
+| `recalculate_sums_on_answer_delete` | `Django Signal (post_delete)` | `checklist.Answer` | Work out again the sums that take the cleared answer's question as an |
+| `recalculate_sums_on_answer_save` | `Django Signal (post_save)` | `checklist.Answer` | Work out again the sums that take the saved answer's question as an |
 | `recompute_completions_on_dependency_change` | `Django Signal (post_save)` | `checklist.QuestionDependency` | Adding, changing or removing a dependency changes which questions are shown. |
 | `recompute_completions_on_dependency_change` | `Django Signal (post_delete)` | `checklist.QuestionDependency` | Adding, changing or removing a dependency changes which questions are shown. |
 | `recompute_completions_on_question_change` | `Django Signal (post_save)` | `checklist.Question` | A question that becomes required, whose dependencies combine |
@@ -143175,6 +143429,7 @@ td:nth-child(4) {
 | `customer_credit_changed_handler` | `Django Signal (post_save)` | `invoices.CustomerCredit` | Handle customer credit value changes and evaluate related policies. |
 | `customer_credit_offerings_list_changed_handler` | `Django Signal (m2m_changed)` | `CustomerCredit_offerings` | Re-evaluate the cost policies of the organizations owning the credits |
 | `customer_estimated_cost_policy_trigger_handler` | `Django Signal (post_save)` | `invoices.InvoiceItem` | Evaluate customer cost policies when invoice items are updated. |
+| `delete_call_forms` | `Django Signal (post_delete)` | `proposal.Call` | Delete a deleted call's own forms with it: left without an owner, they |
 | `delete_checklist_completion` | `Django Signal (pre_delete)` | `proposal.Proposal` | Remove checklist completion tracking when proposal is deleted. |
 | `delete_contribution_completions` | `Django Signal (pre_delete)` | `proposal.StepContribution` | Remove the answers kept for a contribution along with it. |
 | `delete_expired_project_if_every_resource_has_been_terminated` | `Django Signal (post_save)` | `marketplace.Resource` | Schedule deletion of an expired project once its last resource is terminated. |
@@ -143319,6 +143574,7 @@ td:nth-child(4) {
 | `release_provider_project_group_gid` | `Django Signal (post_delete)` | `marketplace.ServiceProviderProjectGroup` | Release a deleted project group's GID, never to be recycled. |
 | `release_slurm_flags_upon_customer_groups_change` | `Django Signal (m2m_changed)` | `Customer_organization_groups` | An organisation leaving a group can leave SLURM policies that named the |
 | `release_slurm_flags_upon_organization_group_deletion` | `Django Signal (pre_delete)` | `structure.OrganizationGroup` | Deleting a group drops it from the policies naming it, which then cover |
+| `remember_call_forms` | `Django Signal (pre_delete)` | `proposal.Call` | The forms ``delete_call_forms`` looks at once the call is gone. |
 | `remember_discussion_settings` | `Django Signal (pre_save)` | `proposal.CallWorkflowStep` | Note a call step's discussion settings before it is saved, for |
 | `remember_panel_chair` | `Django Signal (pre_save)` | `proposal.CallPanel` | Note the chair a panel had before it is saved, for |
 | `remember_round_chair` | `Django Signal (pre_save)` | `proposal.CallPanelRoundChair` | Note who held a panel's round seat before it is saved, for |
@@ -143546,15 +143802,15 @@ td:nth-child(4) {
 
 ## Summary
 
-Total unique handlers found: 739
+Total unique handlers found: 743
 
 - **waldur_auth_saml2**: 1 handlers
 - **waldur_auth_social**: 2 handlers
 - **waldur_autoprovisioning**: 1 handlers
-- **waldur_core**: 331 handlers
+- **waldur_core**: 333 handlers
 - **waldur_freeipa**: 13 handlers
 - **waldur_lexis**: 1 handlers
-- **waldur_mastermind**: 340 handlers
+- **waldur_mastermind**: 342 handlers
 - **waldur_openportal**: 10 handlers
 - **waldur_openstack**: 20 handlers
 - **waldur_openstack_replication**: 1 handlers
@@ -145400,6 +145656,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`LatestAnswerTestMixin`](#latestanswertestmixin) | `waldur_core.checklist.tests.test_latest_answers` | No description available |
 | [`LayoutMixin`](#layoutmixin) | `waldur_core.checklist.tests.test_layout_elements` | No description available |
 | [`PageCountCacheMixin`](#pagecountcachemixin) | `waldur_core.checklist.tests.test_pdf_page_limit` | Each test counts afresh: the page counts of a process are kept |
+| [`SumMixin`](#summixin) | `waldur_core.checklist.tests.test_question_sums` | No description available |
 | [`RepeatingGroupMixin`](#repeatinggroupmixin) | `waldur_core.checklist.tests.test_repeating_group` | No description available |
 | [`TopLevelRuleMixin`](#toplevelrulemixin) | `waldur_core.checklist.tests.test_repeating_group` | A group whose required "Cores" column is shown only while the top-level... |
 | [`RowRuleMixin`](#rowrulemixin) | `waldur_core.checklist.tests.test_row_rules` | A group whose required "GPU model" column is asked only in a row whose kind... |
@@ -145412,6 +145669,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`HideAdminOriginalMixin`](#hideadminoriginalmixin) | `waldur_core.core.admin` | Encapsulate all admin options and functionality for a given model |
 | [`ReadOnlyAdminMixin`](#readonlyadminmixin) | `waldur_core.core.admin` | Disables all editing capabilities |
 | [`CopyButtonMixin`](#copybuttonmixin) | `waldur_core.core.admin_widgets` | Mixin to add copy-to-clipboard functionality to form fields in Django admin |
+| [`BatchFieldsMixin`](#batchfieldsmixin) | `waldur_core.core.contributions` | Serializer mixin enabling class-level ``batch_fields`` declarations |
 | [`DeleteExecutorMixin`](#deleteexecutormixin) | `waldur_core.core.executors` | Delete object on success or if force flag is enabled |
 | [`ErrorExecutorMixin`](#errorexecutormixin) | `waldur_core.core.executors` | Set object as erred on fail |
 | [`SuccessExecutorMixin`](#successexecutormixin) | `waldur_core.core.executors` | Set object as OK on success, cleanup action and its details |
@@ -145621,6 +145879,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`DelegationActionsMixin`](#delegationactionsmixin) | `waldur_mastermind.proposal.tests.test_contribution_delegation` | No description available |
 | [`CalendarMixin`](#calendarmixin) | `waldur_mastermind.proposal.tests.test_dry_run_working_calendar` | No description available |
 | [`FormIsolationMixin`](#formisolationmixin) | `waldur_mastermind.proposal.tests.test_form_isolation` | No description available |
+| [`ExtendedStepMixin`](#extendedstepmixin) | `waldur_mastermind.proposal.tests.test_held_steps` | The individual report step due in two days; the call's manager gives one... |
 | [`HeldStepMixin`](#heldstepmixin) | `waldur_mastermind.proposal.tests.test_held_steps` | A call with a rapporteur role, picked from its panel members in... |
 | [`LeadOnlyStepMixin`](#leadonlystepmixin) | `waldur_mastermind.proposal.tests.test_lead_only_contributions` | A call with a rapporteur role, picked from its panel members in... |
 | [`OverrideApiMixin`](#overrideapimixin) | `waldur_mastermind.proposal.tests.test_notification_overrides` | No description available |
@@ -145642,8 +145901,10 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`DeclineReasonTestMixin`](#declinereasontestmixin) | `waldur_mastermind.proposal.tests.test_review_decline_reason` | No description available |
 | [`ReviewRolesMixin`](#reviewrolesmixin) | `waldur_mastermind.proposal.tests.test_reviewer_pool_visibility` | No description available |
 | [`CallSetupMixin`](#callsetupmixin) | `waldur_mastermind.proposal.tests.test_reviewer_registry` | No description available |
+| [`ExtendedContributionMixin`](#extendedcontributionmixin) | `waldur_mastermind.proposal.tests.test_step_contributions` | Two holders of an evaluator role each assess the proposal in a step with a... |
 | [`StepInputsTestMixin`](#stepinputstestmixin) | `waldur_mastermind.proposal.tests.test_step_inputs` | No description available |
 | [`StepWordingApiMixin`](#stepwordingapimixin) | `waldur_mastermind.proposal.tests.test_step_mail_wording` | No description available |
+| [`ExtendedExpiryMixin`](#extendedexpirymixin) | `waldur_mastermind.proposal.tests.test_workflow` | The first evaluator given more time, past the step's deadline |
 | [`DryRunMixin`](#dryrunmixin) | `waldur_mastermind.proposal.tests.test_workflow_dry_run` | No description available |
 | [`InvitationAcceptanceMixin`](#invitationacceptancemixin) | `waldur_mastermind.proposal.views` | Mixin providing common logic for accepting/declining reviewer pool invitations |
 | [`BackendNameMixin`](#backendnamemixin) | `waldur_mastermind.support.models` | Make subclasses preserve the alters_data attribute on overridden methods |
@@ -145816,6 +146077,12 @@ options, a section and a repeating group with rules across rows.
 
 Each test counts afresh: the page counts of a process are kept.
 
+### SumMixin
+
+**Module:** `waldur_core.checklist.tests.test_question_sums`
+
+**Description:** No description available.
+
 ### RepeatingGroupMixin
 
 **Module:** `waldur_core.checklist.tests.test_repeating_group`
@@ -145943,6 +146210,20 @@ Please ensure that readonly_fields is specified in derived class.
 **Description:**
 
 Mixin to add copy-to-clipboard functionality to form fields in Django admin.
+
+### BatchFieldsMixin
+
+**Module:** `waldur_core.core.contributions`
+
+**Description:**
+
+Serializer mixin enabling class-level ``batch_fields`` declarations.
+
+``AugmentedSerializerMixin`` inherits this mixin, so serializers using
+``AugmentedSerializerMixin`` get ``batch_fields`` automatically. Plain
+``Serializer`` / ``ModelSerializer`` subclasses can inherit
+``BatchFieldsMixin`` directly (place it after ``RestrictedSerializerMixin``
+in the base list so ``?field=`` filtering sees the batch fields).
 
 ### DeleteExecutorMixin
 
@@ -146512,6 +146793,8 @@ Example:
 1. This mixin overrides "get_extra_kwargs" method and puts "view_name" to extra_kwargs
 
 or uses URL name specified in a model of serialized object.
+
+**Base classes:** `BatchFieldsMixin`
 
 ### ConditionalUniqueValidatedInSerializerMixin
 
@@ -148358,6 +148641,17 @@ from one organisation.
 
 **Description:** No description available.
 
+### ExtendedStepMixin
+
+**Module:** `waldur_mastermind.proposal.tests.test_held_steps`
+
+**Description:**
+
+The individual report step due in two days; the call's manager gives
+one report more time than that (#1711).
+
+**Base classes:** `HeldStepMixin`
+
 ### HeldStepMixin
 
 **Module:** `waldur_mastermind.proposal.tests.test_held_steps`
@@ -148526,6 +148820,18 @@ a draft proposal in the open round.
 
 **Description:** No description available.
 
+### ExtendedContributionMixin
+
+**Module:** `waldur_mastermind.proposal.tests.test_step_contributions`
+
+**Description:**
+
+Two holders of an evaluator role each assess the proposal in a step
+with a deadline, whose outcome their contributions decide; the call's
+manager gives the first of them more time.
+
+**Base classes:** `EvaluatorRoleTestMixin`
+
 ### StepInputsTestMixin
 
 **Module:** `waldur_mastermind.proposal.tests.test_step_inputs`
@@ -148539,6 +148845,16 @@ a draft proposal in the open round.
 **Module:** `waldur_mastermind.proposal.tests.test_step_mail_wording`
 
 **Description:** No description available.
+
+### ExtendedExpiryMixin
+
+**Module:** `waldur_mastermind.proposal.tests.test_workflow`
+
+**Description:**
+
+The first evaluator given more time, past the step's deadline.
+
+**Base classes:** `ExtendedContributionMixin`
 
 ### DryRunMixin
 
