@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-22T14:36:52.372500Z
+Generated: 2026-12-22T21:32:41.391196Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -68436,7 +68436,7 @@ manager.register(
 **Executor Implementation** (in `marketplace_site_agent/executors.py`):
 
 ```python
-class AgentResourcePullExecutor(MarketplaceActionExecutor):
+class AgentResourcePullExecutor(BaseExecutor):
     @classmethod
     def get_task_signature(cls, instance, serialized_instance, **kwargs):
         return tasks.sync_resource.si(serialized_instance)
@@ -77888,7 +77888,6 @@ The quota system uses INSERT operations instead of UPDATE to avoid deadlocks:
 
 - `set_quota_usage` uses `@transaction.atomic` decorator
 - Quota validation can be enabled per operation
-- Safe quota changes through `apply_quota_usage` method
 
 ## Define Quota Fields
 
@@ -77945,7 +77944,6 @@ class Quotas(quotas_models.QuotaModelMixin.Quotas):
 
 ### Bulk Operations
 
-- `apply_quota_usage(quota_deltas)` - Apply multiple quota deltas atomically
 - `validate_quota_change(quota_deltas)` - Validate quota changes before applying
 
 ### Property Access
@@ -78016,7 +78014,6 @@ These tasks enable periodic quota synchronization and can be scheduled via cron.
 
 ### Exception Types
 
-- `QuotaError` - Base quota system exception
 - `QuotaValidationError` - Extends DRF ValidationError for quota limit violations
 
 ### Graceful Degradation
