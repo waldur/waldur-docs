@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-22T21:32:41.391196Z
+Generated: 2026-12-22T23:04:10.968584Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -10991,7 +10991,7 @@ waldur check_role_names --check global-custom-role --check org-role-unmanaged
 
 usage: waldur check_role_names [--format {text,json}]
                                [--severity {error,warning,info}]
-                               [--check {clone-name-drift,cross-scope-permission,global-custom-role,global-denied-permission,label-equals-name,label-missing,multi-org-binding,name-not-a-code,org-role-unmanaged,scope-prefix-mismatch,system-name-unknown,system-scope-mismatch,template-without-scope}]
+                               [--check {cannot-grant-member,clone-name-drift,cross-scope-permission,global-custom-role,global-denied-permission,label-equals-name,label-missing,multi-org-binding,name-not-a-code,org-role-unmanaged,scope-prefix-mismatch,system-name-unknown,system-scope-mismatch,template-without-scope}]
                                [--exit-zero]
 
 options:
@@ -10999,7 +10999,7 @@ options:
   --severity {error,warning,info}
                         Lowest severity to report (default: info, i.e.
                         everything)
-  --check {clone-name-drift,cross-scope-permission,global-custom-role,global-denied-permission,label-equals-name,label-missing,multi-org-binding,name-not-a-code,org-role-unmanaged,scope-prefix-mismatch,system-name-unknown,system-scope-mismatch,template-without-scope}
+  --check {cannot-grant-member,clone-name-drift,cross-scope-permission,global-custom-role,global-denied-permission,label-equals-name,label-missing,multi-org-binding,name-not-a-code,org-role-unmanaged,scope-prefix-mismatch,system-name-unknown,system-scope-mismatch,template-without-scope}
                         Report only this check; repeat for several
   --exit-zero           Always exit with status 0, even when errors are
                         reported
@@ -27440,18 +27440,6 @@ Owner of
 {% endfor %}
 
 {{user.full_name}} (id={{ user.id }}) has changed
-
-{% for f in fields %}
-    {{ f.name }} from {{ f.old_value }} to {{ f.new_value }}{% if not forloop.last %}, {% else %}.{% endif %}
-{% endfor %}
-
-```
-
-### notifications_profile_changes.html (waldur_core.structure)
-
-```html
-
-User {{user.full_name}} (id={{ user.id }}) profile has been updated:
 
 {% for f in fields %}
     {{ f.name }} from {{ f.old_value }} to {{ f.new_value }}{% if not forloop.last %}, {% else %}.{% endif %}
@@ -75801,6 +75789,16 @@ bundled call templates carry the same rule on each such step; the EuroHPC
 templates also tell whoever assigns that step's contributors, so the one who
 has to find a replacement hears of it.
 
+On a step assessed per requested offering, each offering has one contribution
+of its own, filled by its team. An offering may hold further assessments, one
+per person, marked `is_additional`. They are shown and exported beside the
+offering's own, under the name of whoever wrote them where the viewer may know
+it, and belong to their author alone. They do not count towards the step: its
+outcome, the contributions it requires, recommended amounts and conditions come
+from the offering's own contribution. Additional assessments arrive by import
+only; `import_structure` reads `is_additional` on a contribution, together with
+its offering and contributor.
+
 A call copies the holders of the proposal roles in `Call.applicant_cc_roles`
 (for example `PROPOSAL.MANAGER`, the principal investigator, and
 `PROPOSAL.ADMIN`) on every mail to the applicant: state changes, step mails to
@@ -85648,7 +85646,7 @@ for: orders built outside `orders.services`, transactions and model writes in
 views and serializers, model-signal handlers on `Resource`, `Order` and
 `Offering`, extension mechanisms, imports of marketplace internals from other
 apps, writes to the core models from other apps, cycles between contexts,
-upward ORM reaches, file size, complexity, pyright coverage, `CONTEXT.md`
+upward ORM reaches, file size, complexity, ty coverage, `CONTEXT.md`
 files, and views, serializers and filters their own context never uses. Each
 counter's docstring says exactly what it counts.
 
@@ -85761,7 +85759,7 @@ flowchart TD
 - Type a provider's callbacks with the lower layer's own models (imported
   under `TYPE_CHECKING`), and give callbacks whose arguments are easy to swap
   (two dates, a year and a month) a `Protocol` with named parameters, called by
-  keyword. pyright checks each registration against it: keep the hook modules
+  keyword. ty checks each registration against it: keep the hook modules
   and the modules that fill them in the `Run type checkings` CI job.
 
 ## Public interfaces
@@ -89801,7 +89799,9 @@ multiplies into one query per ancestor per check.
 `waldur_core/permissions/hygiene.py` checks the role catalogue for names that
 are not machine codes, system roles this release does not define, clones whose
 name or organization binding drifted, custom roles that are silently offered in
-every organization, and permissions that can never apply to a role's scope.
+every organization, permissions that can never apply to a role's scope, and
+project roles that can add people but lack a permission of `PROJECT.MEMBER`, so
+their holders cannot grant it.
 Offering catalog roles (`resource` / `resource_project`) are exempt — their
 names are the provider's to choose.
 
@@ -112039,6 +112039,7 @@ When a project has a grace period configured:
 From the first day after the project's end date, resources of offerings that support pausing are **paused** for the rest of the grace period. The pause is applied by a daily task that runs early in the morning (server time), so it takes effect on that first day. For providers that enforce the paused state, such as SLURM through the site agent, the paused resources no longer accept new work. Their data is kept until the grace period expires.
 
 - The pause stays in place for the whole grace period, even if the resource's usage is within its limits.
+- The resource page says why the resource is paused: **Resource paused: grace period**, with the date the grace period ends. If a usage or cost policy or staff paused it instead, the page names that reason.
 - **Extending the project end date** (or removing it) lifts the pause automatically, unless the resource must stay paused for another reason, for example because its usage is over a limit or a cost policy requires it.
 - Extending the end date does not lift a pause that staff set manually. On offerings with a SLURM usage policy, however, the policy lifts a manual pause once the resource's usage is below its limit.
 - Offerings that disable the grace period are not paused: their resources are scheduled for termination on the project end date.
@@ -146367,7 +146368,6 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`UserDetailsMatchMixin`](#userdetailsmatchmixin) | `waldur_core.core.models` | Make subclasses preserve the alters_data attribute on overridden methods |
 | [`UserDetailsMixin`](#userdetailsmixin) | `waldur_core.core.models` | This mixin is shared by User and Invitation model |
 | [`UuidMixin`](#uuidmixin) | `waldur_core.core.models` | Mixin to identify models by UUID |
-| [`LookupMixin`](#lookupmixin) | `waldur_core.core.nested_routers` | Deprecated |
 | [`NestedMixin`](#nestedmixin) | `waldur_core.core.nested_routers` | Mixin for creating nested routers that handle hierarchical URL structures |
 | [`ThrottledGrantEndpointMixin`](#throttledgrantendpointmixin) | `waldur_core.core.reauthentication` | The per-user rate limit of the endpoints that issue grants |
 | [`AccessSubnetMixin`](#accesssubnetmixin) | `waldur_core.core.serializers` | Shared mask and provenance rules for the access-subnet serializers |
@@ -146380,7 +146380,6 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`TranslatedModelSerializerMixin`](#translatedmodelserializermixin) | `waldur_core.core.serializers` | A `ModelSerializer` is just a regular `Serializer`, except that:  * A set of... |
 | [`UserClaimsValidatorMixin`](#userclaimsvalidatormixin) | `waldur_core.core.serializers` | Provides validate_user_claims for serializers with a user_claims field |
 | [`UserEmailPatternsValidatorMixin`](#useremailpatternsvalidatormixin) | `waldur_core.core.serializers` | Provides validate_user_email_patterns for serializers with a... |
-| [`ExtensionTaskMixin`](#extensiontaskmixin) | `waldur_core.core.tasks` | This mixin allows to skip task scheduling if extension is disabled |
 | [`ExportMixin`](#exportmixin) | `waldur_core.core.tests.test_access` | No description available |
 | [`BackfillMixin`](#backfillmixin) | `waldur_core.core.tests.test_email_changed_at_migration` | No description available |
 | [`ActionMethodMixin`](#actionmethodmixin) | `waldur_core.core.views` | Implements helper methods for viewset when use separate nested endpoints for... |
@@ -147310,16 +147309,6 @@ The UUID is automatically generated and used as a primary identifier.
 
 **Base classes:** `Model`
 
-### LookupMixin
-
-**Module:** `waldur_core.core.nested_routers`
-
-**Description:**
-
-Deprecated.
-
-No method override is needed since Django Rest Framework 2.4.
-
 ### NestedMixin
 
 **Module:** `waldur_core.core.nested_routers`
@@ -147559,17 +147548,6 @@ since it would match every value the claim carries.
 **Description:**
 
 Provides validate_user_email_patterns for serializers with a user_email_patterns field.
-
-### ExtensionTaskMixin
-
-**Module:** `waldur_core.core.tasks`
-
-**Description:**
-
-This mixin allows to skip task scheduling if extension is disabled.
-Subclasses should implement "is_extension_disabled" method which returns boolean value.
-
-**Base classes:** `Task`
 
 ### ExportMixin
 
