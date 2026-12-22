@@ -252,10 +252,11 @@ Unlike the creation script, the last line holds only the encoded object, without
 If the last line is not a base64-encoded JSON object, or the script fails, the resource is marked as
 erred. Usage can only be reported for a resource that has a plan: reporting `usages` for a
 resource without one marks the resource as erred. Usage and report entries that fail validation,
-such as an unknown component type, are only written to the Waldur log. Usage is accepted only for
-a resource in state OK, Updating or Terminating: the usage of an erred resource is dropped, and
-because the script itself succeeded, the resource is set back to OK. Usage replaces the value
-already reported for the current billing period. A script that prints nothing changes neither
+such as an unknown component type, are only written to the Waldur log. Usage is accepted for a
+resource in state OK, Updating, Terminating or Erred, so usage of a resource that erred after it
+was activated is still recorded and billed; because the script itself succeeded, an erred resource
+is then set back to OK. Usage of a resource that erred during creation, before it was activated, is
+refused. Usage replaces the value already reported for the current billing period. A script that prints nothing changes neither
 usage nor report.
 
 Examples of Python-based scripts are:
