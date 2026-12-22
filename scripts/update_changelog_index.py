@@ -43,22 +43,38 @@ def _version_key(version: str) -> tuple:
     return parts + (is_rc, rc_num)
 
 
-def build_release_row(release: dict) -> dict:
-    entries = release.get("entries", [])
+def _flags(entries: list, prefix: str = "") -> dict:
     security_entries = [e for e in entries if e.get("type") == "security"]
+    flags = {
+        f"{prefix}has_breaking": any(e.get("type") == "breaking" for e in entries),
+        f"{prefix}has_security": bool(security_entries),
+    }
+    if security_entries:
+        flags[f"{prefix}max_security_urgency"] = max(
+            ((e.get("security") or {}).get("urgency", "low") for e in security_entries),
+            key=lambda u: URGENCY_RANK.get(u, 0),
+        )
+    return flags
 
+
+def build_release_row(release: dict) -> dict:
+    """Summarise a release for the index.
+
+    `entries` are cumulative since the base stable release, so the plain
+    flags repeat every earlier RC of the cycle. A deployment on the previous
+    release needs only what is new, so the `since_previous_*` flags summarise
+    `since_previous`, and `previous_version` says what they are relative to.
+    """
     row = {
         "version": release["version"],
         "type": release.get("type", "stable"),
         "date": release.get("date"),
-        "has_breaking": any(e.get("type") == "breaking" for e in entries),
-        "has_security": bool(security_entries),
+        **_flags(release.get("entries", [])),
     }
-    if security_entries:
-        row["max_security_urgency"] = max(
-            (e.get("security", {}).get("urgency", "low") for e in security_entries),
-            key=lambda u: URGENCY_RANK.get(u, 0),
-        )
+    since_previous = release.get("since_previous")
+    if since_previous is not None and release.get("previous_version"):
+        row["previous_version"] = release["previous_version"]
+        row.update(_flags(since_previous, prefix="since_previous_"))
     return row
 
 
