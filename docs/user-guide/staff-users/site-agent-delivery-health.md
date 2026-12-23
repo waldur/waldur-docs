@@ -25,6 +25,7 @@ first.
 
 | Column | What it counts |
 |--------|----------------|
+| **Sync progress** | How many resources the agent synced lately, and how the sync is doing (see below) |
 | **Not applied** | Resources whose reported QoS disagrees with their pause or downscale |
 | **Not confirmed** | Resources that do not answer the syncs the portal asks for |
 | **Not verifiable** | Paused or downscaled resources that cannot be checked (see below) |
@@ -32,13 +33,48 @@ first.
 
 An offering that no agent has registered for shows **No agent registered** under **Agents**.
 
-Expand an offering to list the resources behind its **Not applied** and **Not confirmed**
+Expand an offering to see its sync in detail and to list the resources behind its **Not applied** and **Not confirmed**
 counts, oldest sync first: the resource with its backend ID, project and organization, the
 problem, and when the agent last synced it. Point at the info icon beside the problem to read
 the reason in words. The resource name opens the resource. Not-verifiable resources are only
 counted, not listed.
 
 Only resources in the OK or Erred state are checked.
+
+## Sync progress
+
+The portal asks the agents of an offering to sync each resource about once an hour, so that
+whatever a lost message left undone is put right. Every 10 minutes it asks about up to 50
+resources of the offering whose last sync is over an hour old.
+
+The bar shows how many of the offering's resources were synced or created within the last
+two hours. The status beside it sums it up:
+
+- **Up to date**: every resource was synced or created within the last two hours.
+- **Behind**: some resources had no sync for over two hours. Either the agent does not keep
+  up, or it does not confirm those resources: after a day they are listed under **Not
+  confirmed**. An offering with many hundreds of resources can also be behind because one
+  round takes longer than two hours.
+- **Stalled**: the agent synced none of the resources it was asked about for over two hours.
+  Check that the agent runs, its log and its connection to the message queue. Where the
+  offering has only a few resources, check that their accounts still exist on the backend.
+  An offering whose agent has just been connected can read as stalled until its first sync.
+  A stalled offering is listed among those with a problem.
+- **Not served**: the portal reaches no agent of the offering that syncs resources on request,
+  for example because its agents only poll. This is not a problem in itself.
+
+Refresh the table to see the current numbers. Expand the offering for more detail:
+
+| Field | Meaning |
+|-------|---------|
+| **Synced in the last hour** | A low number beside a high **Asked, not confirmed** means that the agent loses requests or is slow |
+| **Asked, not confirmed** | Resources the agent was asked about and has not synced since |
+| **To be asked next** | Resources whose turn has come |
+| **Last request** | When the portal last asked about a resource |
+| **Last sync** | When the agent last synced a resource the portal had asked about at some time |
+
+Agents older than 1.0.8rc7 lose the requests waiting behind a slow sync, and so stay behind.
+Upgrade them.
 
 ## The other tabs
 
@@ -176,7 +212,7 @@ waldur check_site_agent_delivery --offering <offering UUID>
 
 Through the API:
 
-- `GET /api/marketplace-site-agent-delivery-health/` — the counts and agents per offering;
+- `GET /api/marketplace-site-agent-delivery-health/` — the counts, sync progress and agents per offering;
   `offering_uuid` narrows it to one offering.
 - `GET /api/marketplace-site-agent-delivery-health/resources/` — the affected resources with
   their reason, paginated; `offering_uuid` and `problem` (`flags_not_applied` or
