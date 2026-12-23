@@ -1,5 +1,65 @@
 # Changelog
 
+## 8.1.5-rc.16 - 2026-12-23
+
+### Highlights
+
+This release gives call managers much more control over how proposals are collected and evaluated. Workflow steps and evaluator roles can now be edited in the Call designer, forms can reuse answers from earlier steps, and submitted reviews can be reopened. Service providers can see resource usage from their own workspace, with a per-user filter that covers the whole usage history. Resource pages also explain more accurately why a resource is paused, and removed projects can no longer be edited by mistake.
+
+### What's New
+
+- **Call designer**: The Call forms app is now the Call designer, where call managers can also edit a call's workflow steps and manage its evaluator roles. An evaluator role that a step still names as contributor or hand-over target can no longer be deleted.
+- **Answers from earlier steps**: A form can show questions based on what an earlier step answered, and fill in answers from it. A filled-in answer that someone clears and saves stays blank.
+- **Confirmation questions**: A new question type is answered only by ticking a checkbox, for example to accept a statement in an application form.
+- **Reopening submitted work**: A submitted review can be reopened for its reviewer, and a submitted contribution can be reopened even after its step is completed. Both are backend changes in this release.
+- **Sum-based scoring and passing line**: The backend can now score a call as the sum of its criteria and mark proposals that fall below a passing line.
+- **Call templates for existing calls**: The backend now supports applying a call template to a call that already exists.
+- **Recommended amounts**: Hosting entities can enter the resource amounts they recommend, and these are shown with the proposal.
+- **Additional assessments**: Additional assessments of an offering are kept and shown with their authors.
+- **Offerings per round**: Call managers can choose which rounds an offering is available in, and applicants see only the offerings for their round.
+- **Individual deadline extensions**: One evaluator's deadline can be extended directly from the proposal's contributions.
+- **Ended evaluator assignments**: A proposal can show evaluator assignments that have ended, with the reason and the work done under each.
+- **Christmas login page**: Operators can select a festive login page layout.
+
+### Improvements
+
+- **Copy or original form**: When picking a form for a call, managers can choose between using the original and making a copy.
+- **Call checks**: Workflow checks now compare the decision date with each round's schedule, and the Scenarios and Changes validation tabs have a clearer layout.
+- **AI for Science template**: Expert evaluation now runs alongside the technical assessment.
+- **Allocation outcome**: Resources are listed by name, and orders awaiting the provider count as ordered.
+- **Usage for providers**: The Usage tab and per-user filter are available on resources opened from the provider workspace.
+- **Usage reporting**: Usage can now be reported for resources in the Erred state.
+- **Staff re-authentication**: Staff who sign in through an identity provider can make guarded changes without re-authenticating, unless a new setting enforces it. The setting is available in the Helm chart and Docker Compose.
+- **Site agent monitoring**: The progress of site agent resource syncs is reported per offering.
+- **Role checks**: The role hygiene page flags project roles that can add people but cannot grant the member role.
+- **Cookie choice**: Each person's analytics cookie choice is remembered on their account.
+- **Notifications**: The notification list offers a way to redo what a removed email link did, and explains the "Not sent" status.
+- **Expert workspace**: The Tasks and Profile pages are tidier, and the workspace is translated into Estonian and German.
+- **Disaster recovery and capacity forecast**: Alerts, dialogs and tables have been made clearer and more consistent.
+- **Faster lists**: Invoice, plan, call and other lists load related data once per page.
+- **Upgrade summary**: Release candidate deployments now see only what is new since their previous version.
+
+### Bug Fixes
+
+- Resource pause records now correctly show when a SLURM policy lifted a restriction, name the grace period when it caused the pause, and survive attribute updates from a backend. Existing incorrect records are corrected during the upgrade.
+- Removed projects can no longer be edited, and recovering an expired project now asks for a new end date.
+- The user filter now applies to the whole usage history.
+- Kubernetes cluster orders that use a customer's own VPC now store the correct tenant identifier.
+- OpenPortal project templates can only include offerings that the person creating them has access to.
+- The order review and terminate dialogs now have room for long names.
+- Tooltips now appear correctly in fullscreen mode and separate windows.
+- The form editor's settings panel no longer grows as the page scrolls.
+- Third-party dependencies were updated to include security fixes.
+
+### Core Component Activity
+
+- **Waldur Mastermind**: [52 commits](https://github.com/waldur/waldur-mastermind/compare/8.1.5-rc.15...8.1.5-rc.16) - proposal workflow and scoring features, pause attribution fixes, faster lists, and extensive code cleanup
+- **Waldur Homeport**: [72 commits](https://github.com/waldur/waldur-homeport/compare/8.1.5-rc.15...8.1.5-rc.16) - Call designer, evaluator management, provider usage views, and disaster recovery interface refinements
+- **Waldur Helm**: [1 commit](https://github.com/waldur/waldur-helm/compare/8.1.5-rc.15...8.1.5-rc.16) - setting to enforce re-authentication for identity provider staff
+- **Waldur Docker Compose**: [1 commit](https://github.com/waldur/waldur-docker-compose/compare/8.1.5-rc.15...8.1.5-rc.16) - setting to enforce re-authentication for identity provider staff
+
+---
+
 ## 8.1.5-rc.15 - 2026-12-22
 
 ### Highlights
