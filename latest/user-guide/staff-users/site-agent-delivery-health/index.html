@@ -5721,6 +5721,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#sync-progress" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sync progress
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-other-tabs" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -22255,6 +22266,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../developer-guide/guides/type-checking/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Type checking
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -26862,6 +26901,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#sync-progress" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sync progress
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-other-tabs" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -27036,6 +27086,10 @@ first.</p>
 </thead>
 <tbody>
 <tr>
+<td><strong>Sync progress</strong></td>
+<td>How many resources the agent synced lately, and how the sync is doing (see below)</td>
+</tr>
+<tr>
 <td><strong>Not applied</strong></td>
 <td>Resources whose reported QoS disagrees with their pause or downscale</td>
 </tr>
@@ -27054,12 +27108,65 @@ first.</p>
 </tbody>
 </table>
 <p>An offering that no agent has registered for shows <strong>No agent registered</strong> under <strong>Agents</strong>.</p>
-<p>Expand an offering to list the resources behind its <strong>Not applied</strong> and <strong>Not confirmed</strong>
+<p>Expand an offering to see its sync in detail and to list the resources behind its <strong>Not applied</strong> and <strong>Not confirmed</strong>
 counts, oldest sync first: the resource with its backend ID, project and organization, the
 problem, and when the agent last synced it. Point at the info icon beside the problem to read
 the reason in words. The resource name opens the resource. Not-verifiable resources are only
 counted, not listed.</p>
 <p>Only resources in the OK or Erred state are checked.</p>
+<h2 id="sync-progress">Sync progress</h2>
+<p>The portal asks the agents of an offering to sync each resource about once an hour, so that
+whatever a lost message left undone is put right. Every 10 minutes it asks about up to 50
+resources of the offering whose last sync is over an hour old.</p>
+<p>The bar shows how many of the offering's resources were synced or created within the last
+two hours. The status beside it sums it up:</p>
+<ul>
+<li><strong>Up to date</strong>: every resource was synced or created within the last two hours.</li>
+<li><strong>Behind</strong>: some resources had no sync for over two hours. Either the agent does not keep
+  up, or it does not confirm those resources: after a day they are listed under <strong>Not
+  confirmed</strong>. An offering with many hundreds of resources can also be behind because one
+  round takes longer than two hours.</li>
+<li><strong>Stalled</strong>: the agent synced none of the resources it was asked about for over two hours.
+  Check that the agent runs, its log and its connection to the message queue. Where the
+  offering has only a few resources, check that their accounts still exist on the backend.
+  An offering whose agent has just been connected can read as stalled until its first sync.
+  A stalled offering is listed among those with a problem.</li>
+<li><strong>Not served</strong>: the portal reaches no agent of the offering that syncs resources on request,
+  for example because its agents only poll. This is not a problem in itself.</li>
+</ul>
+<p>Refresh the table to see the current numbers. Expand the offering for more detail:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Synced in the last hour</strong></td>
+<td>A low number beside a high <strong>Asked, not confirmed</strong> means that the agent loses requests or is slow</td>
+</tr>
+<tr>
+<td><strong>Asked, not confirmed</strong></td>
+<td>Resources the agent was asked about and has not synced since</td>
+</tr>
+<tr>
+<td><strong>To be asked next</strong></td>
+<td>Resources whose turn has come</td>
+</tr>
+<tr>
+<td><strong>Last request</strong></td>
+<td>When the portal last asked about a resource</td>
+</tr>
+<tr>
+<td><strong>Last sync</strong></td>
+<td>When the agent last synced a resource the portal had asked about at some time</td>
+</tr>
+</tbody>
+</table>
+<p>Agents older than 1.0.8rc7 lose the requests waiting behind a slow sync, and so stay behind.
+Upgrade them.</p>
 <h2 id="the-other-tabs">The other tabs</h2>
 <ul>
 <li><strong>Agent identities</strong> — one row per registered agent, with the offering it serves (the name
@@ -27173,7 +27280,7 @@ waldur<span class="w"> </span>check_site_agent_delivery<span class="w"> </span>-
 </code></pre></div></td></tr></tbody></table></div>
 <p>Through the API:</p>
 <ul>
-<li><code>GET /api/marketplace-site-agent-delivery-health/</code> — the counts and agents per offering;
+<li><code>GET /api/marketplace-site-agent-delivery-health/</code> — the counts, sync progress and agents per offering;
   <code>offering_uuid</code> narrows it to one offering.</li>
 <li><code>GET /api/marketplace-site-agent-delivery-health/resources/</code> — the affected resources with
   their reason, paginated; <code>offering_uuid</code> and <code>problem</code> (<code>flags_not_applied</code> or

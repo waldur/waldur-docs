@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-23T17:57:29.956876Z
+Generated: 2026-12-23T18:11:42.927781Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -933,6 +933,33 @@ waldur:
 - A user's records are deleted with the user, whatever the period.
 - As with event retention, restart the worker, beat and API deployments after
   changing only this value.
+
+### Re-authentication of identity provider staff
+
+Users confirm their identity again, with a password or a passkey, before
+sensitive changes such as setting another user's password. Staff who sign in
+only through an identity provider have neither, so by default these changes go
+through for them without confirmation, and each is logged as
+`reauthentication_waived`. To refuse the changes instead:
+
+```yaml
+waldur:
+  reauthenticationEnforcedForIdpStaff: true
+```
+
+- `true` or `false`. Unset keeps the image default, `false`. The chart refuses
+  to render anything else.
+- While it is off, whoever holds such a staff member's session can make these
+  changes too.
+- With it on, keep at least one staff account that has a password it can sign
+  in with, or a passkey: the others cannot set passwords or register a first
+  passkey.
+- With `waldur.passkey.enforcedForStaff` on and a passkey method in
+  `waldur.authMethods`, staff always need a passkey, whatever this value says.
+- It is rendered into `override.conf.py` as
+  `WALDUR_CORE["REAUTHENTICATION_ENFORCED_FOR_IDP_STAFF"]`. It is a deployment
+  setting: staff cannot change it from the UI or through
+  `waldur.settingsOverrides`.
 
 ## High Availability Considerations
 
@@ -13246,6 +13273,7 @@ WALDUR_CORE = {'ATTACHMENT_LINK_MAX_AGE': datetime.timedelta(seconds=3600),
  'PASSKEY_RP_ID': '',
  'PASSKEY_RP_NAME': '',
  'PROTECT_USER_DETAILS_FOR_REGISTRATION_METHODS': [],
+ 'REAUTHENTICATION_ENFORCED_FOR_IDP_STAFF': False,
  'REQUEST_HEADER_IMPERSONATED_USER_UUID': 'HTTP_X_IMPERSONATED_USER_UUID',
  'RESPONSE_HEADER_IMPERSONATOR_UUID': 'X-impersonator-uuid',
  'SELLER_COUNTRY_CODE': None,
@@ -13629,6 +13657,12 @@ Human-readable Relying Party name shown by the authenticator during registration
 **Type:** List[str]
 
 List of authentication methods for which a manual update of user details is not allowed.
+
+#### REAUTHENTICATION_ENFORCED_FOR_IDP_STAFF
+
+**Type:** bool
+
+Require staff who sign in only through an identity provider to confirm their identity again before sensitive changes, such as setting another user's password. They have no password or passkey to confirm with, so while this is on those changes are refused for them. While it is off, the changes go through without confirmation and each is logged, so a stolen staff session is enough to make them. Where passkeys are enforced for staff, the changes are refused either way.
 
 #### REQUEST_HEADER_IMPERSONATED_USER_UUID
 
@@ -22450,7 +22484,7 @@ A notification to the call manager about a new review submission.
     - Score: {% if score is not None %}{{ score }}/{{ max_score }}{% else %}not rated{% endif %}
     {% if criteria %}
     Scores per criterion:
-    {% for c in criteria %}- {{ c.name }}: {% if c.score is not None %}{{ c.score }}/{{ max_score }}{% else %}not rated{% endif %}
+    {% for c in criteria %}- {{ c.name }}: {% if c.score is not None %}{{ c.score }}/{{ criterion_max_score }}{% else %}not rated{% endif %}
     {% endfor %}{% endif %}
     Review Progress:
     - Submitted reviews: {{ submitted_reviews }}
@@ -22487,7 +22521,7 @@ A notification to the call manager about a new review submission.
         {% if criteria %}
         <p>
             <strong>Scores per criterion:</strong><br>
-            {% for c in criteria %}- {{ c.name }}: {% if c.score is not None %}{{ c.score }}/{{ max_score }}{% else %}not rated{% endif %}<br>
+            {% for c in criteria %}- {{ c.name }}: {% if c.score is not None %}{{ c.score }}/{{ criterion_max_score }}{% else %}not rated{% endif %}<br>
             {% endfor %}
         </p>
         {% endif %}
@@ -24193,8 +24227,8 @@ Notifies call managers when all required reviews for a proposal have been submit
     - Average score: {% if average_score is not None %}{{ average_score }}/{{ max_score }}{% else %}not rated{% endif %}
 
     Review details:
-    {% for r in reviews %}{{ forloop.counter }}. {{ r.reviewer_name }} - {% if r.score is not None %}{{ r.score }}/{{ max_score }}{% else %}not rated{% endif %} - {{ r.submitted_at|datetime_tz }}
-    {% for c in r.criteria %}   - {{ c.name }}: {% if c.score is not None %}{{ c.score }}/{{ max_score }}{% else %}not rated{% endif %}
+    {% for r in reviews %}{{ forloop.counter }}. {{ r.reviewer_name }} - {% if r.score is not None %}{{ r.score }}/{{ r.max_score }}{% else %}not rated{% endif %} - {{ r.submitted_at|datetime_tz }}
+    {% for c in r.criteria %}   - {{ c.name }}: {% if c.score is not None %}{{ c.score }}/{{ criterion_max_score }}{% else %}not rated{% endif %}
     {% endfor %}{% empty %}No individual reviews available.
     {% endfor %}
     ACTION REQUIRED: Please review the evaluation and make a decision on this proposal.
@@ -24236,12 +24270,12 @@ Notifies call managers when all required reviews for a proposal have been submit
           {% for r in reviews %}
           <li>
             <strong>{{ r.reviewer_name }}</strong>
-            &nbsp;-&nbsp;{% if r.score is not None %}{{ r.score }}/{{ max_score }}{% else %}not rated{% endif %}
+            &nbsp;-&nbsp;{% if r.score is not None %}{{ r.score }}/{{ r.max_score }}{% else %}not rated{% endif %}
             &nbsp;-&nbsp;{{ r.submitted_at|datetime_tz }}
             {% if r.criteria %}
             <ul>
               {% for c in r.criteria %}
-              <li>{{ c.name }}: {% if c.score is not None %}{{ c.score }}/{{ max_score }}{% else %}not rated{% endif %}</li>
+              <li>{{ c.name }}: {% if c.score is not None %}{{ c.score }}/{{ criterion_max_score }}{% else %}not rated{% endif %}</li>
               {% endfor %}
             </ul>
             {% endif %}
@@ -32093,12 +32127,12 @@ This is an automated message from {{ site_name }}. Please do not reply to this e
       {% for r in reviews %}
       <li>
         <strong>{{ r.reviewer_name }}</strong>
-        &nbsp;-&nbsp;{% if r.score is not None %}{{ r.score }}/{{ max_score }}{% else %}not rated{% endif %}
+        &nbsp;-&nbsp;{% if r.score is not None %}{{ r.score }}/{{ r.max_score }}{% else %}not rated{% endif %}
         &nbsp;-&nbsp;{{ r.submitted_at|datetime_tz }}
         {% if r.criteria %}
         <ul>
           {% for c in r.criteria %}
-          <li>{{ c.name }}: {% if c.score is not None %}{{ c.score }}/{{ max_score }}{% else %}not rated{% endif %}</li>
+          <li>{{ c.name }}: {% if c.score is not None %}{{ c.score }}/{{ criterion_max_score }}{% else %}not rated{% endif %}</li>
           {% endfor %}
         </ul>
         {% endif %}
@@ -32276,8 +32310,8 @@ Review summary:
 - Average score: {% if average_score is not None %}{{ average_score }}/{{ max_score }}{% else %}not rated{% endif %}
 
 Review details:
-{% for r in reviews %}{{ forloop.counter }}. {{ r.reviewer_name }} - {% if r.score is not None %}{{ r.score }}/{{ max_score }}{% else %}not rated{% endif %} - {{ r.submitted_at|datetime_tz }}
-{% for c in r.criteria %}   - {{ c.name }}: {% if c.score is not None %}{{ c.score }}/{{ max_score }}{% else %}not rated{% endif %}
+{% for r in reviews %}{{ forloop.counter }}. {{ r.reviewer_name }} - {% if r.score is not None %}{{ r.score }}/{{ r.max_score }}{% else %}not rated{% endif %} - {{ r.submitted_at|datetime_tz }}
+{% for c in r.criteria %}   - {{ c.name }}: {% if c.score is not None %}{{ c.score }}/{{ criterion_max_score }}{% else %}not rated{% endif %}
 {% endfor %}{% empty %}No individual reviews available.
 {% endfor %}
 ACTION REQUIRED: Please review the evaluation and make a decision on this proposal.
@@ -32949,7 +32983,7 @@ Review summary:
 - Score: {% if score is not None %}{{ score }}/{{ max_score }}{% else %}not rated{% endif %}
 {% if criteria %}
 Scores per criterion:
-{% for c in criteria %}- {{ c.name }}: {% if c.score is not None %}{{ c.score }}/{{ max_score }}{% else %}not rated{% endif %}
+{% for c in criteria %}- {{ c.name }}: {% if c.score is not None %}{{ c.score }}/{{ criterion_max_score }}{% else %}not rated{% endif %}
 {% endfor %}{% endif %}
 Review Progress:
 - Submitted reviews: {{ submitted_reviews }}
@@ -33049,7 +33083,7 @@ This is an automated message from the {{ site_name }}. Please do not reply to th
     {% if criteria %}
     <p>
         <strong>Scores per criterion:</strong><br>
-        {% for c in criteria %}- {{ c.name }}: {% if c.score is not None %}{{ c.score }}/{{ max_score }}{% else %}not rated{% endif %}<br>
+        {% for c in criteria %}- {{ c.name }}: {% if c.score is not None %}{{ c.score }}/{{ criterion_max_score }}{% else %}not rated{% endif %}<br>
         {% endfor %}
     </p>
     {% endif %}
@@ -39753,7 +39787,7 @@ What a consumer gets for each order:
 
 - an RGW **tenant** of their own with one S3 user in it, or, in account mode, an **RGW account**
   whose IAM they run themselves;
-- **two S3 access keys**, revealed and rotated on the resource's API keys tab in Waldur;
+- **two S3 access keys** by default (`api_keys_per_resource`), revealed and rotated on the resource's API keys tab in Waldur;
 - a **storage ceiling** they choose when ordering, applied as RGW quotas, which they can raise or
   lower later;
 - billing for **storage in GB-days**, and optionally **data in, data out and requests**.
@@ -39850,7 +39884,7 @@ rotating keys works without it, and the per-key governance it adds is not suppor
 | | User mode (default) | Account mode (`rgw_accounts: true`) |
 | - | ------------------- | ----------------------------------- |
 | Each resource is | a tenant with one S3 user, `root` | a tenant with an RGW account, root user `root` |
-| The consumer can | use the two keys Waldur gives them | also create IAM users, keys, groups and policies in the account |
+| The consumer can | use the keys Waldur gives them (two by default) | also create IAM users, keys, groups and policies in the account |
 | The ceiling applies to | the user, and to each bucket | the account (including its IAM users' buckets), and to each bucket |
 | Ceph version | any | 20.2.2 or later |
 
@@ -40065,7 +40099,7 @@ pair; see [Next to waldur-docker-compose](docker.md#next-to-waldur-docker-compos
   the data and the resource as they were. Once the consumer has removed the buckets, terminate again. In account
   mode the agent then removes the IAM users, roles and groups the consumer created, and the account.
 - **Keys.** Rotating a key on the API keys tab replaces it at RGW before Waldur shows the new one;
-  the resource's other key keeps working throughout. IAM users and keys a consumer created in
+  the resource's other key, if it has one, keeps working throughout. IAM users and keys a consumer created in
   account mode are theirs, and a rotation does not touch them.
 - **Configuration changes** are made in Waldur, under **Integration → Agent configuration**, and
   apply when the agent restarts: `docker compose restart` in `/opt/waldur-site-agent`.
@@ -41127,6 +41161,18 @@ These settings can be used in `backend_settings` for any backend type.
 - **Default**: `false`
 - **Description**: On a terminate order, set every component limit of the backend resource to 0
   instead of deleting it. The account and its data stay on the backend.
+
+### `api_keys_per_resource`
+
+- **Type**: Integer, at least 1
+- **Default**: `2`
+- **Description**: How many API keys a new or restored resource starts with, on a backend that
+  manages resource API keys (Envoy AI Gateway, LiteLLM, Ceph S3). With 1 there is no second key
+  to use while the first is rotated, so rotation interrupts clients.
+  Resources that already exist keep the keys they have. Not used when the offering sets
+  `enable_api_key_provisioning` in Waldur and the backend can create keys on request (Envoy AI
+  Gateway, LiteLLM): those resources start with no keys. An invalid value is logged and the
+  default is used.
 
 ### Home directory settings
 
@@ -44777,13 +44823,14 @@ to keys; the core then skips per-key reporting for that resource. Waldur
 pauses a key once its reported usage reaches the key's limit.
 
 At provisioning, the core asks `generate_resource_keys` for two keys, so one
-keeps working while the other is rotated. It asks for none when the offering
+keeps working while the other is rotated. The `api_keys_per_resource` backend
+setting changes that number. The core asks for none when the offering
 sets `enable_api_key_provisioning` and the backend declares
 `supports_resource_api_key_lifecycle`: users then request keys one at a time
 through `mint_resource_key`. `generate_resource_keys` must therefore accept
 `count=0`. `prune_unknown_resource_keys` runs before it either way. A restored
 resource follows the same rule, and existing resources are never topped up or
-trimmed when the option changes.
+trimmed when the option or the setting changes.
 
 ### `supports_user_homedirs: bool = False`
 
@@ -48536,7 +48583,7 @@ Docker and its configuration kept in Waldur, see the
   not billed
 - **Safety Quota Enforcement**: an ordered ceiling is applied as both a RadosGW
   user quota (the tenant total) and a bucket quota (per bucket)
-- **Credential Management**: two S3 access keys per resource, encrypted in Waldur and
+- **Credential Management**: two S3 access keys per resource by default, encrypted in Waldur and
   managed from the portal (reveal / rotate). The count is fixed at provisioning —
   rotation replaces a key's value in place, so there is no add or revoke
 
@@ -48832,6 +48879,8 @@ backend starts.
 - **`allocation_prefix`**: not used by new resources. Resources from before one
   tenant per resource have uids built from it (`waldur-<slug>`), and keep them;
   see [Resources from before one tenant per resource](#resources-from-before-one-tenant-per-resource)
+- **`api_keys_per_resource`** (optional, default: `2`): access keys a new or restored
+  resource starts with, at least 1. With 1, rotating the key interrupts clients
 - **`default_placement`** (optional): Default placement rule for new users
 - **`default_storage_class`** (optional): Default storage class for new users,
   within `default_placement`, which it requires: RGW applies a storage class only
@@ -49043,7 +49092,7 @@ Storage is billed in **GB-days** — the area under the storage curve over the
 billing period, not a reading taken at report time. Object counts are not billed.
 
 Usage is metered **per resource**, not per key: the series is the S3 user's, so
-the resource's two access keys never enter the calculation and rotating one
+the resource's access keys never enter the calculation and rotating one
 cannot change a bill.
 
 ### Reporting from RGW itself (`rgw_usage`)
@@ -49304,7 +49353,7 @@ the resource.
 
 ### S3 Connection
 
-Credentials are **not** in resource metadata. Each resource owns two S3 access keys, stored
+Credentials are **not** in resource metadata. Each resource owns two S3 access keys by default, stored
 encrypted in Waldur and revealed or rotated per key from the portal (see
 `waldur-mastermind/docs/resource-api-keys.md`). Metadata carries only the non-secret
 connection info, and the S3 endpoint is also published as a resource access endpoint:
@@ -49338,7 +49387,7 @@ Your access key is on the **API keys** tab — click Reveal for the secret.
 The agent mints both halves of each pair, applies them to the S3 user, and only then
 reports them to Waldur — so a stored key is always one RadosGW already accepts. Rotation
 replaces the access key as well as the secret, applying the new pair before dropping the
-old one, so the resource's other key keeps working throughout.
+old one, so the resource's other key, if it has one, keeps working throughout.
 
 **Every credential that works is one Waldur can rotate.** Two things would otherwise
 break that:
@@ -49699,7 +49748,7 @@ Set the top-level `log_level: DEBUG` in the agent configuration.
 2. **User Creation**: Plugin renders the resource's tenant and creates its `root` user there;
    the tenant becomes the backend id
 3. **Quota Application**: ceilings applied as user and bucket quotas
-4. **Key Provisioning**: Two access keys minted, applied, and reported to Waldur encrypted;
+4. **Key Provisioning**: Two access keys (by default) minted, applied, and reported to Waldur encrypted;
    RGW mints none of its own
 5. **Usage Tracking**: storage billed in GB-days per billing period, integrated from
    croit's statistics (`croit_usage`) or accrued from bucket sizes (`rgw_usage`)
@@ -50574,7 +50623,8 @@ entries move between them:
 - **create (order)**: register the resource under the backend id the order processor generates
   (`{allocation_prefix}{resource slug}`) and surface the gateway endpoint on it. The agent then
   generates two keys, adds each as a `<backend_id>-<n>: key` entry to the **active** Secret, and
-  reports it to Waldur. Two, so one key keeps serving while the other is rotated. On an offering
+  reports it to Waldur. Two, so one key keeps serving while the other is rotated; the
+  `api_keys_per_resource` backend setting changes the number. On an offering
   with the `enable_api_key_provisioning` plugin option the resource starts with **no keys**
   instead: users request their own, one at a time (see the per-key lifecycle below), and a
   replacement can be requested before the old key is deleted. A restored resource follows the
@@ -50727,6 +50777,7 @@ offerings:
       apikey_secret: "envoy-ai-gateway-apikeys"   # optional, this is the default
       blocked_secret: null                         # optional, defaults to <apikey_secret>-blocked
       kubeconfig_path: null                        # omit to use in-cluster config
+      api_keys_per_resource: 2                     # optional, keys a new resource starts with
       # --- usage reporting backend (envoy-usage) ---
       api_url: "http://usage-warehouse:9000"
       api_token: null
@@ -54731,7 +54782,8 @@ Turn on `plugin_options.enable_api_key_provisioning` on the Waldur offering and 
 a resource's keys one by one: a manager requests a key (for a person, if they like), gives it
 its own limits and model list, pauses, resumes and deletes it, and Waldur reads each key's
 usage. The plugin carries out each command on the proxy, then acknowledges it to Waldur. An
-offering without the option behaves as before: two keys per resource, reveal and rotate.
+offering without the option behaves as before: two keys per resource (`api_keys_per_resource`),
+reveal and rotate.
 
 | Command | What happens on the proxy |
 |---|---|
@@ -56076,6 +56128,7 @@ block.
 | `verify_ssl` | no | `true` | Verify the proxy's TLS certificate |
 | `timeout` | no | `30` | Per-request timeout in seconds |
 | `resource_backend_id_source` | no | `uuid` | `uuid` or `slug`; see [below](#where-the-backend_id-comes-from) |
+| `api_keys_per_resource` | no | `2` | Keys a new or restored resource starts with, unless keys are managed one by one |
 | `ownership_retention_months` | no | `12` | Months, incl. the current one, a removed member is kept; see [ownership] |
 | `openwebui` | no | — | Chat surface; see [The chat surface](#the-chat-surface-open-webui) |
 
@@ -66169,6 +66222,7 @@ Individual questions with configurable types, ordering, conditional user guidanc
 **Question Types:**
 
 - **Boolean**: Yes/No/N/A responses
+- **Confirmation**: A statement to tick, such as a declaration before submission; only a ticked box counts as answered (see below)
 - **Single Select**: Choose one option from a list
 - **Multi Select**: Choose multiple options from a list
 - **Text Input**: Short text responses
@@ -66196,6 +66250,15 @@ Individual questions with configurable types, ordering, conditional user guidanc
 - Conditional user guidance display
 - Required/optional questions
 - Ordered display
+
+#### CONFIRMATION Question Type
+
+A declaration the respondent ticks. Its text is the question's `description`, and its answer is `true` or `false`.
+
+- Only `true` counts as answered. An unticked box may be saved with a draft, but a required confirmation then stays unanswered: a proposal cannot be submitted, and the question is listed among the unanswered ones. A required BOOLEAN question, by contrast, is answered by "No" too.
+- Conditions, review triggers and guidance on it use the `equals` operator with the value `true` only.
+- A workflow step whose form is required cannot be completed while no contributor has ticked it. A survey summary counts only ticks.
+- It may be a question of a repeating group, ticked once per row.
 
 #### TITLE, INSTRUCTIONS and SECTION Layout Elements
 
@@ -66990,7 +67053,7 @@ The checklist system supports sophisticated conditional logic through two mechan
 All conditional logic supports these operators, with specific question type compatibility:
 
 - `equals` - Exact match
-  - **Compatible with**: NUMBER, DATE, BOOLEAN, FILE, YEAR, RATING, DATETIME, PHONE_NUMBER, EMAIL, URL, COUNTRY question types
+  - **Compatible with**: NUMBER, DATE, BOOLEAN, CONFIRMATION (with `true` only), FILE, YEAR, RATING, DATETIME, PHONE_NUMBER, EMAIL, URL, COUNTRY question types
   - **Example**: Check if boolean answer is `true`, or if file name equals `"document.pdf"`
 
 - `not_equals` - Not equal to
@@ -67016,7 +67079,7 @@ All conditional logic supports these operators, with specific question type comp
   - **Note**: For multi-select and multiple files, checks if none of the selected values are in the condition list
 
 - `not_empty` - Has any answer
-  - **Compatible with**: all question types
+  - **Compatible with**: all question types except CONFIRMATION, whose conditions use `equals` with `true`
   - **Example**: Show a follow-up question once a free-text question has been answered
   - **Note**: Only for question dependencies, not for review triggers or guidance
   - **Note**: Takes no `required_answer_value`; one that is given is stored as `[]`
@@ -75711,6 +75774,7 @@ with `on_negative=cancel`, and passing the last step allocates it.
 | `completer` | Who acts on the step (call manager, offering manager, reviewer, panel member, applicant) |
 | `checklist`, `checklist_required` | Evaluation form for the step, and whether it must be answered |
 | `min_reviewers`, `min_score_threshold` | Completion gates: the step cannot be completed until enough reviews are in and their average reaches the threshold. They never decide on their own |
+| `passing_score_total`, `passing_score_per_criterion` | On an assessment step only: the passing line, below which a proposal is marked for the call team. It blocks and rejects nothing |
 | `blind_review`, `requires_coi_confirmation` | Evaluator isolation and conflict-of-interest attestation |
 | `applicant_visible` | Whether the applicant sees the step |
 | `transition_mode` | `automatic_on_completion` advances to the next step when this one is completed; `manual` waits for a separate advance |
@@ -75949,6 +76013,56 @@ not the proposal's applicant. For everyone else:
 
 `held_decisions_count` counts the round's held decisions; after publication it
 counts only those whose release failed.
+
+### Reopening a contribution
+
+`POST /api/proposal-proposals/{uuid}/reopen_contribution/` hands a submitted
+contribution -- a report, one offering's technical assessment -- back to its
+contributor with a `message` and an optional future `due_at`
+(`workflow_service.reopen_contribution`). For staff and those overseeing the
+call; the applicant team is never told. It is recorded as a
+`ProposalChangeRequest` naming the contribution. Its answers are kept, while its
+outcome, conditions and recommended amounts are cleared.
+
+What happens to the step depends on where the proposal stands:
+
+- **The step is active**: it stays so, and the contribution is due with it
+  unless `due_at` says otherwise.
+- **The step is completed and the proposal still in its stage** (parked for a
+  manual advance, or another step of the stage running): the step becomes active
+  again.
+- **The proposal has moved on**: the step stays completed with its outcome and
+  the proposal stays where it is. The contribution is due after the step's
+  duration, counted from now, unless `due_at` says otherwise.
+
+In the last case the contribution is *being revised*
+(`contributions.being_revised_q`). A later step that reads it as an input lists
+it with `reopening.is_being_revised` and the message, without its comment and
+answers, until it is submitted again. Once every contribution of the step being
+revised is in, the step's outcome is recomputed; a change of it or of the step's
+score is logged as `proposal_step_revised`. No step starts, ends or reopens
+because of it, whatever the new outcome.
+
+It is refused once the allocation decision is made or held, and for applicant
+steps and steps without contributions. A contribution still being
+revised when the proposal is decided goes back to what was submitted, and its
+request is closed as `cancelled` (`contribution_versions.end_revisions`): the
+decision is made on that version.
+
+**The submitted version is kept.** Every reopening first saves a
+`StepContributionVersion`: the answers, outcome, conditions, recommended amounts
+and comment, who submitted them and when. It is never changed afterwards, and the
+files its answers name are kept. No endpoint shows it yet.
+
+**A scientific review** is reopened by the same endpoint, named by `review_uuid`
+in place of `contribution_uuid`. Only that review is reopened. It goes back to
+`in_review` with its scores and comments kept, and its reviewer submits it with
+`POST /api/proposal-reviews/{uuid}/submit/` as before. Unlike other contributions
+it is always due after the step's duration, counted from now, unless `due_at`
+says otherwise, and it is not canceled when that passes. The reviewer and the
+call team read the message, who reopened it and whether it is in again in the
+review's `reopening`; the review keeps its anonymous label. A review without a
+contribution, made outside a review step, is refused.
 
 ### Completing a round
 
@@ -76368,7 +76482,8 @@ profile is read.
 | `total_reviews_completed` | Reviews submitted. |
 | `total_reviews_declined` | Assignments declined, and reviews the reviewer (or staff for them) rejected. |
 | `total_reviews_timeout` | Assignments left unanswered until they expired, and reviews rejected at their deadline. |
-| `average_score_given` | Mean overall score of the submitted reviews, 1–5. |
+| `average_score_given` | Mean overall score of the submitted reviews, in points; null across different scales. |
+| `average_score_given_max` | The highest that mean could be. |
 | `average_review_time_days` | Mean days from a review's creation to its submission. |
 | `last_review_date` | When the reviewer last submitted a review. |
 
@@ -76443,8 +76558,8 @@ Reviews include comprehensive scoring and feedback:
 ```python
 class Review:
     # Overall assessment
-    summary_score: int  # 1-5 (0 until rated)
-    criteria_scores: dict  # criterion UUID -> 1-5, when the step has criteria
+    summary_score: Decimal  # on the call's scale, or a sum; null until rated
+    criteria_scores: dict  # criterion UUID -> score, when the step has criteria
     summary_public_comment: str  # Visible to submitters
     summary_private_comment: str  # Internal use only
 
@@ -76461,16 +76576,52 @@ class Review:
     comment_project_supporting_documentation: str
 ```
 
-Every review is scored on the same 1-5 scale. Score gates (`min_score_threshold`),
+Every review of a call is scored on the call's scale (`review_score_min`,
+`review_score_max`, `review_score_step`; 1-5 in whole points by default). Score gates (`min_score_threshold`),
 score-spread run conditions and the averages across a call compare reviews of
 different steps, so the scale is not configurable per step.
 
 An assessment step can name **criteria** (for example *Excellence*, *Impact*,
-*Quality of implementation*). The reviewer then rates each criterion 1-5, and
+*Quality of implementation*). The reviewer then rates each criterion on the scale, and
 `summary_score` is derived from them: their average weighted by each
 criterion's `weight` (1-100, relative to the step's other criteria), rounded
-half up. A review cannot be submitted until every criterion is rated. Without
+half up to a score of the scale. A review cannot be submitted until every criterion is rated. Without
 criteria the reviewer gives `summary_score` directly.
+
+#### Summing the criteria
+
+`Call.review_score_aggregation` says how criteria make a score: `mean` (the
+default, as above) or `sum`. On a `sum` call:
+
+- a review's `summary_score` is the weighted sum: the number of criteria times
+  the weighted average. With equal weights that is the plain sum. Its maximum is
+  the highest score of the scale times the number of criteria, whatever the
+  weights, so three criteria on 0-5 make a score out of 15. It is kept to two
+  decimals, not rounded to the scale's steps.
+- a review of a step without criteria is given directly, as its single
+  criterion: a score of the scale, up to the scale's maximum.
+- a step scored by the `rating` questions of its form has their sum, averaged
+  over the forms submitted. A sum question on the form only shows the total.
+- `step_score`, score gates, score spreads, reports, reviewer figures, exports
+  and mails read the sum. Percentages place it between the lowest and the
+  highest sum its criteria allow. Reviews summing different numbers of criteria
+  have no common mean in points, only in percent.
+
+The setting is part of the scale: it is locked once the call has a score. The
+workflow checks warn when a form adds rating questions up on a `mean` call.
+
+#### Passing line
+
+An assessment step may set `passing_score_total`, the lowest score it may give,
+and `passing_score_per_criterion`, the lowest score each criterion (or rating
+question) may have. Several reviews are averaged, per criterion too. A proposal
+below either is marked, naming what failed: as `step_score` on the proposal's
+workflow step, as `step_scores` in the round's ranking and its CSV, and in the
+proposal export and the panel sheet. The mark is read by whoever reads step
+scores (`user_can_view_step_scores`): never the applicant, nor an evaluator.
+Nothing is blocked or rejected; `min_score_threshold` remains the gate.
+
+#### Changing criteria
 
 Once a reviewer has scored a step's criteria, or submitted a review in it, the
 criteria and their weights are fixed: they can be reordered, not renamed,
@@ -76529,7 +76680,9 @@ dates, its applicant and organisation, its state and current workflow step, the
 primary science sub-domain, every science field with its share, and the
 requested duration, **one column per requested
 offering component** with the amount asked for, and the review counts, average
-score and individual scores. Rejected reviews — declined, expired or dropped
+score and individual scores. On a call that sums its criteria, or with a passing
+line, it adds the score of each assessment step with its maximum, and what is
+below the passing line. Rejected reviews — declined, expired or dropped
 for a conflict of interest — are left out of the counts, so "assigned" minus
 "submitted" is the number still outstanding. The column set is derived from the call, not from
 the proposals that matched the filters, so every row has the same shape and two
@@ -77211,6 +77364,38 @@ can start from (see below). They see no other form.
   unanswered, would leave forms already sent incomplete. The checklist's `answered_completions_count` and each admin
   question's `has_answers` tell the editor what is locked.
 
+### Reading what an earlier step answered
+
+A question of a step's form can read an answer given before that step
+(`proposal/earlier_answers.py`):
+
+- A condition (`QuestionDependency`) may name a question of the application form
+  or of an earlier step's form. When that step answers once per requested
+  offering, any offering's answer can meet it; a question on another per-offering
+  form reads the same offering's only.
+- `Question.prefill_from` names a question of one of the step's input steps.
+  Whoever fills in the form gets that answer as `prefill`, with the step's name,
+  while the question has none. It is stored only when they save the form.
+
+Only submitted answers that count are read, and only of questions their form
+shows. A later step, a step several people answer, two earlier steps sharing one
+form and, for a pre-fill, a step that is not an input are refused. The call
+checks report a source that stops being readable
+(`form_reads_unreadable_answer`), and warn when an applicant's question follows
+an evaluator's answer (`applicant_question_shows_evaluation`).
+
+Nothing is read before the reading step has started. An applicant step also
+reads nothing still kept from the applicant, such as a step shown at results
+publication: its question stays hidden until then. While changes are requested
+from the applicant, their edits to a submitted form count at once.
+
+When a form is replaced by a copy of itself, the questions that read it read the
+copy. A form that other forms still read is otherwise kept, and the call checks
+name the questions left without a source.
+
+For a condition on another form the API gives `is_met` and the question's UUID,
+without its text, the operator or the expected value.
+
 ### Form templates
 
 An application or step form that no call owns is a form template: calls start
@@ -77225,8 +77410,8 @@ organizers) keeps its templates through `/api/checklists-admin/`:
 - `duplicate` copies a form they read, a call's own form included, into a
   template of their organization. It takes an optional `name` and `customer`;
   without `customer` the copy belongs to the organization of the original. A
-  form with a condition on another form's question is copied by staff only,
-  because the copy would keep depending on that other form.
+  form with a condition or a pre-fill on another form's question is copied by
+  staff only, because the copy would keep depending on that other form.
 - Templates keep different names, because importing a call finds its forms by
   name. A new template whose name the organization or the portal already uses
   gets the organization's name added, and renaming one to such a name is
@@ -80435,6 +80620,7 @@ For TOTAL period components, the system:
 - **Lint code**: `uvx prek run --all-files`
 - **Format code**: `uvx prek run --all-files`
 - **Check code style**: `uvx prek run --all-files`
+- **Check types**: `uv run ty check` (see [Type checking](type-checking.md))
 
 ## Markdown Linting
 
@@ -85646,7 +85832,7 @@ for: orders built outside `orders.services`, transactions and model writes in
 views and serializers, model-signal handlers on `Resource`, `Order` and
 `Offering`, extension mechanisms, imports of marketplace internals from other
 apps, writes to the core models from other apps, cycles between contexts,
-upward ORM reaches, file size, complexity, ty coverage, `CONTEXT.md`
+upward ORM reaches, file size, complexity, files with type errors, `CONTEXT.md`
 files, and views, serializers and filters their own context never uses. Each
 counter's docstring says exactly what it counts.
 
@@ -85760,7 +85946,7 @@ flowchart TD
   under `TYPE_CHECKING`), and give callbacks whose arguments are easy to swap
   (two dates, a year and a month) a `Protocol` with named parameters, called by
   keyword. ty checks each registration against it: keep the hook modules
-  and the modules that fill them in the `Run type checkings` CI job.
+  and the modules that fill them out of ty's baseline.
 
 ## Public interfaces
 
@@ -88428,6 +88614,129 @@ For organisations transitioning from manual SLURM management:
 4. **Dry Run Testing**: Use the staff dry-run feature to validate policy behaviour before enabling enforcement actions
 5. **Gradual Enforcement**: Phase in QoS changes over 2-3 quarters
 6. **User Training**: Educate users about automatic management
+
+---
+
+### Type checking
+<!-- Source: docs/developer-guide/guides/type-checking.md -->
+
+# Type checking
+
+CI checks the whole of `src/` with [ty](https://docs.astral.sh/ty/) in the
+`Run type checkings` job. Run the same check locally; it takes a few seconds:
+
+```bash
+uv run ty check
+```
+
+It reports only new errors. Those that were there when the whole source came
+under the check are recorded in `docs/architecture/ty-baseline.json`.
+
+## When the check fails
+
+Fix the error. Where the code is right and ty cannot see it, prefer an
+annotation or a narrow `cast`. As a last resort, suppress it with the rule named
+and the reason on the line above:
+
+```python
+# The stubs type the argument as an instance; Django takes ids too.
+offering.organization_groups.set(group_ids)  # ty: ignore[invalid-argument-type]
+```
+
+The record identifies an error by its file, its rule and its columns, not by its
+line. Lines may move freely, but a recorded error comes back when its file is
+renamed or its line is indented differently. Fix it then, or, when only moving
+code, record it again as below.
+
+## After fixing recorded errors
+
+Drop them from the record, or it hides the next error of the same shape in that
+file:
+
+```bash
+uv run ty check --update-baseline
+```
+
+The command also records whatever new errors there are, so run `uv run ty check`
+first. In a merge request CI compares the record with the one the branch started
+from and fails when it holds more errors than before:
+
+```bash
+uv run python scripts/check_ty_baseline.py --base origin/develop
+```
+
+A branch that changes `uv.lock` may add to the record, because a new release of
+ty, the stubs or a typed package can report errors in untouched code.
+
+## Resolving a conflict in the record
+
+Do not merge it by hand. During the merge or rebase, take the version from
+`develop`, resolve the other files, and update it:
+
+```bash
+git checkout origin/develop -- docs/architecture/ty-baseline.json
+uv run ty check            # only errors of your own branch may be left; fix them
+uv run ty check --update-baseline
+```
+
+## Django models
+
+A foreign key with a subscript and `null=True` names `None`. Without it ty treats
+the relation as required and reports nothing:
+
+```python
+project = models.ForeignKey["Project | None"](
+    to="structure.Project", null=True, on_delete=models.SET_NULL
+)
+```
+
+ty does not know reverse relations. The model declares those the code uses, for the
+checker only. Leave out a relation from a context the module may not import, and
+suppress the error where such a relation is read:
+
+```python
+class Proposal(models.Model):
+    if TYPE_CHECKING:
+        science_fields: RelatedManager["ProposalScienceField"]
+```
+
+A manager made with `as_manager()` is typed as its queryset, so that ty knows the
+queryset's methods:
+
+```python
+objects = cast("RoundQuerySet", RoundQuerySet.as_manager())
+```
+
+ty does not report a value of the wrong type assigned to a model field.
+
+## Mixins
+
+A mixin that calls methods of the class it is added to names that class as its base,
+for the checker only:
+
+```python
+if TYPE_CHECKING:
+    _ViewSetHost = GenericViewSet
+else:
+    _ViewSetHost = object
+
+class FacetsMixin(_ViewSetHost): ...
+```
+
+## The user of a request
+
+In an `ActionsViewSet`, `self.request.user` is a `core.models.User`, because views
+require sign-in by default. A view that lets anonymous callers in says so, and ty
+then asks for a check before `is_staff` and the like:
+
+```python
+class ScienceDomainViewSet(ActionsViewSet):
+    if TYPE_CHECKING:
+        request: Request  # Anonymous callers may read.
+```
+
+Annotate with `User` from `waldur_core.core.models`, not with the result of
+`get_user_model()`, which ty knows only as Django's `AbstractBaseUser`.
 
 ---
 
@@ -126151,6 +126460,7 @@ first.
 
 | Column | What it counts |
 |--------|----------------|
+| **Sync progress** | How many resources the agent synced lately, and how the sync is doing (see below) |
 | **Not applied** | Resources whose reported QoS disagrees with their pause or downscale |
 | **Not confirmed** | Resources that do not answer the syncs the portal asks for |
 | **Not verifiable** | Paused or downscaled resources that cannot be checked (see below) |
@@ -126158,13 +126468,48 @@ first.
 
 An offering that no agent has registered for shows **No agent registered** under **Agents**.
 
-Expand an offering to list the resources behind its **Not applied** and **Not confirmed**
+Expand an offering to see its sync in detail and to list the resources behind its **Not applied** and **Not confirmed**
 counts, oldest sync first: the resource with its backend ID, project and organization, the
 problem, and when the agent last synced it. Point at the info icon beside the problem to read
 the reason in words. The resource name opens the resource. Not-verifiable resources are only
 counted, not listed.
 
 Only resources in the OK or Erred state are checked.
+
+## Sync progress
+
+The portal asks the agents of an offering to sync each resource about once an hour, so that
+whatever a lost message left undone is put right. Every 10 minutes it asks about up to 50
+resources of the offering whose last sync is over an hour old.
+
+The bar shows how many of the offering's resources were synced or created within the last
+two hours. The status beside it sums it up:
+
+- **Up to date**: every resource was synced or created within the last two hours.
+- **Behind**: some resources had no sync for over two hours. Either the agent does not keep
+  up, or it does not confirm those resources: after a day they are listed under **Not
+  confirmed**. An offering with many hundreds of resources can also be behind because one
+  round takes longer than two hours.
+- **Stalled**: the agent synced none of the resources it was asked about for over two hours.
+  Check that the agent runs, its log and its connection to the message queue. Where the
+  offering has only a few resources, check that their accounts still exist on the backend.
+  An offering whose agent has just been connected can read as stalled until its first sync.
+  A stalled offering is listed among those with a problem.
+- **Not served**: the portal reaches no agent of the offering that syncs resources on request,
+  for example because its agents only poll. This is not a problem in itself.
+
+Refresh the table to see the current numbers. Expand the offering for more detail:
+
+| Field | Meaning |
+|-------|---------|
+| **Synced in the last hour** | A low number beside a high **Asked, not confirmed** means that the agent loses requests or is slow |
+| **Asked, not confirmed** | Resources the agent was asked about and has not synced since |
+| **To be asked next** | Resources whose turn has come |
+| **Last request** | When the portal last asked about a resource |
+| **Last sync** | When the agent last synced a resource the portal had asked about at some time |
+
+Agents older than 1.0.8rc7 lose the requests waiting behind a slow sync, and so stay behind.
+Upgrade them.
 
 ## The other tabs
 
@@ -126302,7 +126647,7 @@ waldur check_site_agent_delivery --offering <offering UUID>
 
 Through the API:
 
-- `GET /api/marketplace-site-agent-delivery-health/` — the counts and agents per offering;
+- `GET /api/marketplace-site-agent-delivery-health/` — the counts, sync progress and agents per offering;
   `offering_uuid` narrows it to one offering.
 - `GET /api/marketplace-site-agent-delivery-health/resources/` — the affected resources with
   their reason, paginated; `offering_uuid` and `problem` (`flags_not_applied` or
@@ -143104,6 +143449,7 @@ introducing `SUBSCRIBE_*` permissions that would have to be kept in sync.
 - proposal_run_closed
 - proposal_run_opened
 - proposal_step_completed
+- proposal_step_revised
 - proposal_step_skipped
 - proposal_step_started
 - proposal_step_withdrawn
@@ -152935,6 +153281,8 @@ The actions are `create_personal_access_token` (create and rotate) and `widen_pe
 
 A user who signs in only through an identity provider has no password or passkey to re-authenticate with: their account was registered through the provider, has no passkey, and either has no usable password or local sign-in (`LOCAL_SIGNIN`) is disabled. Until re-authentication through the identity provider exists, `create_personal_access_token` is waived for them — creating, rotating, and (for staff) creating a dedicated agent user go through without a grant, and each is recorded as a `reauthentication_waived` event. A token carrying `STAFF.ACCESS` or `SUPPORT.ACCESS` is never created or rotated under the waiver, so a stolen session cannot turn into a long-lived global credential; such users create a dedicated agent user instead. Widening a token's networks is not waived.
 
+Staff who sign in only through an identity provider are an exception while `REAUTHENTICATION_ENFORCED_FOR_IDP_STAFF` is off, which is the default: every guarded change is waived for them, including tokens carrying `STAFF.ACCESS` or `SUPPORT.ACCESS`, widening a token's networks and setting a user's password. Each is still recorded as `reauthentication_waived`. Turn the setting on to hold them to the rules above (it is a `WALDUR_CORE` deployment setting, so staff cannot turn it off from the portal). The exception does not apply under `PASSKEY_ENFORCED_FOR_STAFF`. A stolen session of any staff member can reach it, as staff can impersonate such an account and read its API token.
+
 The waiver is a known gap until re-authentication through the identity provider exists: for such a staff user, whoever holds their session can, without a grant, create a dedicated agent user for many offerings, add offerings to an agent token (`add_target`) and rotate an agent token to obtain its secret. That token has no global scope, but it holds the offering manager's rights (orders, usage, resource state) on every offering it serves and lives up to its expiry. Enforce passkeys for staff (`PASSKEY_ENFORCED_FOR_STAFF`) on deployments where that matters: under enforcement none of these actions is available without a passkey-verified session. The waiver never applies to impersonation or delegated credentials, which are refused first, nor to a local account or one that has, or had, a passkey.
 
 ### Revealing resource API keys
@@ -159420,7 +159768,7 @@ below. The agent-side mechanics build on the
 
 ## Overview
 
-- A resource owns **multiple** API keys, each independently revealed and
+- A resource can own **multiple** API keys, each independently revealed and
   rotated from the portal.
 - **Zero-downtime rotation**: rotating one key never disturbs the others, so
   consumers on a different key keep working.
@@ -159461,26 +159809,29 @@ agent.
 
 **Keys are shared by default, personal when assigned.** Two keys are provisioned
 by default — two independent keys are what make rotation zero-downtime, and they
-model the operator reality of primary/standby credentials. On a team-shared
-inference offering that is not enough: usage cannot be attributed to a person, a
-single key cannot be limited, and a leaked key can only be rotated. So a key may
-carry an **assignee**, and then only that person can reveal it. Staff and
-support are no exception: a revealed key is a working credential that spends
-against its holder's limit, so neither reads one directly, and a reveal while
-impersonating a user is refused. Signed in with the API token or a session, a
-reveal also needs step-up re-authentication (see [Revealing a key needs
+model the operator reality of primary/standby credentials. The agent's
+`api_keys_per_resource` backend setting changes the number for new and restored
+resources. On a team-shared inference offering that is not enough: usage cannot
+be attributed to a person, a single key cannot be limited, and a leaked key can
+only be rotated. So a key may carry an **assignee**, and then only that person
+can reveal it. Staff and support are no exception: a revealed key is a working
+credential that spends against its holder's limit, so neither reads one
+directly, and a reveal while impersonating a user is refused. Signed in with the
+API token or a session, a reveal also needs step-up re-authentication (see
+[Revealing a key needs
 re-authentication](#revealing-a-key-needs-re-authentication)).
 
 **A resource under per-key management starts with no keys.** Where the offering
 manages keys one by one (`enable_api_key_provisioning`, below) and the agent's
 backend can mint a key on request, the agent provisions none. A key can be
-requested at any time there, so a replacement is created, clients move to it, and
-the old key is deleted. The default pair would only be two shared keys with no
-assignee and no limits, which everyone holding `RESOURCE.REVEAL_API_KEY` on the
-resource's project or organization can reveal. Its users request their own keys instead. A restored
-resource follows the same rule. Its key rows were deleted when it terminated, so
-it comes back with none. Existing resources keep the keys they have when the option is turned
-on or off. Wherever either condition does not hold, the pair stays, as on a
+requested at any time there, so a replacement is created, clients move to it,
+and the old key is deleted. The default pair would only be two shared keys with
+no assignee and no limits, which everyone holding `RESOURCE.REVEAL_API_KEY` on
+the resource's project or organization can reveal. Its users request their own
+keys instead. A restored resource follows the same rule. Its key rows were
+deleted when it terminated, so it comes back with none. Existing resources keep
+the keys they have when the option is turned on or off. Wherever either
+condition does not hold, the agent provisions its configured number, as on a
 backend without per-key commands such as ceph-s3. The agent decides this, so
 Waldur's API and models are unchanged.
 
@@ -159841,7 +160192,7 @@ sequenceDiagram
     participant A as Site agent
     participant B as Backend Secret
 
-    Note over M,B: Create (2 keys)
+    Note over M,B: Create (2 keys by default)
     W->>Q: provision event
     Q->>A: event
     A->>A: generate key-1, key-2
@@ -159871,7 +160222,9 @@ sequenceDiagram
 
 Rotation never touches the other keys, so a consumer authenticating with a
 sibling key keeps working throughout — that is what makes it zero-downtime, and
-why two keys are provisioned where keys are not managed one by one.
+why two keys are provisioned by default where keys are not managed one by one.
+With `api_keys_per_resource` set to 1 there is no sibling key, so a rotation
+interrupts consumers.
 
 Commands (observable type `resource_api_key_rotation` — the name predates the
 other commands and agents subscribe to it by name) carry a **slim** payload:
