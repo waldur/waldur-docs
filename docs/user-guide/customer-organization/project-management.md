@@ -28,6 +28,28 @@ a new project:
 !!! note
     Your Waldur administrator may enforce a project name convention (for example, a maximum length). If the name you enter does not meet the requirement, the form shows an error and the project is not created. See [Project name restrictions](../staff-users/project-name-restrictions.md).
 
+## Find a project
+
+Two lists show projects: **Projects** in the sidebar lists every project you can see, across
+organizations, and an organization's **Projects** tab lists that organization's projects. Both
+search by name, slug or UUID, and both offer the same filters:
+
+- **Team member** - projects where the selected person holds a role.
+- **Role** - narrows **Team member** to one role. Used on its own, it finds the projects where
+  anyone holds that role, for example every project that has a manager.
+- **Description** - projects whose description contains the text.
+- **Staff notes** - projects whose staff notes contain the text. Only staff and support users see
+  this filter, as only they can read staff notes.
+- **Organization** - on the sidebar's **Projects** list only, to combine with the filters above.
+
+Person and role filters search only the teams you may see. A role you hold yourself is always
+found.
+
+The **Team** column lists each member with their roles, for example
+`Mari Tamm (Project manager)`. Up to three people are named; **+N more** opens the project's
+**Team** tab with everyone. A dash means the project has no members, and **Not visible to you**
+means you may see the project but not its team. The column is included in the export.
+
 ## Change a project's details
 
 To change the project's details later, or to set those the creation dialog did not ask for, open
