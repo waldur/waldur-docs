@@ -137,9 +137,9 @@ usage, `components` is null and `restricted_fields` lists `components`.
 ### `explain_resource_paused_reason`
 
 Explains why a resource is paused: a cost policy, SLURM usage over its grace limit,
-another policy such as an organization's, a reached usage limit, the project's grace
-period, or a manual pause. It also says when the resource is not paused, and when its
-project has ended although the resource is not paused.
+another policy such as an organization's, a reached usage limit, a passed end date of the
+project or of the resource itself, or a manual pause. It also says when the resource is
+not paused, and when its project has ended although the resource is not paused.
 
 | Input | Type | Description |
 |-------|------|-------------|
