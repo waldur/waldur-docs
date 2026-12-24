@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-24T03:04:38.219362Z
+Generated: 2026-12-24T07:34:31.344044Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -12759,10 +12759,6 @@ Re-apply the last SCIM payload SRAM pushed for every group, e.g. after upgrading
 
 Check status of Waldur MasterMind configured services
 
-## switching_backend_server
-
-Backend data update if a server was switched.
-
 ## sync_arrow_resources
 
 Sync Arrow IAAS subscriptions to Waldur Resources
@@ -21128,7 +21124,7 @@ Notification about project cost exceeded limit. The recipients are all customer 
 ```txt
 
     Hello!
-    {{ scope_class }} {{ scope_name }} ({{ scope_url }}) cost has exceeded the limit of {{ limit }}.
+    {{ scope_class }} {{ scope_name }} ({{ scope_url }}) cost has exceeded the limit{% if limit is not None %} of {{ limit }}{% endif %}.
 
 ```
 
@@ -21146,7 +21142,7 @@ Notification about project cost exceeded limit. The recipients are all customer 
         Hello!
     </p>
     <p>
-        {{ scope_class }} <a href='{{ scope_url }}'>{{ scope_name }}</a> cost has exceeded the limit of {{ limit }}.
+        {{ scope_class }} <a href='{{ scope_url }}'>{{ scope_name }}</a> cost has exceeded the limit{% if limit is not None %} of {{ limit }}{% endif %}.
     </p>
     </body>
     </html>
@@ -82626,6 +82622,27 @@ matches ≥2 rows and accepts any outer `ORDER BY` (including `Meta.ordering` on
 non-unique column such as `-created`), so treat it as a guardrail rather than a
 formal proof of deadlock freedom.
 
+## N+1 queries
+
+Every pytest run watches the list serializers
+(`waldur_core.core.tests.query_guardrails`). A test fails when serializing a list
+runs the same `SELECT` again for a second row, unless the query is listed in
+`src/waldur_core/core/tests/n_plus_one_baseline.txt`, which holds those that were
+there when the check was introduced.
+
+When a test fails on it:
+
+- If your change added the query, preload the relation in the view's queryset with
+  `select_related` or `prefetch_related`.
+- If the query was there before and your test is only the first to list two rows, add
+  the line the failure prints to the baseline, keeping the file sorted.
+- When you fix a known query, remove its line, so that it cannot come back.
+
+The check sees only what the test data shows: a list needs at least two rows that
+both run the query. Queries repeated outside a list serializer, such as in a loop in
+a view, are not found. To list every query found, known or not, run
+`pytest --n-plus-one=report`; `--n-plus-one=off` turns the check off.
+
 ## Running tests
 
 In order to run unit tests for specific module please execute the following command.
@@ -116346,9 +116363,10 @@ usage, `components` is null and `restricted_fields` lists `components`.
 
 ### `explain_resource_paused_reason`
 
-Explains why a resource is paused: a cost policy, SLURM usage over its grace limit, the
-project's grace period, or a manual pause. It also says when the resource is not paused,
-and when its project has ended although the resource is not paused.
+Explains why a resource is paused: a cost policy, SLURM usage over its grace limit,
+another policy such as an organization's, a reached usage limit, the project's grace
+period, or a manual pause. It also says when the resource is not paused, and when its
+project has ended although the resource is not paused.
 
 | Input | Type | Description |
 |-------|------|-------------|
@@ -116357,7 +116375,8 @@ and when its project has ended although the resource is not paused.
 | `project_name` | string | Tells resources with the same name apart. |
 
 **Returns** `resource`, `project` with its end date and grace period, `primary_cause`,
-and the numbers behind it in `attribution` and `policy_details`.
+and the numbers behind it in `attribution` and `policy_details`. For a usage limit that
+resets at a known time, it also returns `usage_limit_resumes_at`.
 
 ## Orders
 
@@ -143564,6 +143583,7 @@ introducing `SUBSCRIBE_*` permissions that would have to be kept in sync.
 - marketplace_resource_update_limits_succeeded
 - marketplace_resource_update_requested
 - marketplace_resource_update_succeeded
+- policy_action_unsupported
 - request_downscaling
 - request_pausing
 - request_slurm_resource_downscaling
