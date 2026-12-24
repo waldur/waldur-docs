@@ -28,6 +28,16 @@ a new project:
 !!! note
     Your Waldur administrator may enforce a project name convention (for example, a maximum length). If the name you enter does not meet the requirement, the form shows an error and the project is not created. See [Project name restrictions](../staff-users/project-name-restrictions.md).
 
+## Find a project
+
+Open **Projects** in the sidebar, or an organization's **Projects** tab. Search matches the project
+name, slug or UUID. The filter offers **User** (projects where the person has a role), **Role** (that
+role only; on its own, projects where anyone has it), **Description** and **Organization** (sidebar
+list only). Staff and support also see **Staff notes**.
+
+The **Members** column shows how many people are in each project. Expand a row and open **Team** to
+see who they are and their roles.
+
 ## Change a project's details
 
 To change the project's details later, or to set those the creation dialog did not ask for, open
