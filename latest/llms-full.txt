@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-24T07:34:31.344044Z
+Generated: 2026-12-24T07:59:38.954034Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -11039,7 +11039,7 @@ List open project and customer service accounts whose username is invalid or sha
 
 ## check_site_agent_delivery
 
-List what site agents did not carry out: resources whose reported QoS disagrees with their pause or downscale, resources that never confirm the syncs asked of them, and outdated or silent agents. Read-only. Exits 1 when anything is found.
+List what site agents did not carry out: resources whose reported QoS disagrees with their pause or downscale, resources that never confirm the syncs asked of them, offerings whose resync is stalled, and outdated or silent agents. Read-only. Exits 1 when anything is found.
 
 ```bash
 
@@ -24651,7 +24651,7 @@ Sent when a call's workflow notification rule fires: a workflow step started, co
     {% for request in submitted_requests %}- {{ request.step_name }}: {{ request.unlocked_parts|join:", " }}
     {% endfor %}The steps are back with you.{% else %}The changes requested at the "{{ step_name }}" step have been submitted for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %}.{% for request in submitted_requests %} Parts that were open for changes: {{ request.unlocked_parts|join:", " }}.{% endfor %} The step is back with you.{% endif %}
     {% elif trigger == "changes_lapsed" %}The changes requested at the "{{ step_name }}" step to {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} were not submitted by their due date. The step is back with you.
-    {% elif trigger == "contribution_reopened" %}Your contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been reopened. Please revise and submit it again.{% if message %}
+    {% elif trigger == "contribution_reopened" %}Your contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been reopened. Please revise and submit it again{% if due_at %} by {{ due_at|datetime_tz }}{% endif %}.{% if message %}
 
     {{ message }}{% endif %}
     {% elif trigger == "contribution_submitted" %}A contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been submitted.{% if counts %} {{ counts.submitted }} of {{ counts.expected }} submitted so far.{% endif %}
@@ -24707,7 +24707,7 @@ Sent when a call's workflow notification rule fires: a workflow step started, co
         {% elif trigger == "changes_lapsed" %}
             The changes requested at the "{{ step_name }}" step to {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} were not submitted by their due date. The step is back with you.
         {% elif trigger == "contribution_reopened" %}
-            Your contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been reopened. Please revise and submit it again.
+            Your contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been reopened. Please revise and submit it again{% if due_at %} by {{ due_at|datetime_tz }}{% endif %}.
             {% if message %}<br><br>{{ message|linebreaksbr }}{% endif %}
         {% elif trigger == "contribution_submitted" %}
             A contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been submitted.{% if counts %} {{ counts.submitted }} of {{ counts.expected }} submitted so far.{% endif %}
@@ -25679,7 +25679,7 @@ td:nth-child(4) {
 | `delete-stale-user-revisions` | `waldur_core.delete_stale_user_revisions` | Cron: `0 3 * * * (m/h/dM/MY/d)` | Prune reversion history for users.<br><br>Every audited change to a user opens a revision, and federated deployments<br>sync users on every login, so core.User is the fastest-growing versioned<br>table. USER_REVISION_KEEP_MINIMUM guarantees each user keeps a usable trail<br>however old it is: without it, a quiet account would eventually lose its<br>history entirely.<br><br>Note that a revision is deleted whole, taking every version it holds with<br>it. Revisions written by the per-user signal handler hold exactly one user,<br>but an admin bulk action writes one revision covering all users it touched -<br>those are pruned together, which is fine as they share an age. |
 | `expire-feedback-requests` | `waldur_mastermind.feedback.expire_requests` | 1 hour | No description available |
 | `expire-stale-verifications` | `waldur_core.onboarding.expire_stale_verifications` | 1 hour | This task runs hourly to check for verifications that have passed their<br>expiration date while still in PENDING or ESCALATED status. |
-| `expired-reviews-should-be-cancelled` | `waldur_mastermind.proposal.expired_reviews_should_be_cancelled` | 1 hour | Cancel reviews past their deadline (``Review.review_end_date``): the<br>deadline of the step they contribute to, else the round's review<br>duration. |
+| `expired-reviews-should-be-cancelled` | `waldur_mastermind.proposal.expired_reviews_should_be_cancelled` | 1 hour | Cancel reviews past their deadline (``Review.review_end_date``): the<br>deadline of the step they contribute to, else the round's review<br>duration. One reopened for its reviewer stays open past its date: it was<br>submitted, and cancelling it would lose that. |
 | `infosystem-check-dr-gate-timeouts` | `waldur_mastermind.infosystem.check_dr_gate_timeouts` | 5 minutes | Fail each recovery that waited at a gate past the gate's timeout,<br>with reason input-timeout. |
 | `infosystem-check-dr-rpo` | `waldur_mastermind.infosystem.check_dr_rpo` | 1 hour | Report each infosystem whose newest DR package is older than its<br>RPO, once per breach, and its end. |
 | `infosystem-fail-stale-dr-operations` | `waldur_mastermind.infosystem.fail_stale_dr_operations` | 1 hour | Fail the DR operations whose DR service fell silent long ago. |
@@ -31516,7 +31516,7 @@ This is an automated message from the {{ site_name }}. Please do not reply to th
     {% elif trigger == "changes_lapsed" %}
         The changes requested at the "{{ step_name }}" step to {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} were not submitted by their due date. The step is back with you.
     {% elif trigger == "contribution_reopened" %}
-        Your contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been reopened. Please revise and submit it again.
+        Your contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been reopened. Please revise and submit it again{% if due_at %} by {{ due_at|datetime_tz }}{% endif %}.
         {% if message %}<br><br>{{ message|linebreaksbr }}{% endif %}
     {% elif trigger == "contribution_submitted" %}
         A contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been submitted.{% if counts %} {{ counts.submitted }} of {{ counts.expected }} submitted so far.{% endif %}
@@ -32227,7 +32227,7 @@ You may now edit: {{ unlocked_parts|join:", " }}.{% endif %}{% if due_at %} Plea
 {% for request in submitted_requests %}- {{ request.step_name }}: {{ request.unlocked_parts|join:", " }}
 {% endfor %}The steps are back with you.{% else %}The changes requested at the "{{ step_name }}" step have been submitted for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %}.{% for request in submitted_requests %} Parts that were open for changes: {{ request.unlocked_parts|join:", " }}.{% endfor %} The step is back with you.{% endif %}
 {% elif trigger == "changes_lapsed" %}The changes requested at the "{{ step_name }}" step to {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} were not submitted by their due date. The step is back with you.
-{% elif trigger == "contribution_reopened" %}Your contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been reopened. Please revise and submit it again.{% if message %}
+{% elif trigger == "contribution_reopened" %}Your contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been reopened. Please revise and submit it again{% if due_at %} by {{ due_at|datetime_tz }}{% endif %}.{% if message %}
 
 {{ message }}{% endif %}
 {% elif trigger == "contribution_submitted" %}A contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been submitted.{% if counts %} {{ counts.submitted }} of {{ counts.expected }} submitted so far.{% endif %}
@@ -116364,9 +116364,9 @@ usage, `components` is null and `restricted_fields` lists `components`.
 ### `explain_resource_paused_reason`
 
 Explains why a resource is paused: a cost policy, SLURM usage over its grace limit,
-another policy such as an organization's, a reached usage limit, the project's grace
-period, or a manual pause. It also says when the resource is not paused, and when its
-project has ended although the resource is not paused.
+another policy such as an organization's, a reached usage limit, a passed end date of the
+project or of the resource itself, or a manual pause. It also says when the resource is
+not paused, and when its project has ended although the resource is not paused.
 
 | Input | Type | Description |
 |-------|------|-------------|
@@ -144636,6 +144636,9 @@ td:nth-child(4) {
 | `revoke_oauth_tokens_on_deactivation` | `Django Signal (post_save)` | `core.User` | Delete a user's OAuth sessions when the user is deactivated. |
 | `revoke_roles_on_environment_deletion` | `Django Signal (pre_delete)` | `infosystem.InfosystemEnvironment` | Revoke the roles of the infosystem's team before it is deleted: a |
 | `revoke_roles_on_offering_deletion` | `Django Signal (pre_delete)` | `marketplace.Offering` | Revoke active user roles bound to an offering before it is deleted. |
+| `revoke_roles_on_scope_deletion` | `Django Signal (pre_delete)` | `proposal.Call` | Revoke the roles held on a call, round or proposal before it is |
+| `revoke_roles_on_scope_deletion` | `Django Signal (pre_delete)` | `proposal.Round` | Revoke the roles held on a call, round or proposal before it is |
+| `revoke_roles_on_scope_deletion` | `Django Signal (pre_delete)` | `proposal.Proposal` | Revoke the roles held on a call, round or proposal before it is |
 | `run_reset_actions_upon_cost_policy_deletion` | `Django Signal (post_delete)` | `policy.ProjectEstimatedCostPolicy` | Execute reset actions when a project or organisation policy is deleted. |
 | `run_reset_actions_upon_cost_policy_deletion` | `Django Signal (post_delete)` | `policy.CustomerEstimatedCostPolicy` | Execute reset actions when a project or organisation policy is deleted. |
 | `run_reset_actions_upon_cost_policy_deletion` | `Django Signal (post_delete)` | `policy.CustomerComponentUsagePolicy` | Execute reset actions when a project or organisation policy is deleted. |
@@ -144842,7 +144845,7 @@ td:nth-child(4) {
 
 ## Summary
 
-Total unique handlers found: 743
+Total unique handlers found: 746
 
 - **waldur_auth_saml2**: 1 handlers
 - **waldur_auth_social**: 2 handlers
@@ -144850,7 +144853,7 @@ Total unique handlers found: 743
 - **waldur_core**: 333 handlers
 - **waldur_freeipa**: 13 handlers
 - **waldur_lexis**: 1 handlers
-- **waldur_mastermind**: 342 handlers
+- **waldur_mastermind**: 345 handlers
 - **waldur_openportal**: 10 handlers
 - **waldur_openstack**: 20 handlers
 - **waldur_openstack_replication**: 1 handlers
@@ -146761,7 +146764,6 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`ExportMixin`](#exportmixin) | `waldur_core.core.tests.test_access` | No description available |
 | [`BackfillMixin`](#backfillmixin) | `waldur_core.core.tests.test_email_changed_at_migration` | No description available |
 | [`ActionMethodMixin`](#actionmethodmixin) | `waldur_core.core.views` | Implements helper methods for viewset when use separate nested endpoints for... |
-| [`CheckExtensionMixin`](#checkextensionmixin) | `waldur_core.core.views` | Raise exception if extension is disabled |
 | [`ConstanceCheckExtensionMixin`](#constancecheckextensionmixin) | `waldur_core.core.views` | Raise exception if extension is disabled |
 | [`CreateReversionMixin`](#createreversionmixin) | `waldur_core.core.views` | Mixin to automatically create revision tracking for create operations |
 | [`HistoryViewSetMixin`](#historyviewsetmixin) | `waldur_core.core.views` | Mixin that adds version history endpoints to ViewSets |
@@ -146896,6 +146898,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`OfferingPolicySerializerMixin`](#offeringpolicyserializermixin) | `waldur_mastermind.policy.serializers` | This mixin provides several extensions to stock Serializer class:  1 |
 | [`SlurmFlagTestMixin`](#slurmflagtestmixin) | `waldur_mastermind.policy.tests.test_slurm_flag_keepers` | A resource on an offering that pauses and downscales, with SLURM usage per... |
 | [`CoverageTestMixin`](#coveragetestmixin) | `waldur_mastermind.policy.tests.test_slurm_policy_paths_coverage` | An offering whose SLURM policy names one group: ``covered`` belongs to... |
+| [`PolicyScopeMixin`](#policyscopemixin) | `waldur_mastermind.policy.tests.test_unsupported_resources` | No description available |
 | [`PolicyEventsMixin`](#policyeventsmixin) | `waldur_mastermind.policy.views` | Log policy changes made through the API |
 | [`AllocationOrderFieldsMixin`](#allocationorderfieldsmixin) | `waldur_mastermind.proposal.serializers` | How the order that provisions an allocated item went |
 | [`CallNotArchivedCreateMixin`](#callnotarchivedcreatemixin) | `waldur_mastermind.proposal.serializers` | Provide the ``validate_call_not_archived`` hook used by ``ActionMethodMixin |
@@ -146934,6 +146937,8 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`EvaluatorRoleTestMixin`](#evaluatorroletestmixin) | `waldur_mastermind.proposal.tests.test_proposal_roles` | A call with a rapporteur role, picked from its panel members in... |
 | [`ProposalTeamMixin`](#proposalteammixin) | `waldur_mastermind.proposal.tests.test_proposal_team` | No description available |
 | [`RapporteurStepMixin`](#rapporteurstepmixin) | `waldur_mastermind.proposal.tests.test_rapporteur_picking` | The physics proposal waits at the rapporteur assignment, picked by the... |
+| [`ReopenMixin`](#reopenmixin) | `waldur_mastermind.proposal.tests.test_reopen_completed_step` | No description available |
+| [`ReopenReviewMixin`](#reopenreviewmixin) | `waldur_mastermind.proposal.tests.test_reopen_review` | No description available |
 | [`ApplicantFormMixin`](#applicantformmixin) | `waldur_mastermind.proposal.tests.test_repeating_group` | No description available |
 | [`RoundsTestMixin`](#roundstestmixin) | `waldur_mastermind.proposal.tests.test_requested_offering_rounds` | A call with an open round and a later one, an accepted offering and a draft... |
 | [`DeclineReasonTestMixin`](#declinereasontestmixin) | `waldur_mastermind.proposal.tests.test_review_decline_reason` | No description available |
@@ -147975,14 +147980,6 @@ return self.action_detail_method(
 ```
 
 offering_detail_serializer_class = serializers.RequestedOfferingSerializer
-
-### CheckExtensionMixin
-
-**Module:** `waldur_core.core.views`
-
-**Description:**
-
-Raise exception if extension is disabled
 
 ### ConstanceCheckExtensionMixin
 
@@ -149466,6 +149463,12 @@ An offering whose SLURM policy names one group: ``covered`` belongs to an
 organisation in it, ``uncovered`` to one outside. Usage is set per resource
 with ``self.usage``.
 
+### PolicyScopeMixin
+
+**Module:** `waldur_mastermind.policy.tests.test_unsupported_resources`
+
+**Description:** No description available.
+
 ### PolicyEventsMixin
 
 **Module:** `waldur_mastermind.policy.views`
@@ -149803,6 +149806,20 @@ The physics proposal waits at the rapporteur assignment, picked by
 the physics panel's chair.
 
 **Base classes:** `PanelsTestMixin`
+
+### ReopenMixin
+
+**Module:** `waldur_mastermind.proposal.tests.test_reopen_completed_step`
+
+**Description:** No description available.
+
+### ReopenReviewMixin
+
+**Module:** `waldur_mastermind.proposal.tests.test_reopen_review`
+
+**Description:** No description available.
+
+**Base classes:** `StepInputsTestMixin`
 
 ### ApplicantFormMixin
 
