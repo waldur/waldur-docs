@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-24T12:19:28.676913Z
+Generated: 2026-12-24T17:20:26.306255Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -45500,7 +45500,7 @@ When implementing a new backend plugin with an LLM, follow these steps in order:
 8. **Register entry points**: Add to `pyproject.toml`.
 9. **Test integration**: Install with `uv sync --all-packages` and run
    `waldur_site_diagnostics`.
-10. **Verify**: Run `uv run pytest` and `uvx prek run --all-files`.
+10. **Verify**: Run `uv run pytest`, `uvx prek run --all-files` and `uv run ty check`.
 
 ### Files to study
 
@@ -47405,6 +47405,88 @@ You would need additional agent instances or a multi-mode configuration with dif
 
 ---
 
+### Type checking
+<!-- Source: docs/admin-guide/providers/site-agent/docs/type-checking.md -->
+
+# Type checking
+
+CI checks the core, the plugins and `scripts/` with [ty](https://docs.astral.sh/ty/)
+in the `Run type checks` job. Run the same check locally; it takes a second:
+
+```bash
+uv sync --all-packages
+uv run ty check
+```
+
+ty reads the types of the installed packages. `waldur-api-client` is one of them,
+so the calls to Waldur's REST API and the STOMP message handlers are checked
+against the client version pinned in `pyproject.toml`. The code is checked for
+Python 3.10, the oldest supported version, whatever interpreter runs the check.
+
+The check reports only new errors. Those that were there when ty replaced mypy
+are recorded in `ty-baseline.json`.
+
+## When the check fails
+
+Fix the error. Where the code is right and ty cannot see it, prefer an
+annotation or a narrow `cast`. As a last resort, suppress it with the rule named
+and the reason on the line above:
+
+```python
+# The backend is built with this client only.
+client: RadosGWClient = self.client  # ty: ignore[invalid-assignment]
+```
+
+A mypy-style `# type: ignore[code]` does nothing.
+
+The record identifies an error by its file, its rule and its columns, not by its
+line. Lines may move freely, but a recorded error comes back when its file is
+renamed or its line is indented differently. Fix it then, or, when only moving
+code, record it again as below.
+
+## Fields the API may leave out
+
+Most fields of the API client's response models are typed `Unset | T`, because a
+request with `field=` returns only the fields it names. A missing field is
+`UNSET`: it is falsy, `UNSET.hex` raises `AttributeError`, and in an f-string it
+becomes `<waldur_api_client.types.Unset object at ...>` without an error. Check a
+field before using it. Many of the recorded errors are of this kind.
+
+## After fixing recorded errors
+
+Drop them from the record, or it hides the next error of the same shape in that
+file:
+
+```bash
+uv run ty check --update-baseline
+```
+
+The command also records whatever new errors there are, so run `uv run ty check`
+first. In a merge request CI compares the record with the one the branch started
+from and fails when it holds more errors than before:
+
+```bash
+uv run python scripts/check_ty_baseline.py --base origin/main
+```
+
+A branch that changes `uv.lock` may add to the record, because a new release of
+ty or of a typed package can report errors in untouched code. After bumping
+`waldur-api-client`, read the new errors before recording them: they show where
+the API changed under the agent.
+
+## Resolving a conflict in the record
+
+Do not merge it by hand. During the merge or rebase, take the version from
+`main`, resolve the other files, and update it:
+
+```bash
+git checkout origin/main -- ty-baseline.json
+uv run ty check            # only errors of your own branch may be left; fix them
+uv run ty check --update-baseline
+```
+
+---
+
 ### Upgrading Waldur Site Agent
 <!-- Source: docs/admin-guide/providers/site-agent/docs/upgrading.md -->
 
@@ -48241,6 +48323,7 @@ For operators deploying the agent:
 For contributors:
 
 - [Architecture & Plugin Development](docs/architecture.md)
+- [Type checking](docs/type-checking.md)
 - [Releasing Guide](docs/releasing.md)
 
 ## Plugins
@@ -58502,9 +58585,9 @@ reset password, and clean up.
 uvx prek run ruff --all-files
 
 # Type checking
-uvx prek run mypy --all-files
+uv run ty check
 
-# All checks
+# All pre-commit checks
 uvx prek run --all-files
 ```
 
@@ -75853,11 +75936,35 @@ On a step assessed per requested offering, each offering has one contribution
 of its own, filled by its team. An offering may hold further assessments, one
 per person, marked `is_additional`. They are shown and exported beside the
 offering's own, under the name of whoever wrote them where the viewer may know
-it, and belong to their author alone. They do not count towards the step: its
+it, and belong to their author alone. They arrive by import
+(`import_structure` reads `is_additional` on a contribution, together with its
+offering and contributor), or, on a step with `allows_additional_assessments`
+(off by default), from any member of the offering's team while the step is
+active and its deadline has not passed, unless the offering's own contribution
+was withdrawn (`add_assessment`; the author takes an open one back with
+`decline_contribution`). An open additional assessment does not hold the step,
+unless it was reopened to be revised. The additional assessments of someone
+found to have a conflict of interest, or who joins the applicant team, are
+withdrawn from the active steps, submitted ones too, and from a completed step
+once it is active again. Where one of them, or one its author takes back, stood
+in for an offering whose own contribution was withdrawn, that own contribution
+is open again: the step does not complete with the offering unassessed. The
+applicant cannot add anyone on a requested offering's team to the proposal's
+team once it is submitted; the call's managers can.
+
+One submitted assessment of an offering stands on its own. Of several, whoever
+completes the step picks the one that stands (`pick_assessment`): a call
+manager for any offering, an offering manager for their own, and any other
+completer unless they are on the team of a rival offering. The step's
 outcome, the contributions it requires, recommended amounts and conditions come
-from the offering's own contribution. Additional assessments arrive by import
-only; `import_structure` reads `is_additional` on a contribution, together with
-its offering and contributor.
+from the assessment that stands; the others stay on record. Until each such
+offering has its pick, the step does not complete, on its contributions either;
+it can still be declined. Submitting another assessment of the offering, or
+reopening the picked one, clears the pick while the step is active. A step
+already completed when it was imported keeps its outcome without a pick. Each
+pick is logged as `proposal_assessment_picked`, with who made it and when. Each
+contribution says whether it stands (`stands`), so that a team that may not
+read the one picked still learns that its own was not.
 
 A call copies the holders of the proposal roles in `Call.applicant_cc_roles`
 (for example `PROPOSAL.MANAGER`, the principal investigator, and
@@ -86866,7 +86973,7 @@ The process begins in the `waldur-mastermind` pipeline in a job named `Generate 
     1. **On a schedule for the `develop` branch**: This ensures we always have an up-to-date schema reflecting the latest development state.
     2. **When a version tag is pushed** (e.g., `1.2.3`): This generates a stable, versioned schema for a specific release.
 - **Output**: The job produces a versioned `waldur-openapi-schema.yaml` file, which is stored as a CI artifact. This artifact becomes the input for all subsequent steps.
-- **Python client check**: The job also builds the Python client from that schema with the generator `waldur/py-client` uses, and fails if the generator removes a schema or skips an endpoint, or if a GET endpoint declares no response body (the client then returns `None` for it; a short allowlist in the script covers login redirects and PDF downloads). The generator itself only warns and exits 0, so a client could ship without `Resource` while every job passed. Run the same check locally with `scripts/check_python_sdk_generation.sh waldur-openapi-schema.yaml` (needs `uvx`). The `validate_python_sdk_naming_collisions` hook catches the most common cause earlier, during `waldur spectacular`: two schemas that the client would give the same class name.
+- **Python client check**: The job also builds the Python client from that schema with the generator `waldur/py-client` uses, and fails if the generator removes a schema or skips an endpoint, or if a GET endpoint declares no response body (the client then returns `None` for it; a short allowlist in the script covers login redirects and one trigger endpoint). The generator itself only warns and exits 0, so a client could ship without `Resource` while every job passed. Run the same check locally with `scripts/check_python_sdk_generation.sh waldur-openapi-schema.yaml` (needs `uvx`). The `validate_python_sdk_naming_collisions` hook catches the most common cause earlier, during `waldur spectacular`: two schemas that the client would give the same class name.
 
 ### 2. Automated SDK and Tooling Generation
 
@@ -106475,6 +106582,48 @@ on, and the allocation decision shows each partition's outcome and conditions.
 
 [Image: Technical assessment per partition]
 
+### Several assessments of one offering
+
+A step can let an offering's team submit more than one assessment (see
+[Additional assessments](workflow-configuration.md#additional-assessments)).
+
+**Adding one.** While the step is active and before its deadline, a member of
+the offering's team chooses **Add your own assessment** in the menu of the
+offering's row. It gets a row of its own, marked **Additional assessment**, and
+only its author can fill it in and submit it. The author can remove it with
+**Take back your assessment** until it is submitted, and add it again later with
+the answers kept.
+
+[Image: Adding an own assessment from the menu of the offering's row]
+
+**Picking one.** A single submitted assessment stands by itself, whether it is
+the team's or an additional one. When several are submitted, the step cannot be
+completed until one is picked. Whoever completes the step does this with
+**Pick this assessment** in the row's menu: a call manager for any offering, an
+offering manager only for their own.
+
+[Image: Several assessments of an offering, with the menu to pick one]
+
+The outcome, conditions and recommended amounts of the picked assessment become
+the offering's. The others stay on record, marked **Not picked**, and the row's
+details say who picked and when. If nothing else is missing, the step may
+complete at once.
+
+[Image: A picked and a not picked assessment of the same offering]
+
+Good to know:
+
+- An additional assessment that was never submitted does not hold the step. If
+  the rest of the work is done first, the step completes without it.
+- One sent back with **Request changes** does hold the step until it is
+  submitted again or taken back.
+- While the step is active, submitting another assessment of the offering, or
+  sending the picked one back, undoes the pick, and one has to be picked again.
+- A proposal can still be declined at the step without a pick.
+- An author found to have a conflict of interest has their additional
+  assessment withdrawn while the step is active. If it was the only one
+  submitted for the offering, the team's own assessment opens again.
+
 ### Reviewer suggestions
 
 On a step that **collects reviewer suggestions**, each holder of the step's
@@ -107342,11 +107491,58 @@ filling in the form, for a **Text input**, **Text area**, **Email** or
 
 While the question has no answer, the applicant's form, and the form of a
 workflow step, show the person's own value in the field. They can change it or
-clear it, and nothing is saved until they save the form. A question already
-answered keeps its answer, and an empty profile value leaves the field empty.
+clear it, and nothing is saved until they save the form. Once they save the
+form with the field cleared, it stays empty and is not filled in again. A
+question already answered keeps its answer, and an empty profile value leaves the field empty.
 Someone reading another person's form, or filling it in for them, never sees
 their own values in it. The forms of resource requests fill nothing in, even
 with the setting chosen.
+
+## Answers filled in from an earlier step
+
+A question in the form of a workflow step can start from the answer given at an
+earlier step, so that nobody types it again. For example, the allocation
+decision can start with the scores and the summary of the consolidated report.
+
+1. Make the earlier step one of the step's
+   [input steps](workflow-configuration.md#input-steps).
+2. Open the question in the step's form, in the
+   [Call forms app](call-forms-app.md#step-forms).
+3. On the **General** tab, choose the question to read in **Fill in from an
+   earlier step**, and save. The field is there only when an input step has a
+   question that fits.
+
+[Image: Choosing the earlier question in Fill in from an earlier step]
+
+Whoever fills in the form finds the answer in the field, with a note naming the
+step it comes from:
+
+[Image: A decision form with two answers filled in from the consolidated report]
+
+- They can change or clear the answer. It is saved as theirs when they save the
+  form, and the answer at the earlier step stays as it was.
+- An answer cleared and saved stays empty: it is not filled in again.
+- An answer already saved is never replaced, even if the earlier one changes
+  later.
+- Only submitted answers are read.
+
+The two questions must be of the same type, except that a number and a rating
+can fill in each other. Options of a select question are matched by their text.
+Files, phone numbers, confirmations and repeating groups cannot be filled in.
+
+The earlier step must have one answer to give:
+
+- A step several people contribute to, such as individual reports, cannot be
+  read.
+- A step with one contribution per requested offering can fill in only the form
+  of another such step, each offering from its own answer.
+- The application form cannot be read this way. It can be used in a
+  [condition](#conditions-on-an-earlier-form).
+- An answer [hidden from the applicant](#answers-hidden-from-the-applicant)
+  cannot fill in a question the applicant reads.
+
+If a later change to the workflow breaks the setting, the call's checks report
+it.
 
 ## Answers hidden from the applicant
 
@@ -107546,6 +107742,34 @@ When a question has multiple dependencies:
 
 !!! note
     The system prevents circular dependencies. If Question A depends on Question B, then Question B cannot depend on Question A (directly or through a chain).
+
+### Conditions on an earlier form
+
+A question in a workflow step's form can also depend on an answer given before
+that step: in the application form or in the form of an earlier step. For
+example, the decision asks which benchmark results are needed only when a
+technical assessment recommended benchmarks.
+
+In **Depends on question**, questions of earlier forms are listed with the name
+of their form in brackets. The rest of the condition is set as above; for a yes
+or no question, switch **Value** on for *Yes*.
+
+[Image: A condition on a question of the technical assessment]
+
+- Only submitted answers are read.
+- When the earlier step has one contribution per requested offering, the
+  condition is met if the answer for **any** offering matches. In the form of
+  another such step, only the answer for the same offering counts.
+- A step several people contribute to, such as individual reports, cannot be
+  used, nor can a question inside a repeating group.
+- Questions of the application form cannot depend on a step's form, because it
+  is filled in first.
+
+!!! warning
+    A question the applicant sees because of an evaluator's answer tells them
+    something about that answer. The call's checks warn about such conditions.
+    An answer [hidden from the applicant](#answers-hidden-from-the-applicant)
+    cannot be used for a question the applicant reads.
 
 ## Review trigger configuration
 
@@ -110598,7 +110822,7 @@ Settings that depend on the kind:
 | Kind | Settings |
 |---|---|
 | **Assignment** | **Assigns roles** — the evaluator roles the step fills; **Conflict of interest confirmation** |
-| **Assessment** | **Contributors**; **One contribution per requested offering** (with **Allow conditional acceptance**); **Minimum contributions** and **Maximum contributions**; **Can be handed to**; **Minimum score threshold**; **Criteria**; **Blind review**; **Conflict of interest confirmation** (with its **Conflict-of-interest declaration**); **Release the report to the applicant**; **Collect reviewer suggestions**; **Runs once per round** |
+| **Assessment** | **Contributors**; **One contribution per requested offering** (with **Allow conditional acceptance**); **Additional assessments by the offering’s team**; **Minimum contributions** and **Maximum contributions**; **Can be handed to**; **Minimum score threshold**; **Criteria**; **Blind review**; **Conflict of interest confirmation** (with its **Conflict-of-interest declaration**); **Release the report to the applicant**; **Collect reviewer suggestions**; **Runs once per round** |
 | **Decision** | **Minimum reviewers**; **Minimum score threshold**; **Allocation decision**; **Allocation timing** and **Decide automatically** (on the allocation decision); **Runs once per round** |
 
 On the allocation decision, **Allocation timing** chooses between **On decision**, which starts allocation immediately, and **Fixed date**, which defers it to the round's allocation date. **Decide automatically** awards the proposal as requested as soon as it reaches the step; the call managers decide only when the award cannot be made automatically. **What stops an unsuitable proposal** then chooses the guard: **An earlier step that can reject the proposal** (the default) needs an enabled assessment or decision before it that can end the proposal; **The provider fulfilling each order** needs instead that someone at the provider acts on every order an award places — every accepted offering of the call is a helpdesk offering or has its orders reviewed by the provider. See [Example: a paid self-service call](paid-self-service-example.md#why-the-provider-is-the-guard).
@@ -110716,6 +110940,14 @@ A round's chair must:
 - on a call that requires expert contracts, have a contract signed for that round.
 
 The seat is cleared when the round's panel member role is revoked or the person leaves the panel. A chair who is replaced or cleared loses the evaluator roles held as the panel's chair on that round's proposals. **Copy team from** copies another round's panel chairs to the rounds that name none. When the call's team moves to per round, each panel's chair becomes its chair in the rounds named that they hold the role for; when it moves back to the call, the chair of the panel's first round chairs it for every round.
+
+### Additional assessments
+
+By default an offering has one assessment on a step with **One contribution per requested offering**, shared by its team. Switch on **Additional assessments by the offering’s team**, on the **Participants** page of the step dialog, to let members of the team each add an assessment of their own beside it.
+
+[Image: Configure step: additional assessments switched on]
+
+When several assessments of an offering are submitted, whoever completes the step picks the one that stands, and the step waits for that. See [Several assessments of one offering](call-manager-workflow.md#several-assessments-of-one-offering).
 
 ### Input steps
 
@@ -140364,11 +140596,50 @@ user_usage = models.ComponentUserUsage.objects.create(
 
 Waldur keeps the settings administrators change at runtime in its own settings store, `waldur_core.configuration`: changes made in the UI, the API or the Django admin take effect without restarting the application. A setting that was never changed has no stored row and reads as its default. The store replaced django-constance and keeps its setting definitions, so the names below still carry the `CONSTANCE_` prefix.
 
-Code reads a setting through `from waldur_core.configuration import config` (`config.SITE_NAME`) and tests change one with `waldur_core.configuration.testing.override_config`.
+Code reads a setting through its typed group (`PatSettings.load().enabled`), or through `from waldur_core.configuration import config` (`config.SITE_NAME`) while it has none. Tests change one with `waldur_core.configuration.testing.override_config`.
+
+## Typed groups
+
+New settings are declared in a **settings group**: a frozen dataclass in `settings_groups.py` of the app that owns them. The settings in `constance_settings.py` move to groups app by app; a test refuses new ones there.
+
+```python
+@dataclass(frozen=True)
+class PatSettings(
+    SettingsGroup,
+    slug="personal-access-tokens",
+    fieldset="Personal Access Tokens",
+    prefix="PAT_",
+):
+    enabled: bool = setting(default=False, public=True, help_text="...")
+    max_lifetime_days: int = setting(default=365, help_text="...")
+```
+
+- The key of a setting is the prefix and the field name in upper case: `PAT_MAX_LIFETIME_DAYS`.
+- `secret=True` encrypts the stored value and hides it in API responses and in the group's `repr()`. `public=True` serves the setting to everyone in `/api/configuration/`. `choices` makes a string a selection from a list.
+- `fieldset` is the title of the settings section. Several groups may share one. HomePort looks sections up by title, so do not change it.
+- A group belongs to the lowest layer that reads it, or `tach` rejects the import.
+- An extension returns its groups from `WaldurExtension.settings_groups()`. Groups of `waldur_core` apps are listed in `base_settings.py`.
+- `settings_groups.py` is imported while Django settings load, so it must not import models.
+
+`base_settings.py` builds `CONSTANCE_CONFIG`, its choices, fieldsets and public settings from the groups and from `constance_settings.py`. Startup fails if a key is declared twice or two groups share a slug.
+
+```python
+pat = PatSettings.load()  # all fields, in one query
+pat.max_lifetime_days
+
+# Both fields, or neither if one of them is locked by the deployment
+PatSettings.change(
+    {"enabled": True, "max_lifetime_days": 30}, source=Source.API, user=request.user
+)
+```
+
+`load()` returns a snapshot: call it where the values are needed and do not keep it. Tests still use `override_config(PAT_ENABLED=True)`.
+
+Images, dictionaries, lists and other types that need their own field cannot be declared in a group yet; they and the settings not converted so far are described below.
 
 ## Configuration Structure
 
-Settings are defined in `src/waldur_core/server/constance_settings.py` within the `CONSTANCE_CONFIG` dictionary.
+Settings that are not in a group are defined in `src/waldur_core/server/constance_settings.py` within the `CONSTANCE_CONFIG` dictionary.
 
 Each setting is a **3-element tuple** of basic metadata, and a separate `CONSTANCE_CONFIG_CHOICES` dictionary holds enum options:
 
@@ -143216,6 +143487,9 @@ introducing `SUBSCRIBE_*` permissions that would have to be kept in sync.
 - reduction_of_project_expected_consumption
 - roll_back_customer_credit
 - roll_back_project_credit
+- service_account_created
+- service_account_deleted
+- service_account_updated
 - set_to_zero_overdue_credit
 - update_of_affiliate_by_staff
 - update_of_credit_by_staff
@@ -143446,10 +143720,14 @@ introducing `SUBSCRIBE_*` permissions that would have to be kept in sync.
 - project_update_request_created
 - project_update_request_rejected
 - project_update_succeeded
+- service_account_created
+- service_account_deleted
+- service_account_updated
 
 ## Proposal
 
 - proposal_applicant_responded
+- proposal_assessment_picked
 - proposal_automatic_decision_deferred
 - proposal_award_changed
 - proposal_budget_overridden
@@ -144553,8 +144831,10 @@ td:nth-child(4) {
 | `log_resource_limit_change_request_events` | `Django Signal (post_save)` | `marketplace.ResourceLimitChangeRequest` | Log events when resource limit change request is created or reviewed. |
 | `log_resource_robot_account_created_or_updated` | `Django Signal (post_save)` | `marketplace.RobotAccount` | Log resource robot account creation and updates. |
 | `log_resource_robot_account_deleted` | `Django Signal (post_delete)` | `marketplace.RobotAccount` | Log resource robot account deletion. |
-| `log_service_account_created_or_updated` | `Django Signal (post_save)` | `ScopedServiceAccount` | Log service account creation and updates. |
-| `log_service_account_deleted` | `Django Signal (post_delete)` | `ScopedServiceAccount` | Log service account deletion. |
+| `log_service_account_created_or_updated` | `Django Signal (post_save)` | `marketplace.ProjectServiceAccount` | Log service account creation, updates and closing. |
+| `log_service_account_created_or_updated` | `Django Signal (post_save)` | `marketplace.CustomerServiceAccount` | Log service account creation, updates and closing. |
+| `log_service_account_deleted` | `Django Signal (post_delete)` | `marketplace.ProjectServiceAccount` | Log deletion of a service account that was not closed before. |
+| `log_service_account_deleted` | `Django Signal (post_delete)` | `marketplace.CustomerServiceAccount` | Log deletion of a service account that was not closed before. |
 | `log_terms_of_service_consent_granted` | `Django Signal (post_save)` | `marketplace.UserOfferingConsent` | Log when a user grants consent to Terms of Service. |
 | `log_terms_of_service_consent_revoked` | `Django Signal (post_save)` | `marketplace.UserOfferingConsent` | Log when a user revokes consent to Terms of Service. |
 | `manage_maintenance_admin_announcements` | `Django Signal (post_save)` | `marketplace.MaintenanceAnnouncement` | Manage AdminAnnouncement lifecycle based on MaintenanceAnnouncement state changes. |
@@ -144855,7 +145135,7 @@ td:nth-child(4) {
 
 ## Summary
 
-Total unique handlers found: 746
+Total unique handlers found: 748
 
 - **waldur_auth_saml2**: 1 handlers
 - **waldur_auth_social**: 2 handlers
@@ -144863,7 +145143,7 @@ Total unique handlers found: 746
 - **waldur_core**: 333 handlers
 - **waldur_freeipa**: 13 handlers
 - **waldur_lexis**: 1 handlers
-- **waldur_mastermind**: 345 handlers
+- **waldur_mastermind**: 347 handlers
 - **waldur_openportal**: 10 handlers
 - **waldur_openstack**: 20 handlers
 - **waldur_openstack_replication**: 1 handlers
@@ -161174,6 +161454,21 @@ it from `WALDUR_USER_MANAGEMENT_API_TIMEOUT` and refuses to start on a value
 outside that range. Creating, updating, closing a service account and rotating
 its key call the backend inside the API request, so a higher timeout lets a
 slow backend hold API workers for longer.
+
+### Audit Events
+
+Every service account writes these events to the log of its project or customer.
+They belong to the `projects` and `customers` event groups.
+
+| Event | When |
+|-------|------|
+| `service_account_created` | The account is created. |
+| `service_account_updated` | Its username, email, description, preferred identifier or state changes. |
+| `service_account_deleted` | It is closed, which is what deleting it through the API does, or its row is deleted while still open. |
+
+A save that changes none of these fields writes no event, and removing the row
+of a closed account does not repeat the deletion event. The API key never
+appears in an event.
 
 ### Account Limits
 
