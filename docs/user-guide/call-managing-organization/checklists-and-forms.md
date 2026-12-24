@@ -275,11 +275,58 @@ filling in the form, for a **Text input**, **Text area**, **Email** or
 
 While the question has no answer, the applicant's form, and the form of a
 workflow step, show the person's own value in the field. They can change it or
-clear it, and nothing is saved until they save the form. A question already
-answered keeps its answer, and an empty profile value leaves the field empty.
+clear it, and nothing is saved until they save the form. Once they save the
+form with the field cleared, it stays empty and is not filled in again. A
+question already answered keeps its answer, and an empty profile value leaves the field empty.
 Someone reading another person's form, or filling it in for them, never sees
 their own values in it. The forms of resource requests fill nothing in, even
 with the setting chosen.
+
+## Answers filled in from an earlier step
+
+A question in the form of a workflow step can start from the answer given at an
+earlier step, so that nobody types it again. For example, the allocation
+decision can start with the scores and the summary of the consolidated report.
+
+1. Make the earlier step one of the step's
+   [input steps](workflow-configuration.md#input-steps).
+2. Open the question in the step's form, in the
+   [Call forms app](call-forms-app.md#step-forms).
+3. On the **General** tab, choose the question to read in **Fill in from an
+   earlier step**, and save. The field is there only when an input step has a
+   question that fits.
+
+![Choosing the earlier question in Fill in from an earlier step](../img/call-forms-fill-in-from-step.png)
+
+Whoever fills in the form finds the answer in the field, with a note naming the
+step it comes from:
+
+![A decision form with two answers filled in from the consolidated report](../img/cm-form-filled-in-answers.png)
+
+- They can change or clear the answer. It is saved as theirs when they save the
+  form, and the answer at the earlier step stays as it was.
+- An answer cleared and saved stays empty: it is not filled in again.
+- An answer already saved is never replaced, even if the earlier one changes
+  later.
+- Only submitted answers are read.
+
+The two questions must be of the same type, except that a number and a rating
+can fill in each other. Options of a select question are matched by their text.
+Files, phone numbers, confirmations and repeating groups cannot be filled in.
+
+The earlier step must have one answer to give:
+
+- A step several people contribute to, such as individual reports, cannot be
+  read.
+- A step with one contribution per requested offering can fill in only the form
+  of another such step, each offering from its own answer.
+- The application form cannot be read this way. It can be used in a
+  [condition](#conditions-on-an-earlier-form).
+- An answer [hidden from the applicant](#answers-hidden-from-the-applicant)
+  cannot fill in a question the applicant reads.
+
+If a later change to the workflow breaks the setting, the call's checks report
+it.
 
 ## Answers hidden from the applicant
 
@@ -479,6 +526,34 @@ When a question has multiple dependencies:
 
 !!! note
     The system prevents circular dependencies. If Question A depends on Question B, then Question B cannot depend on Question A (directly or through a chain).
+
+### Conditions on an earlier form
+
+A question in a workflow step's form can also depend on an answer given before
+that step: in the application form or in the form of an earlier step. For
+example, the decision asks which benchmark results are needed only when a
+technical assessment recommended benchmarks.
+
+In **Depends on question**, questions of earlier forms are listed with the name
+of their form in brackets. The rest of the condition is set as above; for a yes
+or no question, switch **Value** on for *Yes*.
+
+![A condition on a question of the technical assessment](../img/call-forms-condition-earlier-form.png)
+
+- Only submitted answers are read.
+- When the earlier step has one contribution per requested offering, the
+  condition is met if the answer for **any** offering matches. In the form of
+  another such step, only the answer for the same offering counts.
+- A step several people contribute to, such as individual reports, cannot be
+  used, nor can a question inside a repeating group.
+- Questions of the application form cannot depend on a step's form, because it
+  is filled in first.
+
+!!! warning
+    A question the applicant sees because of an evaluator's answer tells them
+    something about that answer. The call's checks warn about such conditions.
+    An answer [hidden from the applicant](#answers-hidden-from-the-applicant)
+    cannot be used for a question the applicant reads.
 
 ## Review trigger configuration
 

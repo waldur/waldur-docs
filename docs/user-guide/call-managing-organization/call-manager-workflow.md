@@ -185,6 +185,48 @@ on, and the allocation decision shows each partition's outcome and conditions.
 
 ![Technical assessment per partition](../img/cm-step-contributions-per-offering.png)
 
+### Several assessments of one offering
+
+A step can let an offering's team submit more than one assessment (see
+[Additional assessments](workflow-configuration.md#additional-assessments)).
+
+**Adding one.** While the step is active and before its deadline, a member of
+the offering's team chooses **Add your own assessment** in the menu of the
+offering's row. It gets a row of its own, marked **Additional assessment**, and
+only its author can fill it in and submit it. The author can remove it with
+**Take back your assessment** until it is submitted, and add it again later with
+the answers kept.
+
+![Adding an own assessment from the menu of the offering's row](../img/provider-add-own-assessment.png)
+
+**Picking one.** A single submitted assessment stands by itself, whether it is
+the team's or an additional one. When several are submitted, the step cannot be
+completed until one is picked. Whoever completes the step does this with
+**Pick this assessment** in the row's menu: a call manager for any offering, an
+offering manager only for their own.
+
+![Several assessments of an offering, with the menu to pick one](../img/cm-pick-assessment.png)
+
+The outcome, conditions and recommended amounts of the picked assessment become
+the offering's. The others stay on record, marked **Not picked**, and the row's
+details say who picked and when. If nothing else is missing, the step may
+complete at once.
+
+![A picked and a not picked assessment of the same offering](../img/cm-picked-assessment.png)
+
+Good to know:
+
+- An additional assessment that was never submitted does not hold the step. If
+  the rest of the work is done first, the step completes without it.
+- One sent back with **Request changes** does hold the step until it is
+  submitted again or taken back.
+- While the step is active, submitting another assessment of the offering, or
+  sending the picked one back, undoes the pick, and one has to be picked again.
+- A proposal can still be declined at the step without a pick.
+- An author found to have a conflict of interest has their additional
+  assessment withdrawn while the step is active. If it was the only one
+  submitted for the offering, the team's own assessment opens again.
+
 ### Reviewer suggestions
 
 On a step that **collects reviewer suggestions**, each holder of the step's

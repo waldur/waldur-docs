@@ -137,7 +137,7 @@ Settings that depend on the kind:
 | Kind | Settings |
 |---|---|
 | **Assignment** | **Assigns roles** — the evaluator roles the step fills; **Conflict of interest confirmation** |
-| **Assessment** | **Contributors**; **One contribution per requested offering** (with **Allow conditional acceptance**); **Minimum contributions** and **Maximum contributions**; **Can be handed to**; **Minimum score threshold**; **Criteria**; **Blind review**; **Conflict of interest confirmation** (with its **Conflict-of-interest declaration**); **Release the report to the applicant**; **Collect reviewer suggestions**; **Runs once per round** |
+| **Assessment** | **Contributors**; **One contribution per requested offering** (with **Allow conditional acceptance**); **Additional assessments by the offering’s team**; **Minimum contributions** and **Maximum contributions**; **Can be handed to**; **Minimum score threshold**; **Criteria**; **Blind review**; **Conflict of interest confirmation** (with its **Conflict-of-interest declaration**); **Release the report to the applicant**; **Collect reviewer suggestions**; **Runs once per round** |
 | **Decision** | **Minimum reviewers**; **Minimum score threshold**; **Allocation decision**; **Allocation timing** and **Decide automatically** (on the allocation decision); **Runs once per round** |
 
 On the allocation decision, **Allocation timing** chooses between **On decision**, which starts allocation immediately, and **Fixed date**, which defers it to the round's allocation date. **Decide automatically** awards the proposal as requested as soon as it reaches the step; the call managers decide only when the award cannot be made automatically. **What stops an unsuitable proposal** then chooses the guard: **An earlier step that can reject the proposal** (the default) needs an enabled assessment or decision before it that can end the proposal; **The provider fulfilling each order** needs instead that someone at the provider acts on every order an award places — every accepted offering of the call is a helpdesk offering or has its orders reviewed by the provider. See [Example: a paid self-service call](paid-self-service-example.md#why-the-provider-is-the-guard).
@@ -255,6 +255,14 @@ A round's chair must:
 - on a call that requires expert contracts, have a contract signed for that round.
 
 The seat is cleared when the round's panel member role is revoked or the person leaves the panel. A chair who is replaced or cleared loses the evaluator roles held as the panel's chair on that round's proposals. **Copy team from** copies another round's panel chairs to the rounds that name none. When the call's team moves to per round, each panel's chair becomes its chair in the rounds named that they hold the role for; when it moves back to the call, the chair of the panel's first round chairs it for every round.
+
+### Additional assessments
+
+By default an offering has one assessment on a step with **One contribution per requested offering**, shared by its team. Switch on **Additional assessments by the offering’s team**, on the **Participants** page of the step dialog, to let members of the team each add an assessment of their own beside it.
+
+![Configure step: additional assessments switched on](../img/cm-step-additional-assessments.png)
+
+When several assessments of an offering are submitted, whoever completes the step picks the one that stands, and the step waits for that. See [Several assessments of one offering](call-manager-workflow.md#several-assessments-of-one-offering).
 
 ### Input steps
 
