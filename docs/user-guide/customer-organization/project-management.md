@@ -30,24 +30,13 @@ a new project:
 
 ## Find a project
 
-Two lists show projects: **Projects** in the sidebar lists every project you can see, across
-organizations, and an organization's **Projects** tab lists that organization's projects. Both
-search by name, slug or UUID, and both offer the same filters:
+Open **Projects** in the sidebar, or an organization's **Projects** tab. Search matches the project
+name, slug or UUID. The filter offers **User** (projects where the person has a role), **Role** (that
+role only; on its own, projects where anyone has it), **Description** and **Organization** (sidebar
+list only). Staff and support also see **Staff notes**.
 
-- **User** - projects where the selected person holds a role.
-- **Role** - narrows **User** to one role. Used on its own, it finds the projects where
-  anyone holds that role, for example every project that has a manager.
-- **Description** - projects whose description contains the text.
-- **Staff notes** - projects whose staff notes contain the text. Only staff and support users see
-  this filter, as only they can read staff notes.
-- **Organization** - on the sidebar's **Projects** list only, to combine with the filters above.
-
-Person and role filters search only the teams you may see. A role you hold yourself is always
-found.
-
-The **Members** column shows how many people are in each project. Expand a row and open its
-**Team** tab to see each member with their role. A dash means you may not see the project's team.
-The export lists every member with their email and roles.
+The **Members** column shows how many people are in each project. Expand a row and open **Team** to
+see who they are and their roles.
 
 ## Change a project's details
 
