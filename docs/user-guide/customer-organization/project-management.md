@@ -34,8 +34,8 @@ Two lists show projects: **Projects** in the sidebar lists every project you can
 organizations, and an organization's **Projects** tab lists that organization's projects. Both
 search by name, slug or UUID, and both offer the same filters:
 
-- **Team member** - projects where the selected person holds a role.
-- **Role** - narrows **Team member** to one role. Used on its own, it finds the projects where
+- **User** - projects where the selected person holds a role.
+- **Role** - narrows **User** to one role. Used on its own, it finds the projects where
   anyone holds that role, for example every project that has a manager.
 - **Description** - projects whose description contains the text.
 - **Staff notes** - projects whose staff notes contain the text. Only staff and support users see
@@ -46,9 +46,8 @@ Person and role filters search only the teams you may see. A role you hold yours
 found.
 
 The **Team** column lists each member with their roles, for example
-`Mari Tamm (Project manager)`. Up to three people are named; **+N more** opens the project's
-**Team** tab with everyone. A dash means the project has no members, and **Not visible to you**
-means you may see the project but not its team. The column is included in the export.
+`Mari Tamm (Project manager)`; the project's **Team** tab lists everyone. A dash means the project
+has no members or that you may not see its team. The export includes the whole team.
 
 ## Change a project's details
 
