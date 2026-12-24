@@ -45,9 +45,9 @@ search by name, slug or UUID, and both offer the same filters:
 Person and role filters search only the teams you may see. A role you hold yourself is always
 found.
 
-The **Team** column lists each member with their roles, for example
-`Mari Tamm (Project manager)`; the project's **Team** tab lists everyone. A dash means the project
-has no members or that you may not see its team. The export includes the whole team.
+The **Members** column shows how many people are in each project. Expand a row and open its
+**Team** tab to see each member with their role. A dash means you may not see the project's team.
+The export lists every member with their email and roles.
 
 ## Change a project's details
 
