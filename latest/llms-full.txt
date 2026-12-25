@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-25T00:02:09.126447Z
+Generated: 2026-12-25T00:32:15.783533Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -47373,6 +47373,9 @@ Where a missing field has a meaning, check for it instead. Either way, make sure
 that the request asks for the field if it names any.
 
 Pass UUIDs to the client as `UUID`, not as `.hex`: Waldur accepts both forms.
+For the offering, that is `offering.api_uuid`. `offering.uuid` is the string from
+the configuration, spelled as it is there; the agent's identity in Waldur is named
+after it, so keep it for names, keys and logs.
 
 ## After fixing recorded errors
 
@@ -76135,6 +76138,79 @@ and the applicants, as when a governing board adopts the allocation list:
   the date and who recorded it, never the note. Correcting the record later
   does neither.
 
+### Evaluation tracks
+
+A decision step may give each proposal an evaluation track
+(`CallWorkflowStep.evaluation_tracks`, a list of `{key, name, is_default}`), and
+later steps may run on some tracks only:
+
+```json
+{"step": "administrative_check", "tracks": ["standard", "resubmission"]}
+```
+
+- One enabled step of a call assigns tracks. It is not the allocation decision,
+  not run once per round, and not after the award.
+- `complete_workflow_step` and `decide_workflow_steps` take `evaluation_track`,
+  the key of the track; the default applies when it is left out, or when the step
+  lapses or is skipped. The key is stored on `Proposal.evaluation_track`. An
+  outcome that ends the evaluation gives no track.
+- The tracks are fixed with the proposal's path when it is submitted, as the run
+  conditions are: a track added to the step later is for later proposals only. A
+  track that a proposal takes, or can still be given, cannot be removed.
+- `POST /api/proposal-proposals/{uuid}/set_evaluation_track/` moves a proposal to
+  another track, with a reason, for staff and the call's managers. It works while
+  the stage after the assigning step runs, or while the proposal waits to be moved
+  on to it. Steps the new track leaves out are skipped, their open reviews
+  closed and unanswered review assignments lapsed; it is refused once work on one
+  of them was submitted, even if it was reopened since.
+- A minimum score on the allocation decision is waived when the track skipped
+  every evaluation of the whole proposal (`score_gate.waived`).
+- When the reviews were skipped, an evaluator role whose holders come from the
+  proposal's reviewers is open to any reviewer of the round.
+- The applicant sees neither the track nor the conditions, and filtering
+  proposals by `evaluation_track` finds only those whose track the user may read.
+  A step the track leaves out reads as skipped, as one the call does not run: turn
+  off `applicant_visible` on a step whose absence would tell the track.
+
+### Resubmissions
+
+An assessment step with a single report may start from the report on an earlier
+proposal (`CallWorkflowStep.starts_from_resubmission`). On a call with such a step:
+
+- The applicant names the earlier proposal on the draft:
+  `GET resubmission_candidates`, `POST set_resubmission`. Offered are the
+  proposals they may edit, of the same call or of one it names in
+  `predecessor_calls`, that were rejected and whose result is out. A decision
+  held for publication is never offered, and naming it is refused like a proposal
+  that does not exist. `resubmissions.eligible_q` is the one place that says which
+  proposals qualify.
+- Staff and the call's managers confirm the link or clear it
+  (`POST review_resubmission`), until a report that starts from it is submitted,
+  handed back since or not. A link is not confirmed once the earlier call is off
+  `predecessor_calls`, and not cleared while the proposal is on the track for
+  resubmissions: it skipped the evaluation the earlier report stands in for.
+  Both are logged (`proposal_resubmission_reviewed`). Until the link is confirmed,
+  nothing reads the earlier evaluation.
+- A confirmed resubmission takes the track marked `for_resubmissions` when
+  nobody picks one, if the earlier proposal has a report to start from. One turned
+  down before its report was written is evaluated as any other proposal. The step
+  that assigns the track says which it would be (`suggested_evaluation_track`).
+- The step's form is pre-filled with the answers the step of the same key gave the
+  earlier proposal, when that step also wrote a single report. Questions match by
+  identity, else by a text and type that only one question of each form has. A
+  score on another scale is left out, and so is an answer hidden from the
+  applicant to a question they read. Nothing is stored until the expert saves, and a `prefill_from`
+  answer goes first.
+- `GET earlier_reports?step_uuid=` returns that report with the earlier decision's
+  outcome and feedback, to whoever reads the step's inputs. It names neither the
+  earlier proposal nor its evaluators, leaves files out, and gives nothing to the
+  earlier proposal's team or author, nor to someone with a conflict of interest
+  on it.
+
+Only a user who may update the earlier call can add it to `predecessor_calls`: the
+evaluators of this call come to read its reports. The list is not copied with the
+call, nor exported.
+
 ### Steps run once per round
 
 A step with `round_scoped` -- a panel meeting, a committee's ranking, the
@@ -88788,6 +88864,26 @@ class ScienceDomainViewSet(ActionsViewSet):
 
 Annotate with `User` from `waldur_core.core.models`, not with the result of
 `get_user_model()`, which ty knows only as Django's `AbstractBaseUser`.
+
+## Tests
+
+`waldur_core.core.tests.helpers` has what the checker needs most often in tests:
+
+- `ApiTestCaseHost` is the base of a test mixin that uses `self.client` or the
+  assertions. At run time it is `object`.
+- `present(value)` returns a value that may be `None` by its type but not in the test:
+  `present(offering.customer).uuid`. After an assignment, use
+  `assert event is not None`; ty does not narrow on `assertIsNotNone`.
+- `streamed_content`, `redirect_url`, `html_body`, `error_detail` and `versions_of` read
+  what the stubs do not show on a response, a message, an API error or a model.
+
+Test classes that share a `setUp` or helper methods inherit them from a common base
+class. ty does not follow `setUp = OtherTest.setUp`.
+
+Attributes that a mixin gets from its subclasses, or that `setUp` sets with `setattr`,
+are declared on the class: `create_image: mock.Mock`. `self.client`, `self.run` and
+`self.id` belong to the test case, so a test keeps its own objects under other names:
+`self.s3 = S3Client(...)`.
 
 ---
 
@@ -102570,6 +102666,9 @@ it('allows selecting a country', async () => {
 
 E2E tests are implemented using [Playwright](https://playwright.dev/).
 
+Locally they run against the dev server, which is started if it is not running yet. In CI they run
+against a built app; `CI=1 yarn test:e2e` does the same on your machine.
+
 - **Location**: `e2e/` (Workflows).
 - **Focus**: Critical user journeys.
 - **Visual regression**: [visual-testing.md](visual-testing.md) covers which tool answers which
@@ -110969,11 +111068,40 @@ An opened mail has three pages along its top: **Preview** shows it as it would b
 
 [Image: The Rule page of a mail]
 
-The **Notifications** tab of the call's **Validation** page shows every step's mails together. Opening a mail there opens the same dialog on that mail. A mail the call sends regardless of rules, listed under **Always sent**, opens on its own page instead. Whoever may view the call but not change it sees only the previews. Rules are also available through the API, at `/api/call-workflow-step-notification-rules/`, and are carried by call export, import and duplication.
+The **Notifications** tab of the call's **Validation** page shows every step's mails together. Opening a mail there opens the same dialog on that mail. A mail the call sends without a rule, listed under **Other mail**, opens on its own page instead. Whoever may view the call but not change it sees only the previews. Rules are also available through the API, at `/api/call-workflow-step-notification-rules/`, and are carried by call export, import and duplication.
+
+### Switching a mail off for this call
+
+**Other mail**, on the **Notifications** tab of the call's **Validation** page, lists the mails sent without a rule, such as the one on a submitted proposal. The switch under **Sent** stops a mail for this call alone, for everyone it would go to, and other calls keep sending it. Mail about a step is switched off by its rule instead.
+
+[Image: The other mails of a call, one of them switched off]
+
+- A mail switched off for the whole portal is not sent on any call, and its switch cannot be used.
+- A mail switched off keeps its wording for when it is switched on again.
+- What was not sent is recorded as **Switched off** among the round's sent emails.
+- The person it was meant for still finds a mail not sent among their own notifications in the portal, marked as disabled.
+- Copying, exporting and importing a call keep the switches.
+
+### Mailing the conditions of an award
+
+When a technical assessment accepts an offering **conditionally** and the proposal is awarded it, the conditions are mailed once the applicant can see the award: when they are asked to accept it, or when the proposal is accepted. Each such offering has a mail of its own. If results are published with the round, nothing is sent before that.
+
+Only the conditions of a step visible to applicants are mailed. Those of an internal step stay with the call's team.
+
+| Who | How they receive it | Where it is set |
+|-----|---------------------|-----------------|
+| The applicant | Recipient | — |
+| The provider | Recipient | **Contact email** of the offering, in its row on the call's **Resources** tab; its managers when left empty |
+| The call's office | Copy | **Contact email of the call office**, in the call's **General configuration**, tab **Applicants**; nobody when left empty |
+| Others on the proposal's team | Copy | **Copied on mail to the applicant**, on the same tab |
+
+Everyone the mail goes to sees the other addresses, so that they can settle the conditions by replying to all. Exports of the call leave both contact addresses out.
 
 ### Wording a mail for this call
 
 Each mail a call sends uses the portal's wording until you give it the call's own. Open **Change the wording** on a mail in the step's **Notifications** dialog. Its tabs are **Subject**, **Plain text message**, **HTML message**, **Available variables** and **Preview**. **Preview** shows the mail as the call would send it, on an example proposal that names no real person. Click **Save for this step** or **Save for this call** when the wording is ready.
+
+The invitation to review for the call always uses the portal's wording, as it goes to any address a call manager enters.
 
 #### Wording a mail for one step
 
@@ -140593,11 +140721,14 @@ class PatSettings(
     prefix="PAT_",
 ):
     enabled: bool = setting(default=False, public=True, help_text="...")
-    max_lifetime_days: int = setting(default=365, help_text="...")
+    max_lifetime_days: int = setting(
+        default=365, min_value=1, max_value=1_000_000, help_text="..."
+    )
 ```
 
 - The key of a setting is the prefix and the field name in upper case: `PAT_MAX_LIFETIME_DAYS`.
 - `secret=True` encrypts the stored value and hides it in API responses and in the group's `repr()`. `public=True` serves the setting to everyone in `/api/configuration/`. `choices` makes a string a selection from a list.
+- `min_value` and `max_value` limit a whole number. See [Rules](#rules).
 - `fieldset` is the title of the settings section. Several groups may share one. HomePort looks sections up by title, so do not change it.
 - A group belongs to the lowest layer that reads it, or `tach` rejects the import.
 - An extension returns its groups from `WaldurExtension.settings_groups()`. Groups of `waldur_core` apps are listed in `base_settings.py`.
@@ -140616,6 +140747,18 @@ PatSettings.change(
 ```
 
 `load()` returns a snapshot: call it where the values are needed and do not keep it. Tests still use `override_config(PAT_ENABLED=True)`.
+
+### Rules
+
+The declared type, choices and limits are the rule of a setting. `Setting.objects.set()` applies it, so it holds for every writer: the settings API, the Django admin, `override_settings`, `PatSettings.change()` and `config.<KEY> = value`. A refused value raises `SettingRefused`, which an API endpoint returns as a 400 for that setting. `override_settings` reports the setting, skips it and applies the rest of the file.
+
+- Only a new value is checked. A value stored before the limit was added keeps working, writing the same value again is accepted, and other settings can still be saved.
+- `None`, which resets a setting to its default in Python writes (`Setting.objects.set()`, `PatSettings.change()`, `config.<KEY> = None`), is always accepted.
+- Startup fails if a default breaks its own rule.
+- `override_config` in tests is not checked.
+- Settings that are not in a group have no rule. Those that need checks have them in `ConstanceSettingsSerializer` and `SettingsForm`; move a check to the group when its setting is converted.
+
+A new limit can make a deployment file lose a value it has always set, so name it in the commit message, from which the changelog is written.
 
 Images, dictionaries, lists and other types that need their own field cannot be declared in a group yet; they and the settings not converted so far are described below.
 
@@ -140770,6 +140913,12 @@ Settings Waldur changes itself while running (`REMOTE_EDUTEAMS_REFRESH_TOKEN`, `
 `GET /api/override-settings/sources/` lists the stored values with `source`, `source_detail`, `locked` and `managed_by`, for staff and support. `waldur dump_settings --managed-only out.yaml` dumps the settings a deploy re-applies, each under a comment naming its file or command.
 
 `override_constance_settings` and `dump_constance_settings` are the former names of `override_settings` and `dump_settings` and still work, for deployments that call them.
+
+## Cached public configuration
+
+`/api/configuration/` serves a cached copy of the public settings, the feature flags and the default identity provider. A change drops the copy immediately, and a short safety-net timeout (`waldur_core.core.public_settings_cache.CACHE_TIMEOUT`) bounds recovery if a drop is bypassed or interrupted. Writes through `config`, `Setting.objects.set()` or a settings group, deleting a `Setting`, and saving or deleting a `Feature` or an `IdentityProvider` drop it on their own. A bulk write that sends no signals (`bulk_create`, `QuerySet.update()`, raw SQL) has to call `waldur_core.core.public_settings_cache.drop()` itself.
+
+Do not delete the cache key directly. Inside a transaction, a request can still read the old values before the commit and store them afterwards; `drop()` makes sure that such a copy is not served.
 
 ## Frontend Integration
 
@@ -143358,6 +143507,7 @@ introducing `SUBSCRIBE_*` permissions that would have to be kept in sync.
 
 ## Call
 
+- call_contact_changed
 - call_document_added
 - call_document_removed
 - expert_assignments_activated
@@ -143719,8 +143869,11 @@ introducing `SUBSCRIBE_*` permissions that would have to be kept in sync.
 - proposal_change_request_closed
 - proposal_changes_requested
 - proposal_changes_submitted
+- proposal_contribution_approval_extended
+- proposal_contribution_approved
 - proposal_contribution_deadline_extended
 - proposal_contribution_reopened
+- proposal_contribution_returned
 - proposal_contribution_submitted
 - proposal_created
 - proposal_decision_held
@@ -143730,16 +143883,19 @@ introducing `SUBSCRIBE_*` permissions that would have to be kept in sync.
 - proposal_document_removed
 - proposal_draft_carried_over
 - proposal_edited_for_applicant
+- proposal_evaluation_track_changed
 - proposal_evaluator_assigned
 - proposal_evaluator_revoked
 - proposal_notification_sent
 - proposal_panel_changed
 - proposal_rejected_at_round_completion
 - proposal_report_released
+- proposal_resubmission_reviewed
 - proposal_reviewers_notified
 - proposal_run_closed
 - proposal_run_opened
 - proposal_step_completed
+- proposal_step_gate_overridden
 - proposal_step_revised
 - proposal_step_skipped
 - proposal_step_started
@@ -153645,8 +153801,10 @@ Before this rule, a user needed both `PAT_ENABLED` and the flag. On upgrade, mig
 | Setting | Default | Description |
 |---------|---------|-------------|
 | `PAT_ENABLED` | `False` | Give tokens to every user; while off, only users with the per-user flag have them (see [Who May Have Tokens](#who-may-have-tokens)) |
-| `PAT_MAX_LIFETIME_DAYS` | `365` | Maximum token lifetime in days |
-| `PAT_MAX_TOKENS_PER_USER` | `20` | Maximum active tokens per user |
+| `PAT_MAX_LIFETIME_DAYS` | `365` | Maximum token lifetime in days, from 1 to 1,000,000 |
+| `PAT_MAX_TOKENS_PER_USER` | `20` | Maximum active tokens per user, 0 or more |
+| `PAT_MAX_ACL_ENTRIES` | `20` | Maximum network ACL entries per token, 0 or more |
+| `PAT_MAX_AUDIT_EVENTS_PER_HOUR` | `50` | Maximum audit events per token and hour, 0 or more |
 
 These settings are in the "Personal Access Tokens" fieldset of the settings page in the Waldur admin (*Configuration → Settings*).
 
@@ -173130,7 +173288,7 @@ waldur-cli marketplace resource switch-release --generate-skeleton
 ```
 
 ```bash
-waldur-cli marketplace resource switch-release <uuid> --request '{"release_version":"","request_comment":null}'
+waldur-cli marketplace resource switch-release <uuid> --request '{"accepting_terms_of_service":null,"release_version":"","request_comment":null}'
 ```
 
 ## Global options
