@@ -170,6 +170,12 @@ who can **Accept** or **Decline** it; **Take back** returns it to its holder.
 Call managers can reopen a submitted contribution with **Request changes** and a
 message to its contributor; its answers are kept, and the applicant is not told.
 
+On a step whose report the other evaluators approve, the submitted card reads
+*Awaiting approval* and lists who approved it, who is still asked and what was
+said when an earlier version was returned. **Extend deadline** moves one approver's due
+date. See
+[Approval by the other evaluators](workflow-configuration.md#approval-by-the-other-evaluators).
+
 When the step takes **one contribution per requested offering**, each partition
 the proposal requests gets its own card, which only that offering's team can
 fill in. A partition is an offering of the service provider that runs it, such
@@ -226,6 +232,23 @@ Good to know:
 - An author found to have a conflict of interest has their additional
   assessment withdrawn while the step is active. If it was the only one
   submitted for the offering, the team's own assessment opens again.
+
+### Completing a step without all it asks for
+
+A step normally completes only with its minimum of reviews or contributions,
+and with every approval of its report. When one of them will not come, a call
+manager can still complete it: **Complete step** then says what is missing,
+such as *2 of 3 required reviews submitted*, and asks **Why you complete it
+anyway**.
+
+![Completing a step short of an approval](../img/cm-complete-step-override.png)
+
+- At least one contribution must be submitted.
+- Reviews still being written are closed, and their reviewers are told.
+- What was missing and the reason are recorded in the proposal's activity and
+  shown with the step on the progress tracker, to the call team only.
+- Required questions, unassessed offerings and a **Minimum score threshold**
+  still apply.
 
 ### Reviewer suggestions
 

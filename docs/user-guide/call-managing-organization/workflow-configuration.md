@@ -125,6 +125,7 @@ Every step has these settings:
 | **Transition mode options** | **Advance immediately on completion** moves to the next step as soon as the step is completed; **Hold for manual advance** parks the proposal so a manager advances it explicitly. |
 | **Checklist**, **Checklist required** | An evaluation form for the step, and whether it must be answered before the step can be completed. |
 | **Input steps** | Earlier steps whose work this step reads (see [Input steps](#input-steps)). |
+| **Approved by the contributors of** | One of the input steps, whose other contributors approve this step's contribution before the step completes (see [Approval by the other evaluators](#approval-by-the-other-evaluators)). |
 | **Runs** | The phase the step belongs to: **In the evaluation** (default), **In an extension request**, which the team of an accepted proposal asks for as often as needed, or **In the closing (final report)**. The first step of an extension or closing sets **Days before the project ends**. |
 | **Runs alongside the previous step** | Starts the step together with the one before it; the next step starts when both have ended. |
 | **Run only when** | Runs the step only when an earlier step ended with chosen outcomes, or when the scores its contributions gave lie more than a number of points apart; otherwise proposals skip it. |
@@ -194,6 +195,7 @@ An assessment step's work is kept as **contributions**: one per contributor, or 
 
 - **One contribution per requested offering** gives each requested offering its own slot when the step starts — the technical assessment per partition. Only that offering's team can fill it in. With the **Per requested offering** outcome set, each team answers *Accepted*, *Conditionally accepted* (with the conditions) or *Rejected*, and the last answer completes the step. Combine it with **On a negative outcome: Continue to the next step** to let a proposal carry on after one partition rejected it; the allocation decision then shows each offering's outcome and conditions.
 - **Minimum contributions** is a completion gate: the step cannot be completed with a positive outcome until that many contributions are submitted. **Maximum contributions** is checked when a contribution is submitted.
+- **Completing a step below its minimum.** Exceptionally, a call manager completes a step short of its minimum with a reason; see [Completing a step without all it asks for](call-manager-workflow.md#completing-a-step-without-all-it-asks-for).
 - **Only the lead of this role contributes** limits the contributors of a step to the lead holder of its evaluator role, for example the Lead Rapporteur writing the consolidated report. It needs a role that **Has a lead**, and the role keeps its lead while a step relies on it.
 - **The minimum stays within reach.** With an evaluator role as contributors, the minimum cannot exceed the role's **Maximum holders**, or one on a step only the lead contributes to; the call refuses it rather than let proposals wait at the step for good. For the same reason a role's maximum cannot drop below the minimum of a step its holders contribute to: lower the step's minimum first.
 - **Can be handed to** lets whoever holds a contribution, or a call manager, hand it on: **Nobody** (default), **Anyone with a role on the slot's offering** on a per-offering step, or **Holders of** another evaluator role. The person it is handed to accepts or declines it, and then fills it in alone while its holders read it; the holder can take it back. See [Handing on a contribution](call-manager-workflow.md#contributions-and-the-technical-assessment-per-partition).
@@ -277,6 +279,18 @@ A step can read what earlier steps produced for the same proposal: list them und
     Choosing a step as an input of an applicant step shows the applicant every submitted contribution of that step. Pick the input steps of a response step accordingly.
 
 **Response to reviews.** An applicant step with the **Submitted** outcome set and input steps is a response step: the applicant reads the reviews and questions it lists, fills in the step's form and submits the response. The whole applicant team reads the submitted response; later steps that list the response step as an input read it too, as the individual and consolidated reports do in the Extreme Scale template. If the response step lapses unanswered, it is completed as *No response* and the workflow moves on.
+
+### Approval by the other evaluators
+
+An assessment step whose report one person writes from the work of several, such as a consensus report, can have the others approve it. Under **Approved by the contributors of**, choose the input step they contributed to. The setting appears on a step that has input steps and **Maximum contributions** set to 1, takes no contribution per offering and does not run once per round.
+
+- Once the report is submitted, everyone else who contributed to that input step is asked to approve it, by mail and in their tasks, each with a due date of their own. The author is never asked, nor is anyone with a standing conflict of interest.
+- An approver either approves the report or returns it with comments. A returned report goes back to its author, who revises it and submits it again; everyone is then asked anew. There is no limit on the number of rounds.
+- An evaluator added to the input step meanwhile approves too, once their own evaluation is submitted. They have the evaluation step's duration for it, counted from when they take it on, and do not read the report until then.
+- On an input step with **Blind review**, the author and the approvers read each other's labels, such as *Reviewer 2*, instead of names.
+- The step waits past its deadline: nobody approves by letting a date pass. Once it is late, or nobody is left to approve, the call managers get a task to resolve it.
+- The applicant never sees the approvals or the comments.
+- When a proposal skipped the input step, its report needs no approval.
 
 ### Releasing a report
 
