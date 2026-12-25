@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-25T01:06:44.175224Z
+Generated: 2026-12-25T01:28:53.302096Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -45417,9 +45417,12 @@ When implementing a new backend plugin with an LLM, follow these steps in order:
 - `waldur_site_agent/backend/clients.py` — Base client class.
 - `waldur_site_agent/backend/structures.py` — Data structures
   (`ClientResource`, `Association`, `BackendResourceInfo` with fields
-  `backend_id`, `parent_id`, `effective_id`, `users`, `usage`, `limits`,
-  `pending_order_id`, `backend_metadata`, `endpoints` — a list of
-  `{"name": …, "url": …}` access endpoints pushed to Waldur).
+  `backend_id`, `parent_id`, `project_uuid`, `effective_id`, `users`,
+  `usage`, `limits`, `pending_order_id`, `backend_metadata`, `endpoints` —
+  a list of `{"name": …, "url": …}` access endpoints pushed to Waldur).
+  `list_resources` sets `project_uuid` when the backend stores the UUID of
+  the Waldur project; otherwise an import finds the project by its slug,
+  `parent_id` without `project_prefix`.
 - `waldur_site_agent/backend/exceptions.py` — `BackendError`,
   `DuplicateResourceError`, and the
   `OfferingUser*RequiredError` exceptions used by username backends.
@@ -62552,6 +62555,7 @@ replacing the `marketplace_remote` Django app with a stateless, polling-based ap
 | Update limits | Update order on Waldur B, with component conversion |
 | Add / remove members | Resolves users on Waldur B and adds / removes project roles there |
 | Pause / downscale / restore | **No-op** — returns `True` without changing anything on Waldur B |
+| Import resources | Offers resources of linked projects on Waldur B (see [Resource Import](#resource-import)) |
 | Usage reporting | Usage from Waldur B, converted back to Waldur A components |
 
 ## Overview
@@ -63443,6 +63447,19 @@ On each resource creation, the plugin:
 1. Searches for an existing project on Waldur B with the matching `backend_id`
 2. Creates a new project under the configured `target_customer_uuid` if not found
 3. Uses the project for all subsequent operations on that resource
+
+## Resource Import
+
+With `resource_import_enabled: true` on the offering, a backend resource request from Waldur A
+offers the resources of the target offering that Waldur A does not have yet:
+
+- **Project**: a resource goes to the Waldur A project named in the `backend_id` of its Waldur B
+  project (see [Project Mapping](#project-mapping)). A resource in any other project is skipped
+  and logged, because nothing says which Waldur A project it belongs to. To offer it, set the
+  `backend_id` of its Waldur B project to `{customer_uuid_on_A}_{project_uuid_on_A}`. The plugin
+  then treats that project as its own, and also syncs its members, description and end date.
+- **Organization**: only projects of `target_customer_uuid` are considered.
+- **State**: only resources in state OK, Erred or Updating on Waldur B are offered.
 
 ## Testing
 
@@ -105406,6 +105423,17 @@ where staff have enabled science domains (see
     month, the project has no end date. The **Project details** card and the
     **Summary** panel state the length this comes to.
 
+### Resubmitting an earlier proposal
+
+Some calls also ask whether you are resubmitting. In **Project details**, under
+**Resubmission of an earlier proposal**, pick the earlier proposal. The list holds proposals you can
+edit that were not awarded and whose result has been released, from this call and
+from the earlier calls it accepts. You can change or clear the choice until you
+submit. The call team then confirms it, and the evaluators read the report on the
+earlier proposal while they write the new one.
+
+[Image: Naming the earlier proposal]
+
 ### Resource requests
 
 Expand **Resource requests** to choose what you need. On a **template-based**
@@ -106795,6 +106823,17 @@ The proposals list has an **Evaluation track** column and filter. The proposal's
 - It is refused once an evaluation that would be dropped has been submitted.
 
 [Image: Changing the evaluation track]
+
+### Confirming a resubmission
+
+On a call that [accepts resubmissions](workflow-configuration.md#resubmissions), an applicant may name the earlier proposal. The proposal's **Project details** show it under **Resubmission of**, marked **Not confirmed yet**. Open it with the pencil:
+
+- **Confirm the resubmission** lets the evaluators read the earlier report. When you complete the check, the track for resubmissions is then preselected. If the earlier proposal was turned down before its report was written, there is nothing to start from and the default track stays preselected.
+- **Not a resubmission** removes the link. The applicant cannot name an earlier proposal again. A proposal on the track for resubmissions has to be [moved to another track](#choosing-the-evaluation-track) first, so that it gets the evaluation it skipped. Answers an expert already saved from the earlier report stay.
+
+A reason is optional, and only the call team reads it. After you confirm it, the same pencil opens **Remove the resubmission link**, until a report that starts from the earlier one is submitted. Nobody reads the earlier evaluation through the link before you confirm it.
+
+[Image: Reviewing a resubmission]
 
 ## Topics on other pages
 
@@ -110435,6 +110474,12 @@ can release it (and the final feedback likewise) to the applicant from the **Fee
 **Release to applicant**, optionally with an **Edited text** that the applicant
 reads instead. A report is released once and cannot be changed afterwards.
 
+### Starting from the report on an earlier proposal
+
+When a proposal resubmits an earlier one, your form may start from the earlier report. The report and the feedback of the earlier decision are shown above the form, and a note under each answer says where it came from. Check every answer against the new proposal and change what no longer holds. Nothing is saved until you save the form.
+
+[Image: A consensus report that starts from the earlier one]
+
 ### Approving another expert's report
 
 On some calls, such as those made from the AI for Science template, one of the
@@ -110858,7 +110903,7 @@ The **Add step** and **Configure** dialogs adapt to the step's kind and show its
 | **Basics** | Name, description, **Step enabled**, **Runs**, **Allocation decision**, **Decide automatically**, **What stops an unsuitable proposal** |
 | **Participants** | **Responsible role**, **Assigns roles**, **Contributors**, **One contribution per requested offering**, **Only the lead of this role contributes**, **Can be handed to**, minimum and maximum contributions, conflict-of-interest confirmation |
 | **Outcome and review** | **Outcomes**, **On a negative outcome**, **Minimum reviewers**, **Minimum score threshold**, **Criteria**, **Evaluation tracks**, **Blind review**, checklist |
-| **Inputs and visibility** | **Input steps**, **Applicant visible**, release of the report, **Collect reviewer suggestions**, **Allow requesting changes**, **Status labels** |
+| **Inputs and visibility** | **Input steps**, **Applicant visible**, release of the report, **Collect reviewer suggestions**, **Allow requesting changes**, **Start from the report on the earlier proposal** (see [Resubmissions](#resubmissions)), **Status labels** |
 | **Timing** | Estimated duration, transition mode, **Runs alongside the previous step**, **Runs once per round**, **Run only when**, **Allocation timing**, **Days before the project ends** |
 
 **Configure** ends on a **Check** page that reads back what will be saved. The mail a step sends is set apart from its settings, with the step's **Notifications** action (see [Notification rules](#notification-rules)).
@@ -111073,6 +111118,18 @@ One step of a call assigns tracks. It cannot be the allocation decision, a step 
 A **Minimum score threshold** on the allocation decision does not apply to a proposal whose track skipped every step that scores it.
 
 Whoever completes the step picks the track (see [Choosing the evaluation track](call-manager-workflow.md#choosing-the-evaluation-track)). The call team and the evaluators see it; the applicant does not. Changes to the tracks apply to proposals submitted afterwards.
+
+### Resubmissions
+
+A report can start from the one written on an earlier proposal. On an assessment step whose report one person writes, turn on **Start from the report on the earlier proposal**, on the **Inputs and visibility** page. Applicants can then name the proposal they resubmit (see [Confirming a resubmission](call-manager-workflow.md#confirming-a-resubmission)).
+
+[Image: Starting a step from the earlier report]
+
+- The step's form starts from the answers the same step gave the earlier proposal. Questions are matched by their text and type, and a question without a match stays empty. So does a score given on another scale, and a question the applicant reads whose earlier answer was hidden from them. Nothing is saved until the expert saves the form.
+- The earlier report and the feedback of the earlier decision are shown beside the form, without the names of the earlier evaluators and without files. An evaluator with a conflict of interest on the earlier proposal sees neither.
+- On a call with [evaluation tracks](#evaluation-tracks), tick **Resubmissions** for the track that a confirmed resubmission takes unless someone picks another.
+
+Applicants can name proposals of the same call. To accept those of other calls too, add them to **Earlier calls** in the call's **General configuration**, tab **Evaluation**. You can add calls you manage, as the evaluators of this call come to read their reports. Taking a call off the list ends that for proposals already linked to it. The list is not copied when you duplicate or export the call.
 
 ### Releasing a report
 
