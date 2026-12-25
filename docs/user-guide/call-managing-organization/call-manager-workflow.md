@@ -373,6 +373,17 @@ The proposals list has an **Evaluation track** column and filter. The proposal's
 
 ![Changing the evaluation track](../img/cm-change-track.png)
 
+### Confirming a resubmission
+
+On a call that [accepts resubmissions](workflow-configuration.md#resubmissions), an applicant may name the earlier proposal. The proposal's **Project details** show it under **Resubmission of**, marked **Not confirmed yet**. Open it with the pencil:
+
+- **Confirm the resubmission** lets the evaluators read the earlier report. When you complete the check, the track for resubmissions is then preselected. If the earlier proposal was turned down before its report was written, there is nothing to start from and the default track stays preselected.
+- **Not a resubmission** removes the link. The applicant cannot name an earlier proposal again. A proposal on the track for resubmissions has to be [moved to another track](#choosing-the-evaluation-track) first, so that it gets the evaluation it skipped. Answers an expert already saved from the earlier report stay.
+
+A reason is optional, and only the call team reads it. After you confirm it, the same pencil opens **Remove the resubmission link**, until a report that starts from the earlier one is submitted. Nobody reads the earlier evaluation through the link before you confirm it.
+
+![Reviewing a resubmission](../img/cm-review-resubmission.png)
+
 ## Topics on other pages
 
 This page used to cover the whole call manager journey. Those parts now live with their topic:

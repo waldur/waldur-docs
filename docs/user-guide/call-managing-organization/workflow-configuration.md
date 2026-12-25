@@ -91,7 +91,7 @@ The **Add step** and **Configure** dialogs adapt to the step's kind and show its
 | **Basics** | Name, description, **Step enabled**, **Runs**, **Allocation decision**, **Decide automatically**, **What stops an unsuitable proposal** |
 | **Participants** | **Responsible role**, **Assigns roles**, **Contributors**, **One contribution per requested offering**, **Only the lead of this role contributes**, **Can be handed to**, minimum and maximum contributions, conflict-of-interest confirmation |
 | **Outcome and review** | **Outcomes**, **On a negative outcome**, **Minimum reviewers**, **Minimum score threshold**, **Criteria**, **Evaluation tracks**, **Blind review**, checklist |
-| **Inputs and visibility** | **Input steps**, **Applicant visible**, release of the report, **Collect reviewer suggestions**, **Allow requesting changes**, **Status labels** |
+| **Inputs and visibility** | **Input steps**, **Applicant visible**, release of the report, **Collect reviewer suggestions**, **Allow requesting changes**, **Start from the report on the earlier proposal** (see [Resubmissions](#resubmissions)), **Status labels** |
 | **Timing** | Estimated duration, transition mode, **Runs alongside the previous step**, **Runs once per round**, **Run only when**, **Allocation timing**, **Days before the project ends** |
 
 **Configure** ends on a **Check** page that reads back what will be saved. The mail a step sends is set apart from its settings, with the step's **Notifications** action (see [Notification rules](#notification-rules)).
@@ -306,6 +306,18 @@ One step of a call assigns tracks. It cannot be the allocation decision, a step 
 A **Minimum score threshold** on the allocation decision does not apply to a proposal whose track skipped every step that scores it.
 
 Whoever completes the step picks the track (see [Choosing the evaluation track](call-manager-workflow.md#choosing-the-evaluation-track)). The call team and the evaluators see it; the applicant does not. Changes to the tracks apply to proposals submitted afterwards.
+
+### Resubmissions
+
+A report can start from the one written on an earlier proposal. On an assessment step whose report one person writes, turn on **Start from the report on the earlier proposal**, on the **Inputs and visibility** page. Applicants can then name the proposal they resubmit (see [Confirming a resubmission](call-manager-workflow.md#confirming-a-resubmission)).
+
+![Starting a step from the earlier report](../img/cm-start-from-earlier-report.png)
+
+- The step's form starts from the answers the same step gave the earlier proposal. Questions are matched by their text and type, and a question without a match stays empty. So does a score given on another scale, and a question the applicant reads whose earlier answer was hidden from them. Nothing is saved until the expert saves the form.
+- The earlier report and the feedback of the earlier decision are shown beside the form, without the names of the earlier evaluators and without files. An evaluator with a conflict of interest on the earlier proposal sees neither.
+- On a call with [evaluation tracks](#evaluation-tracks), tick **Resubmissions** for the track that a confirmed resubmission takes unless someone picks another.
+
+Applicants can name proposals of the same call. To accept those of other calls too, add them to **Earlier calls** in the call's **General configuration**, tab **Evaluation**. You can add calls you manage, as the evaluators of this call come to read their reports. Taking a call off the list ends that for proposals already linked to it. The list is not copied when you duplicate or export the call.
 
 ### Releasing a report
 

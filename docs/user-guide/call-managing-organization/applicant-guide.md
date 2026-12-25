@@ -146,6 +146,17 @@ where staff have enabled science domains (see
     month, the project has no end date. The **Project details** card and the
     **Summary** panel state the length this comes to.
 
+### Resubmitting an earlier proposal
+
+Some calls also ask whether you are resubmitting. In **Project details**, under
+**Resubmission of an earlier proposal**, pick the earlier proposal. The list holds proposals you can
+edit that were not awarded and whose result has been released, from this call and
+from the earlier calls it accepts. You can change or clear the choice until you
+submit. The call team then confirms it, and the evaluators read the report on the
+earlier proposal while they write the new one.
+
+![Naming the earlier proposal](../img/applicant-resubmission.png)
+
 ### Resource requests
 
 Expand **Resource requests** to choose what you need. On a **template-based**
