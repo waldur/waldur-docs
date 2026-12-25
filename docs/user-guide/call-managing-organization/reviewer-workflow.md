@@ -279,6 +279,12 @@ can release it (and the final feedback likewise) to the applicant from the **Fee
 **Release to applicant**, optionally with an **Edited text** that the applicant
 reads instead. A report is released once and cannot be changed afterwards.
 
+### Starting from the report on an earlier proposal
+
+When a proposal resubmits an earlier one, your form may start from the earlier report. The report and the feedback of the earlier decision are shown above the form, and a note under each answer says where it came from. Check every answer against the new proposal and change what no longer holds. Nothing is saved until you save the form.
+
+![A consensus report that starts from the earlier one](../img/reviewer-earlier-report.png)
+
 ### Approving another expert's report
 
 On some calls, such as those made from the AI for Science template, one of the
