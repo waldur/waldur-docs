@@ -358,6 +358,21 @@ stays at the step, use a [request for changes](requests-for-changes.md).
 What an outcome does next — continue, reject or cancel, and what happens when the last step
 completes — is described under [Step completion](workflow-configuration.md#step-completion).
 
+### Choosing the evaluation track
+
+On a call with [evaluation tracks](workflow-configuration.md#evaluation-tracks), **Complete step** on the check that sorts the proposals also asks for the **Evaluation track**. The call's default is preselected. **Decide a step** for several proposals puts all of them on the track you pick, or each on its default.
+
+![Completing the administrative check with a track](../img/cm-choose-track.png)
+
+The proposals list has an **Evaluation track** column and filter. The proposal's **Project details** show its track, with a pencil to change it:
+
+- The change needs a reason, which is recorded on the proposal for the call team.
+- It is possible until the proposal has passed the steps right after the check.
+- Steps the new track leaves out are skipped, and reviews still being written on them are closed. Steps it adds start.
+- It is refused once an evaluation that would be dropped has been submitted.
+
+![Changing the evaluation track](../img/cm-change-track.png)
+
 ## Topics on other pages
 
 This page used to cover the whole call manager journey. Those parts now live with their topic:
