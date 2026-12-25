@@ -279,6 +279,24 @@ can release it (and the final feedback likewise) to the applicant from the **Fee
 **Release to applicant**, optionally with an **Edited text** that the applicant
 reads instead. A report is released once and cannot be changed afterwards.
 
+### Approving another expert's report
+
+On some calls, such as those made from the AI for Science template, one of the
+experts is named **lead expert** and writes a consensus report from everyone's
+evaluations. The other experts approve it. When it is submitted you get a mail,
+and an **Approve or return** task in the Expert workspace; the report also opens on the
+proposal's page in the portal.
+
+![An expert reading the report they are asked to approve](../img/expert-approve-report.png)
+
+- **Approve** agrees with the report as it stands, and cannot be taken back.
+- **Return with comments** sends it back to its author. Say what should change
+  and, where it helps, comment on single questions: the author sees each
+  comment beside its question. You are asked again once the report is revised.
+
+If you were added after the others, submit your own evaluation first; the report opens
+to you then.
+
 ## Related guides
 
 - [Reviewer profile and invitations](reviewer-guide.md) — profile, pool invitations and the review dashboard
