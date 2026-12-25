@@ -316,11 +316,40 @@ An opened mail has three pages along its top: **Preview** shows it as it would b
 
 ![The Rule page of a mail](../img/cm-step-notification-rule.png)
 
-The **Notifications** tab of the call's **Validation** page shows every step's mails together. Opening a mail there opens the same dialog on that mail. A mail the call sends regardless of rules, listed under **Always sent**, opens on its own page instead. Whoever may view the call but not change it sees only the previews. Rules are also available through the API, at `/api/call-workflow-step-notification-rules/`, and are carried by call export, import and duplication.
+The **Notifications** tab of the call's **Validation** page shows every step's mails together. Opening a mail there opens the same dialog on that mail. A mail the call sends without a rule, listed under **Other mail**, opens on its own page instead. Whoever may view the call but not change it sees only the previews. Rules are also available through the API, at `/api/call-workflow-step-notification-rules/`, and are carried by call export, import and duplication.
+
+### Switching a mail off for this call
+
+**Other mail**, on the **Notifications** tab of the call's **Validation** page, lists the mails sent without a rule, such as the one on a submitted proposal. The switch under **Sent** stops a mail for this call alone, for everyone it would go to, and other calls keep sending it. Mail about a step is switched off by its rule instead.
+
+![The other mails of a call, one of them switched off](../img/cm-call-mail-switches.png)
+
+- A mail switched off for the whole portal is not sent on any call, and its switch cannot be used.
+- A mail switched off keeps its wording for when it is switched on again.
+- What was not sent is recorded as **Switched off** among the round's sent emails.
+- The person it was meant for still finds a mail not sent among their own notifications in the portal, marked as disabled.
+- Copying, exporting and importing a call keep the switches.
+
+### Mailing the conditions of an award
+
+When a technical assessment accepts an offering **conditionally** and the proposal is awarded it, the conditions are mailed once the applicant can see the award: when they are asked to accept it, or when the proposal is accepted. Each such offering has a mail of its own. If results are published with the round, nothing is sent before that.
+
+Only the conditions of a step visible to applicants are mailed. Those of an internal step stay with the call's team.
+
+| Who | How they receive it | Where it is set |
+|-----|---------------------|-----------------|
+| The applicant | Recipient | — |
+| The provider | Recipient | **Contact email** of the offering, in its row on the call's **Resources** tab; its managers when left empty |
+| The call's office | Copy | **Contact email of the call office**, in the call's **General configuration**, tab **Applicants**; nobody when left empty |
+| Others on the proposal's team | Copy | **Copied on mail to the applicant**, on the same tab |
+
+Everyone the mail goes to sees the other addresses, so that they can settle the conditions by replying to all. Exports of the call leave both contact addresses out.
 
 ### Wording a mail for this call
 
 Each mail a call sends uses the portal's wording until you give it the call's own. Open **Change the wording** on a mail in the step's **Notifications** dialog. Its tabs are **Subject**, **Plain text message**, **HTML message**, **Available variables** and **Preview**. **Preview** shows the mail as the call would send it, on an example proposal that names no real person. Click **Save for this step** or **Save for this call** when the wording is ready.
+
+The invitation to review for the call always uses the portal's wording, as it goes to any address a call manager enters.
 
 #### Wording a mail for one step
 
