@@ -174,6 +174,13 @@ the call:
 A proposal started from an offering page already requests that offering's
 template, unless several templates use it; then choose one here.
 
+!!! note "Offerings you can request once"
+    A call can allow one request per proposal for an offering. Once requested, it
+    shows as *(already requested)* in the **New resource** dialog and cannot be
+    chosen again: edit or remove the existing request instead. Of several
+    templates that use such an offering, keep one; **Save** stays disabled until
+    you do.
+
 !!! note "Requests that are not from a template"
     A request whose template was deleted, or that was not made from one, is
     flagged above the templates. Choose a template and click **Save** to

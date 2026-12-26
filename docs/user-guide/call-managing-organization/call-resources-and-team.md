@@ -25,6 +25,8 @@ Define available resources on the **Resources** tab:
 - Offerings that require a purchase order pass that requirement on to the call — see [Purchase orders in calls](purchase-orders.md)
 - Expand an offering to choose the **Request questions** asked on each request for it — see
   below
+- Expand an offering to allow **One request per proposal** — see
+  [One request per proposal](#one-request-per-proposal)
 - Expand an offering to make it **Optional to accept** — see
   [Offerings an applicant may decline](#offerings-an-applicant-may-decline)
 
@@ -54,6 +56,25 @@ request checklist can no longer change.*
 Applicants answer the questions on each request, and cannot submit the proposal while a
 required one is unanswered. Reviewers, and the offering's team on a per-offering
 assessment, read the answers in the request's row on the proposal page.
+
+### One request per proposal
+
+A proposal may request the same offering several times, for example with different
+amounts, and each request becomes a resource of its own when the proposal is granted.
+Where a project should get one, such as a single storage allocation, limit the offering:
+
+1. On the **Resources** tab, expand the offering.
+2. Click the edit button beside **One request per proposal**, switch it on and **Confirm**.
+
+![An offering limited to one request per proposal](../img/call-offering-single-request.png)
+
+Applicants can then request the offering once, also when several resource templates use
+it, and the award holds at most one item on it. Other offerings are not affected.
+
+The setting can be changed in any state of the offering. Switching it on is refused while
+a draft proposal holds several requests for the offering: ask its applicant to keep one,
+then try again. Proposals already submitted with several requests keep them, and can
+still be granted.
 
 ### Offerings an applicant may decline
 
