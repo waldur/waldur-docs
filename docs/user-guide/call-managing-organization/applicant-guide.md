@@ -290,8 +290,7 @@ someone else the **Proposal manager** role hands the proposal over to them:
 
 The dialog warns you before you add or invite the new manager. Adding them hands the
 proposal over at once; an invitation does so when it is accepted. Both of you
-are notified by email. An invitation stops working if whoever sent it no longer
-manages the proposal; ask the current manager for a new one.
+are notified by email.
 
 The team sees the new applicant's name, email and organisation, but not their other
 personal details. The previous applicant cannot evaluate the proposal, even after
