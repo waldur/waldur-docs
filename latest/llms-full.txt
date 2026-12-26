@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-26T02:53:27.198120Z
+Generated: 2026-12-26T03:03:57.402712Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -21953,6 +21953,56 @@ Reminds a reviewer that their assignment batch expires soon; the lead time is se
 
 ```
 
+### proposal.award_conditions
+
+Tells the applicant and an awarded offering's contact, together, the conditions the offering was accepted under, once the award is decided and may be known. One mail per offering accepted conditionally; the call's contact is copied.
+
+#### Templates
+
+=== "proposal/award_conditions_subject.txt"
+
+```txt
+
+    {{ proposal_name }}: conditions of the award on {{ offering_name }}
+
+```
+
+=== "proposal/award_conditions_message.txt"
+
+```txt
+
+    Dear {{ proposal_creator_name }},
+
+    Your proposal "{{ proposal_name }}"{% if call_name %} to "{{ call_name }}"{% endif %} was awarded resources on "{{ offering_name }}"{% if provider_name %} of {{ provider_name }}{% endif %} under these conditions:
+
+    {{ conditions }}
+
+    Please settle them with {% if provider_name %}{{ provider_name }}{% else %}the provider{% endif %}{% if contact_emails %}, reached at {{ contact_emails|join:", " }}{% endif %}.{% if contact_emails %} Replying to all recipients of this message reaches them too.{% endif %}
+
+    The proposal:
+    {{ proposal_url }}
+
+    This is an automated message from {{ site_name }}.
+
+```
+
+=== "proposal/award_conditions_message.html"
+
+```txt
+
+    <html>
+    <body>
+        <p>Dear {{ proposal_creator_name }},</p>
+        <p>Your proposal "<strong>{{ proposal_name }}</strong>"{% if call_name %} to "<strong>{{ call_name }}</strong>"{% endif %} was awarded resources on "<strong>{{ offering_name }}</strong>"{% if provider_name %} of {{ provider_name }}{% endif %} under these conditions:</p>
+        <blockquote>{{ conditions|linebreaks }}</blockquote>
+        <p>Please settle them with {% if provider_name %}{{ provider_name }}{% else %}the provider{% endif %}{% if contact_emails %}, reached at {{ contact_emails|join:", " }}{% endif %}.{% if contact_emails %} Replying to all recipients of this message reaches them too.{% endif %}</p>
+        <p>The proposal: <a href="{{ proposal_url }}">{{ proposal_url }}</a></p>
+        <p><em>This is an automated message from {{ site_name }}.</em></p>
+    </body>
+    </html>
+
+```
+
 ### proposal.award_items_declined
 
 Tells a call's managers and an offering's managers that the applicant accepted the award but declined what it grants on the offering, which is therefore not provisioned.
@@ -24532,7 +24582,7 @@ Sent when a call's workflow notification rule fires: a workflow step started, co
 
 ```txt
 
-    {% if trigger == "deadline_approaching" %}Reminder: {{ step_name }} for "{{ proposal_name }}" is due in {{ days_before }} day{{ days_before|pluralize }}{% elif trigger == "step_started" %}{{ step_name }} has started for "{{ proposal_name }}"{% elif trigger == "step_completed" %}{{ step_name }} completed for "{{ proposal_name }}"{% elif trigger == "step_rejected" %}"{{ proposal_name }}" was rejected at {{ step_name }}{% elif trigger == "step_expired" %}{{ step_name }} for "{{ proposal_name }}" has expired{% elif trigger == "changes_requested" %}Changes requested to "{{ proposal_name }}"{% elif trigger == "changes_submitted" %}Changes submitted to "{{ proposal_name }}"{% elif trigger == "changes_lapsed" %}Changes to "{{ proposal_name }}" were not submitted in time{% elif trigger == "contribution_reopened" %}Your contribution to {{ step_name }} for "{{ proposal_name }}" was reopened{% elif trigger == "contribution_submitted" %}A contribution to {{ step_name }} for "{{ proposal_name }}" was submitted{% elif trigger == "contribution_declined" %}A contribution to {{ step_name }} for "{{ proposal_name }}" was declined{% else %}Update on "{{ proposal_name }}"{% endif %}
+    {% if trigger == "deadline_approaching" %}Reminder: {{ step_name }} for "{{ proposal_name }}" is due in {{ days_before }} day{{ days_before|pluralize }}{% elif trigger == "step_started" %}{{ step_name }} has started for "{{ proposal_name }}"{% elif trigger == "step_completed" %}{{ step_name }} completed for "{{ proposal_name }}"{% elif trigger == "step_rejected" %}"{{ proposal_name }}" was rejected at {{ step_name }}{% elif trigger == "step_expired" %}{{ step_name }} for "{{ proposal_name }}" has expired{% elif trigger == "changes_requested" %}Changes requested to "{{ proposal_name }}"{% elif trigger == "changes_submitted" %}Changes submitted to "{{ proposal_name }}"{% elif trigger == "changes_lapsed" %}Changes to "{{ proposal_name }}" were not submitted in time{% elif trigger == "contribution_reopened" %}Your contribution to {{ step_name }} for "{{ proposal_name }}" was reopened{% elif trigger == "contribution_submitted" %}A contribution to {{ step_name }} for "{{ proposal_name }}" was submitted{% elif trigger == "contribution_declined" %}A contribution to {{ step_name }} for "{{ proposal_name }}" was declined{% elif trigger == "approval_requested" %}{{ step_name }} for "{{ proposal_name }}" awaits your approval{% elif trigger == "approval_due" %}Reminder: your approval of {{ step_name }} for "{{ proposal_name }}" is due in {{ days_before }} day{{ days_before|pluralize }}{% elif trigger == "contribution_approved" %}Your contribution to {{ step_name }} for "{{ proposal_name }}" was approved{% elif trigger == "review_closed" %}{{ step_name }} for "{{ proposal_name }}" was completed without your review{% else %}Update on "{{ proposal_name }}"{% endif %}
 
 ```
 
@@ -24563,6 +24613,10 @@ Sent when a call's workflow notification rule fires: a workflow step started, co
     {{ message }}{% endif %}
     {% elif trigger == "contribution_submitted" %}A contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been submitted.{% if counts %} {{ counts.submitted }} of {{ counts.expected }} submitted so far.{% endif %}
     {% elif trigger == "contribution_declined" %}A contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been declined by its contributor. Someone else may need to take it on.
+    {% elif trigger == "approval_requested" %}The contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been submitted and awaits your approval. Please read it, then approve it or return it with your comments{% if due_at %} by {{ due_at|datetime_tz }}{% endif %}. If you have not submitted your own evaluation yet, submit it first.
+    {% elif trigger == "approval_due" %}Your approval of the contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} is due on {{ due_at|datetime_tz }} — in {{ days_before }} day{{ days_before|pluralize }}. Please approve it or return it with your comments.
+    {% elif trigger == "contribution_approved" %}Your contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been approved by everyone asked to approve it.
+    {% elif trigger == "review_closed" %}The "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been completed without your review, so there is nothing left for you to submit. Thank you for your time.
     {% endif %}{% if project_url %}
     The project granted to it is "{{ project_name }}":
     {{ project_url }}
@@ -24620,6 +24674,14 @@ Sent when a call's workflow notification rule fires: a workflow step started, co
             A contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been submitted.{% if counts %} {{ counts.submitted }} of {{ counts.expected }} submitted so far.{% endif %}
         {% elif trigger == "contribution_declined" %}
             A contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been declined by its contributor. Someone else may need to take it on.
+        {% elif trigger == "approval_requested" %}
+            The contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been submitted and awaits your approval. Please read it, then approve it or return it with your comments{% if due_at %} by {{ due_at|datetime_tz }}{% endif %}. If you have not submitted your own evaluation yet, submit it first.
+        {% elif trigger == "approval_due" %}
+            Your approval of the contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} is due on {{ due_at|datetime_tz }} — in {{ days_before }} day{{ days_before|pluralize }}. Please approve it or return it with your comments.
+        {% elif trigger == "contribution_approved" %}
+            Your contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been approved by everyone asked to approve it.
+        {% elif trigger == "review_closed" %}
+            The "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been completed without your review, so there is nothing left for you to submit. Thank you for your time.
         {% endif %}
         </p>
 
@@ -31429,6 +31491,14 @@ This is an automated message from the {{ site_name }}. Please do not reply to th
         A contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been submitted.{% if counts %} {{ counts.submitted }} of {{ counts.expected }} submitted so far.{% endif %}
     {% elif trigger == "contribution_declined" %}
         A contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been declined by its contributor. Someone else may need to take it on.
+    {% elif trigger == "approval_requested" %}
+        The contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been submitted and awaits your approval. Please read it, then approve it or return it with your comments{% if due_at %} by {{ due_at|datetime_tz }}{% endif %}. If you have not submitted your own evaluation yet, submit it first.
+    {% elif trigger == "approval_due" %}
+        Your approval of the contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} is due on {{ due_at|datetime_tz }} — in {{ days_before }} day{{ days_before|pluralize }}. Please approve it or return it with your comments.
+    {% elif trigger == "contribution_approved" %}
+        Your contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been approved by everyone asked to approve it.
+    {% elif trigger == "review_closed" %}
+        The "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been completed without your review, so there is nothing left for you to submit. Thank you for your time.
     {% endif %}
     </p>
 
@@ -31449,6 +31519,14 @@ This is an automated message from the {{ site_name }}. Please do not reply to th
     </p>
 </body>
 </html>
+
+```
+
+### award_conditions_subject.txt (waldur_mastermind.proposal)
+
+```txt
+
+{{ proposal_name }}: conditions of the award on {{ offering_name }}
 
 ```
 
@@ -31556,6 +31634,23 @@ You can view the proposal here:
 {{ proposal_url }}
 
 This is an automated message from the {{ site_name }}. Please do not reply to this email.
+
+```
+
+### award_conditions_message.html (waldur_mastermind.proposal)
+
+```html
+
+<html>
+<body>
+    <p>Dear {{ proposal_creator_name }},</p>
+    <p>Your proposal "<strong>{{ proposal_name }}</strong>"{% if call_name %} to "<strong>{{ call_name }}</strong>"{% endif %} was awarded resources on "<strong>{{ offering_name }}</strong>"{% if provider_name %} of {{ provider_name }}{% endif %} under these conditions:</p>
+    <blockquote>{{ conditions|linebreaks }}</blockquote>
+    <p>Please settle them with {% if provider_name %}{{ provider_name }}{% else %}the provider{% endif %}{% if contact_emails %}, reached at {{ contact_emails|join:", " }}{% endif %}.{% if contact_emails %} Replying to all recipients of this message reaches them too.{% endif %}</p>
+    <p>The proposal: <a href="{{ proposal_url }}">{{ proposal_url }}</a></p>
+    <p><em>This is an automated message from {{ site_name }}.</em></p>
+</body>
+</html>
 
 ```
 
@@ -32139,6 +32234,10 @@ You may now edit: {{ unlocked_parts|join:", " }}.{% endif %}{% if due_at %} Plea
 {{ message }}{% endif %}
 {% elif trigger == "contribution_submitted" %}A contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been submitted.{% if counts %} {{ counts.submitted }} of {{ counts.expected }} submitted so far.{% endif %}
 {% elif trigger == "contribution_declined" %}A contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been declined by its contributor. Someone else may need to take it on.
+{% elif trigger == "approval_requested" %}The contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been submitted and awaits your approval. Please read it, then approve it or return it with your comments{% if due_at %} by {{ due_at|datetime_tz }}{% endif %}. If you have not submitted your own evaluation yet, submit it first.
+{% elif trigger == "approval_due" %}Your approval of the contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} is due on {{ due_at|datetime_tz }} — in {{ days_before }} day{{ days_before|pluralize }}. Please approve it or return it with your comments.
+{% elif trigger == "contribution_approved" %}Your contribution to the "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been approved by everyone asked to approve it.
+{% elif trigger == "review_closed" %}The "{{ step_name }}" step for {% if names_calls %}proposal "{{ proposal_name }}" (call "{{ call_name }}", round "{{ round_name }}"){% else %}access request "{{ proposal_name }}"{% endif %} has been completed without your review, so there is nothing left for you to submit. Thank you for your time.
 {% endif %}{% if project_url %}
 The project granted to it is "{{ project_name }}":
 {{ project_url }}
@@ -32943,7 +33042,7 @@ This is an automated message from the {{ site_name }}. Please do not reply to th
 
 ```txt
 
-{% if trigger == "deadline_approaching" %}Reminder: {{ step_name }} for "{{ proposal_name }}" is due in {{ days_before }} day{{ days_before|pluralize }}{% elif trigger == "step_started" %}{{ step_name }} has started for "{{ proposal_name }}"{% elif trigger == "step_completed" %}{{ step_name }} completed for "{{ proposal_name }}"{% elif trigger == "step_rejected" %}"{{ proposal_name }}" was rejected at {{ step_name }}{% elif trigger == "step_expired" %}{{ step_name }} for "{{ proposal_name }}" has expired{% elif trigger == "changes_requested" %}Changes requested to "{{ proposal_name }}"{% elif trigger == "changes_submitted" %}Changes submitted to "{{ proposal_name }}"{% elif trigger == "changes_lapsed" %}Changes to "{{ proposal_name }}" were not submitted in time{% elif trigger == "contribution_reopened" %}Your contribution to {{ step_name }} for "{{ proposal_name }}" was reopened{% elif trigger == "contribution_submitted" %}A contribution to {{ step_name }} for "{{ proposal_name }}" was submitted{% elif trigger == "contribution_declined" %}A contribution to {{ step_name }} for "{{ proposal_name }}" was declined{% else %}Update on "{{ proposal_name }}"{% endif %}
+{% if trigger == "deadline_approaching" %}Reminder: {{ step_name }} for "{{ proposal_name }}" is due in {{ days_before }} day{{ days_before|pluralize }}{% elif trigger == "step_started" %}{{ step_name }} has started for "{{ proposal_name }}"{% elif trigger == "step_completed" %}{{ step_name }} completed for "{{ proposal_name }}"{% elif trigger == "step_rejected" %}"{{ proposal_name }}" was rejected at {{ step_name }}{% elif trigger == "step_expired" %}{{ step_name }} for "{{ proposal_name }}" has expired{% elif trigger == "changes_requested" %}Changes requested to "{{ proposal_name }}"{% elif trigger == "changes_submitted" %}Changes submitted to "{{ proposal_name }}"{% elif trigger == "changes_lapsed" %}Changes to "{{ proposal_name }}" were not submitted in time{% elif trigger == "contribution_reopened" %}Your contribution to {{ step_name }} for "{{ proposal_name }}" was reopened{% elif trigger == "contribution_submitted" %}A contribution to {{ step_name }} for "{{ proposal_name }}" was submitted{% elif trigger == "contribution_declined" %}A contribution to {{ step_name }} for "{{ proposal_name }}" was declined{% elif trigger == "approval_requested" %}{{ step_name }} for "{{ proposal_name }}" awaits your approval{% elif trigger == "approval_due" %}Reminder: your approval of {{ step_name }} for "{{ proposal_name }}" is due in {{ days_before }} day{{ days_before|pluralize }}{% elif trigger == "contribution_approved" %}Your contribution to {{ step_name }} for "{{ proposal_name }}" was approved{% elif trigger == "review_closed" %}{{ step_name }} for "{{ proposal_name }}" was completed without your review{% else %}Update on "{{ proposal_name }}"{% endif %}
 
 ```
 
@@ -33132,6 +33231,25 @@ Proposal canceled: {{ proposal_name }}
 ```txt
 
 Access request canceled: {{ proposal_name }}
+
+```
+
+### award_conditions_message.txt (waldur_mastermind.proposal)
+
+```txt
+
+Dear {{ proposal_creator_name }},
+
+Your proposal "{{ proposal_name }}"{% if call_name %} to "{{ call_name }}"{% endif %} was awarded resources on "{{ offering_name }}"{% if provider_name %} of {{ provider_name }}{% endif %} under these conditions:
+
+{{ conditions }}
+
+Please settle them with {% if provider_name %}{{ provider_name }}{% else %}the provider{% endif %}{% if contact_emails %}, reached at {{ contact_emails|join:", " }}{% endif %}.{% if contact_emails %} Replying to all recipients of this message reaches them too.{% endif %}
+
+The proposal:
+{{ proposal_url }}
+
+This is an automated message from {{ site_name }}.
 
 ```
 
@@ -76158,7 +76276,8 @@ and the applicants, as when a governing board adopts the allocation list:
 ### Evaluation tracks
 
 A decision step may give each proposal an evaluation track
-(`CallWorkflowStep.evaluation_tracks`, a list of `{key, name, is_default}`), and
+(`CallWorkflowStep.evaluation_tracks`, a list of
+`{key, name, is_default, for_resubmissions, priority}`), and
 later steps may run on some tracks only:
 
 ```json
@@ -76180,6 +76299,14 @@ later steps may run on some tracks only:
   on to it. Steps the new track leaves out are skipped, their open reviews
   closed and unanswered review assignments lapsed; it is refused once work on one
   of them was submitted, even if it was reopened since.
+- A track may have a `priority`, a whole number, 1 first. Its proposals come before
+  those of tracks with a higher number or none in the allocation in submission
+  order, so they draw on the budget first, and in the round's ranking and its CSV
+  export. The ranks do not change, an order asked for with `o` is kept, and an
+  import takes the rows in any order. A reader of the ranking who is not shown a
+  proposal's track finds it among those without a priority. The priority is read from
+  the step's current setting, so changing it also reorders proposals already
+  submitted. A proposal not given a track yet has none.
 - A minimum score on the allocation decision is waived when the track skipped
   every evaluation of the whole proposal (`score_gate.waived`).
 - When the reviews were skipped, an evaluator role whose holders come from the
@@ -143567,9 +143694,11 @@ introducing `SUBSCRIBE_*` permissions that would have to be kept in sync.
 
 - auth_logged_in_to_admin_site
 - auth_logged_in_with_oauth
+- auth_logged_in_with_saml2
 - auth_logged_in_with_username
 - auth_logged_in_with_valimo
 - auth_logged_out
+- auth_logged_out_with_saml2
 - auth_login_failed_to_admin_site
 - auth_login_failed_with_oauth
 - auth_login_failed_with_saml2
@@ -144576,6 +144705,8 @@ td:nth-child(4) {
 
 | Handler Name | Signal Type | Sender | Description |
 |--------------|-------------|--------|-------------|
+| `drop_public_settings_cache` | `Django Signal (post_save)` | `waldur_auth_social.IdentityProvider` | The default provider is part of the public configuration. |
+| `drop_public_settings_cache` | `Django Signal (post_delete)` | `waldur_auth_social.IdentityProvider` | The default provider is part of the public configuration. |
 | `forget_oauth_tokens_on_deactivation` | `Django Signal (pre_save)` | `core.User` | Revoke the identity provider tokens of a user being deactivated. |
 | `forget_oauth_tokens_on_deletion` | `Django Signal (pre_delete)` | `core.User` | Revoke them before the row goes; the cascade would only delete them. |
 
@@ -144696,6 +144827,9 @@ td:nth-child(4) {
 | `delete_service_settings_on_scope_delete` | `Django Signal (pre_delete)` | `waldur_vmware.Disk` | If VM that contains service settings were deleted - all settings |
 | `delete_stale_event_subscriptions` | `Django Signal (post_delete)` | `authtoken.Token` | Delete stale event subscriptions for a user when their token is deleted. |
 | `drop_conditions_on_question_delete` | `Django Signal (pre_delete)` | `checklist.Question` | The questions required by the answer to a deleted question become |
+| `drop_public_settings_cache` | `Django Signal (post_save)` | `core.Feature` | Settings and feature flags are part of the public configuration. |
+| `drop_public_settings_cache` | `Django Signal (post_delete)` | `core.Feature` | Settings and feature flags are part of the public configuration. |
+| `drop_public_settings_cache` | `Django Signal (post_delete)` | `configuration.Setting` | Settings and feature flags are part of the public configuration. |
 | `emit_user_lifecycle` | `Django Signal (post_save)` | `core.User` | No description |
 | `emit_user_lifecycle_delete` | `Django Signal (pre_delete)` | `core.User` | No description |
 | `emit_user_profile` | `Django Signal (post_save)` | `core.User` | No description |
@@ -145035,7 +145169,7 @@ td:nth-child(4) {
 | `follow_call_chairs_for_discussions` | `Django Signal (post_save)` | `proposal.Call` | The call's panel chair or vice-chair changed. |
 | `follow_discussion_settings` | `Django Signal (post_save)` | `proposal.CallWorkflowStep` | A step whose discussion is switched off closes its open discussions, |
 | `follow_panel_for_discussions` | `Django Signal (post_save)` | `proposal.CallPanel` | A panel added to the call, or its chair changed (as |
-| `follow_proposal_for_discussions` | `Django Signal (post_save)` | `proposal.Proposal` | A proposal rejected or withdrawn closes its discussions; one moved to |
+| `follow_proposal_for_discussions` | `Django Signal (post_save)` | `proposal.Proposal` | A proposal rejected or withdrawn closes its discussions, and one whose |
 | `follow_step_for_discussions` | `Django Signal (post_save)` | `proposal.ProposalWorkflowStepInstance` | A proposal's step that is no longer active closes its discussion, and |
 | `forget_ended_connection` | `Django Signal (pre_save)` | `oauth2_provider.Grant` | Before a new code, drop the record of the client's connection if it has |
 | `forward_attachment_to_children` | `Django Signal (post_save)` | `support.Attachment` | Forward new attachments from parent issues to child issues. |
@@ -145381,12 +145515,12 @@ td:nth-child(4) {
 
 ## Summary
 
-Total unique handlers found: 748
+Total unique handlers found: 753
 
 - **waldur_auth_saml2**: 1 handlers
-- **waldur_auth_social**: 2 handlers
+- **waldur_auth_social**: 4 handlers
 - **waldur_autoprovisioning**: 1 handlers
-- **waldur_core**: 333 handlers
+- **waldur_core**: 336 handlers
 - **waldur_freeipa**: 13 handlers
 - **waldur_lexis**: 1 handlers
 - **waldur_mastermind**: 347 handlers
@@ -147297,6 +147431,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`TranslatedModelSerializerMixin`](#translatedmodelserializermixin) | `waldur_core.core.serializers` | A `ModelSerializer` is just a regular `Serializer`, except that:  * A set of... |
 | [`UserClaimsValidatorMixin`](#userclaimsvalidatormixin) | `waldur_core.core.serializers` | Provides validate_user_claims for serializers with a user_claims field |
 | [`UserEmailPatternsValidatorMixin`](#useremailpatternsvalidatormixin) | `waldur_core.core.serializers` | Provides validate_user_email_patterns for serializers with a... |
+| [`NonObjectBodyMixin`](#nonobjectbodymixin) | `waldur_core.core.tests.helpers` | For the tests of an endpoint that reads the body before a serializer does |
 | [`ExportMixin`](#exportmixin) | `waldur_core.core.tests.test_access` | No description available |
 | [`BackfillMixin`](#backfillmixin) | `waldur_core.core.tests.test_email_changed_at_migration` | No description available |
 | [`ActionMethodMixin`](#actionmethodmixin) | `waldur_core.core.views` | Implements helper methods for viewset when use separate nested endpoints for... |
@@ -147453,8 +147588,11 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`CallStepsTestMixin`](#callstepstestmixin) | `waldur_mastermind.proposal.tests.test_call_steps` | No description available |
 | [`HeldDecisionMixin`](#helddecisionmixin) | `waldur_mastermind.proposal.tests.test_call_workflow_reads` | A proposal whose approved allocation decision is held for the... |
 | [`EvaluatorDetectionTestMixin`](#evaluatordetectiontestmixin) | `waldur_mastermind.proposal.tests.test_coi_detection` | The physics and chemistry panels; a submitted proposal on each, both from... |
+| [`ApprovalMixin`](#approvalmixin) | `waldur_mastermind.proposal.tests.test_contribution_approvals` | Two experts evaluate, and the first of them writes the report |
+| [`OpenApprovalMixin`](#openapprovalmixin) | `waldur_mastermind.proposal.tests.test_contribution_approvals` | Two experts evaluate, and the first of them writes the report |
 | [`DelegationActionsMixin`](#delegationactionsmixin) | `waldur_mastermind.proposal.tests.test_contribution_delegation` | No description available |
 | [`CalendarMixin`](#calendarmixin) | `waldur_mastermind.proposal.tests.test_dry_run_working_calendar` | No description available |
+| [`TracksMixin`](#tracksmixin) | `waldur_mastermind.proposal.tests.test_evaluation_tracks` | The office picks the track; a technical check runs on every proposal beside... |
 | [`FormIsolationMixin`](#formisolationmixin) | `waldur_mastermind.proposal.tests.test_form_isolation` | No description available |
 | [`ExtendedStepMixin`](#extendedstepmixin) | `waldur_mastermind.proposal.tests.test_held_steps` | The individual report step due in two days; the call's manager gives one... |
 | [`HeldStepMixin`](#heldstepmixin) | `waldur_mastermind.proposal.tests.test_held_steps` | A call with a rapporteur role, picked from its panel members in... |
@@ -147477,6 +147615,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`ReopenReviewMixin`](#reopenreviewmixin) | `waldur_mastermind.proposal.tests.test_reopen_review` | No description available |
 | [`ApplicantFormMixin`](#applicantformmixin) | `waldur_mastermind.proposal.tests.test_repeating_group` | No description available |
 | [`RoundsTestMixin`](#roundstestmixin) | `waldur_mastermind.proposal.tests.test_requested_offering_rounds` | A call with an open round and a later one, an accepted offering and a draft... |
+| [`ResubmissionMixin`](#resubmissionmixin) | `waldur_mastermind.proposal.tests.test_resubmissions` | The report starts from the one on the proposal resubmitted; the earlier... |
 | [`DeclineReasonTestMixin`](#declinereasontestmixin) | `waldur_mastermind.proposal.tests.test_review_decline_reason` | No description available |
 | [`ReviewRolesMixin`](#reviewrolesmixin) | `waldur_mastermind.proposal.tests.test_reviewer_pool_visibility` | No description available |
 | [`CallSetupMixin`](#callsetupmixin) | `waldur_mastermind.proposal.tests.test_reviewer_registry` | No description available |
@@ -148467,6 +148606,14 @@ since it would match every value the claim carries.
 **Description:**
 
 Provides validate_user_email_patterns for serializers with a user_email_patterns field.
+
+### NonObjectBodyMixin
+
+**Module:** `waldur_core.core.tests.helpers`
+
+**Description:**
+
+For the tests of an endpoint that reads the body before a serializer does.
 
 ### ExportMixin
 
@@ -150177,6 +150324,26 @@ from one organisation.
 
 **Base classes:** `PanelsTestMixin`
 
+### ApprovalMixin
+
+**Module:** `waldur_mastermind.proposal.tests.test_contribution_approvals`
+
+**Description:**
+
+Two experts evaluate, and the first of them writes the report.
+
+**Base classes:** `CallStepsTestMixin`
+
+### OpenApprovalMixin
+
+**Module:** `waldur_mastermind.proposal.tests.test_contribution_approvals`
+
+**Description:**
+
+Two experts evaluate, and the first of them writes the report.
+
+**Base classes:** `ApprovalMixin`
+
 ### DelegationActionsMixin
 
 **Module:** `waldur_mastermind.proposal.tests.test_contribution_delegation`
@@ -150190,6 +150357,18 @@ from one organisation.
 **Description:** No description available.
 
 **Base classes:** `DryRunMixin`
+
+### TracksMixin
+
+**Module:** `waldur_mastermind.proposal.tests.test_evaluation_tracks`
+
+**Description:**
+
+The office picks the track; a technical check runs on every proposal
+beside the experts' evaluation of the standard ones; a report follows on
+two of the tracks, then the allocation decision.
+
+**Base classes:** `CallStepsTestMixin`
 
 ### FormIsolationMixin
 
@@ -150371,6 +150550,17 @@ the physics panel's chair.
 
 A call with an open round and a later one, an accepted offering and
 a draft proposal in the open round.
+
+### ResubmissionMixin
+
+**Module:** `waldur_mastermind.proposal.tests.test_resubmissions`
+
+**Description:**
+
+The report starts from the one on the proposal resubmitted; the
+earlier proposal was rejected with a report in.
+
+**Base classes:** `TracksMixin`
 
 ### DeclineReasonTestMixin
 
@@ -173105,8 +173295,8 @@ waldur-cli marketplace resource list [OPTIONS]
 
 | Flag | Type | Description |
 | --- | --- | --- |
-| `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `backend_id` (string), `category_uuid` (string), `created` (string), `created_before` (string), `customer` (string), `customer_uuid` (string), `downscaled` (boolean), `flavor_name` (string), `has_terminate_date` (boolean), `image_name` (string), `is_attached` (boolean), `is_in_grace_period` (boolean), `lexis_links_supported` (boolean), `limit_based` (boolean), `modified` (string), `modified_before` (string), `name` (string), `name_exact` (string), `offering` (string), `offering_billable` (boolean), `offering_shared` (boolean), `offering_slug` (string), `offering_type` (string), `offering_uuid` (string), `only_limit_based` (boolean), `only_usage_based` (boolean), `order_state` (string), `parent_offering_uuid` (string), `paused` (boolean), `plan_uuid` (string), `project_name` (string), `project_uuid` (string), `provider_uuid` (string), `query` (string), `resource_attributes` (string), `restrict_member_access` (boolean), `runtime_state` (string), `scope` (string), `service_manager_uuid` (string), `slug` (string), `state` (string), `usage_based` (boolean), `visible_to_providers` (boolean), `visible_to_username` (string). |
-| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: api_key_counts, attributes, available_actions, backend_id, backend_metadata, can_terminate, category_icon, category_title, category_uuid, created, creation_order, current_usages, customer_abbreviation, customer_name, customer_slug, customer_uuid, delivery_problems, description, display_limits, downscaled, effective_id, end_date, end_date_requested_by, end_date_updated_at, endpoints, error_message, error_traceback, grace_period_end_date, has_api_keys, is_in_grace_period, is_limit_based, is_usage_based, last_sync, limit_usage, limits, modified, name, offering, offering_account_settings, offering_backend_id, offering_billable, offering_components, offering_description, offering_image, offering_name, offering_plugin_options, offering_release_settings, offering_shared, offering_slug, offering_state, offering_thumbnail, offering_type, offering_uuid, option_secrets, options, order_in_progress, parent_name, parent_offering_name, parent_offering_slug, parent_offering_uuid, parent_uuid, paused, plan, plan_description, plan_name, plan_unit, plan_uuid, prepaid_total_component_types, project, project_description, project_effective_end_date, project_end_date, project_end_date_requested_by, project_is_in_grace_period, project_name, project_slug, project_start_date, project_uuid, provider_description, provider_name, provider_slug, provider_uuid, renewal_date, report, resource_effective_end_date, resource_type, resource_uuid, restrict_member_access, scope, service_settings_uuid, slug, spending_limit_status, spending_limits, state, terminated_at, url, usage_limit_restriction, usage_limit_resumes_at, user_requires_reconsent, username, uuid. |
+| `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `award_call_uuid` (string), `backend_id` (string), `category_uuid` (string), `created` (string), `created_before` (string), `customer` (string), `customer_uuid` (string), `downscaled` (boolean), `effective_end_date_before` (string), `flavor_name` (string), `from_award` (boolean), `has_terminate_date` (boolean), `image_name` (string), `is_attached` (boolean), `is_in_grace_period` (boolean), `lexis_links_supported` (boolean), `limit_based` (boolean), `modified` (string), `modified_before` (string), `name` (string), `name_exact` (string), `offering` (string), `offering_billable` (boolean), `offering_shared` (boolean), `offering_slug` (string), `offering_type` (string), `offering_uuid` (string), `only_limit_based` (boolean), `only_usage_based` (boolean), `order_state` (string), `parent_offering_uuid` (string), `paused` (boolean), `plan_uuid` (string), `project_name` (string), `project_uuid` (string), `provider_uuid` (string), `query` (string), `resource_attributes` (string), `restrict_member_access` (boolean), `runtime_state` (string), `scope` (string), `service_manager_uuid` (string), `slug` (string), `state` (string), `usage_based` (boolean), `visible_to_providers` (boolean), `visible_to_username` (string). |
+| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: api_key_counts, attributes, available_actions, award, backend_id, backend_metadata, can_terminate, category_icon, category_title, category_uuid, created, creation_order, current_usages, customer_abbreviation, customer_name, customer_slug, customer_uuid, delivery_problems, description, display_limits, downscaled, effective_id, end_date, end_date_requested_by, end_date_updated_at, endpoints, error_message, error_traceback, grace_period_end_date, has_api_keys, is_in_grace_period, is_limit_based, is_usage_based, last_sync, limit_usage, limits, modified, name, offering, offering_account_settings, offering_backend_id, offering_billable, offering_components, offering_description, offering_image, offering_name, offering_plugin_options, offering_release_settings, offering_shared, offering_slug, offering_state, offering_thumbnail, offering_type, offering_uuid, option_secrets, options, order_in_progress, parent_name, parent_offering_name, parent_offering_slug, parent_offering_uuid, parent_uuid, paused, plan, plan_description, plan_name, plan_unit, plan_uuid, prepaid_total_component_types, project, project_description, project_effective_end_date, project_end_date, project_end_date_requested_by, project_is_in_grace_period, project_name, project_slug, project_start_date, project_uuid, provider_description, provider_name, provider_slug, provider_uuid, renewal_date, report, resource_effective_end_date, resource_type, resource_uuid, restrict_member_access, scope, service_settings_uuid, slug, spending_limit_status, spending_limits, state, terminated_at, url, usage_limit_restriction, usage_limit_resumes_at, user_requires_reconsent, username, uuid. |
 | `--order FIELDS` | string | Sort server-side (comma-separated, `-` prefix for descending). Valid: -backend_id, -created, -customer_name, -end_date, -name, -offering_name, -plan_name, -project_name, -state, backend_id, created, customer_name, end_date, name, offering_name, plan_name, project_name, state. |
 | `--jmespath EXPR` | string | Reshape the already-fetched result client-side (https://jmespath.org). |
 | `--limit N` | integer | Stop after this many items. |
