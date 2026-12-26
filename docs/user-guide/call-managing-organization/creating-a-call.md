@@ -138,6 +138,7 @@ On the **Compliance** tab:
 On the **Applicants** tab:
 
 - **Copied on mail to the applicant**: the proposal team roles (for example the proposal managers, that is the principal investigators) whose holders are copied on every mail to the applicant — submission, step outcomes they are told of, requests for changes and results.
+- **One proposal manager per proposal**: whether each proposal has a single accountable proposal manager. Giving someone else the role then [hands the proposal over](applicant-guide.md#handing-a-proposal-over). It cannot be switched on while undecided proposals have several managers (Yes/No)
 - **Reviewer identity visible to applicants**: whether applicants can see who is reviewing their proposals (Yes/No)
 - **Reviews visible to applicants**: whether applicants can read the reviews and feedback (Yes/No)
 
