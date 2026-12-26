@@ -277,6 +277,29 @@ questions:
 Expand **Project team** to add colleagues who should have access to the resulting
 project and set their roles. You are added automatically as the creator.
 
+#### Handing a proposal over
+
+Some calls keep **one proposal manager per proposal**. On such a call, giving
+someone else the **Proposal manager** role hands the proposal over to them:
+
+- they become the proposal's manager and applicant, and the proposal counts
+  against their limit of active proposals, where the organisation has one;
+- you stay on the team as a proposal administrator: you can still edit the draft,
+  but no longer submit or withdraw it, or change who manages it;
+- other open invitations to manage the proposal are canceled.
+
+The dialog warns you before you add or invite the new manager. Adding them hands the
+proposal over at once; an invitation does so when it is accepted. Both of you
+are notified by email. An invitation stops working if whoever sent it no longer
+manages the proposal; ask the current manager for a new one.
+
+The team sees the new applicant's name, email and organisation, but not their other
+personal details. The previous applicant cannot evaluate the proposal, even after
+leaving its team.
+
+After submission only the call team can hand a proposal over, unless a request for
+changes opens the project team to you.
+
 ## Reviewing and submitting
 
 Before submitting, review each section. The **Submit** button stays disabled
