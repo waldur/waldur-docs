@@ -75,7 +75,8 @@ Expanding a round on the **Rounds** tab also shows its **Ranking** and
   that are submitted or in review can be ranked. The table's export
   **Ranking for import** downloads the ranking, followed by the round's unranked
   proposals so the file can be filled in; **Import CSV** creates or updates rankings from such a file, all or
-  nothing, and can swap ranks.
+  nothing, and can swap ranks. On a call whose [evaluation tracks](workflow-configuration.md#evaluation-tracks)
+  have a priority, their proposals are listed first, whatever their rank; click a column to sort by it instead.
 - **Meeting notes** — **Add note** records a meeting with a **Title**, **Notes**
   and attached documents.
 
