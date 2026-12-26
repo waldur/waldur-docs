@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-26T03:49:20.740376Z
+Generated: 2026-12-26T04:37:41.958324Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -76646,6 +76646,20 @@ Switching a call to `single` is refused while a draft proposal holds several
 requests. Requests are created under a lock on the call row, which the switch
 takes too, so neither can slip in between the other's check and its write.
 
+`RequestedOffering.single_request_per_proposal` limits one call offering instead,
+on calls with and without templates: a proposal holds at most one request for it.
+
+- A second request is refused, also one made from another template of the same
+  offering, under the same lock on the call row. `can_submit`, the submit action
+  and the submission of requested changes refuse a proposal that holds several.
+- The award holds at most one item on the offering: adding a second one, or moving
+  one there, is refused.
+- It is set when the offering is added, or later in any state of the offering with
+  `POST /api/proposal-protected-calls/{uuid}/offerings/{obj_uuid}/single_request_per_proposal/`.
+  Switching it on is refused while a draft holds several requests for the offering.
+- Proposals submitted before it was switched on keep their requests, which are
+  copied to the award and can be approved.
+
 Saving a template validates its attributes against the offering's options and
 its prepaid duration against the offering's terms. Editing a template updates
 the requests made from it on **draft** proposals; submitted proposals keep the
@@ -105696,6 +105710,29 @@ questions:
 Expand **Project team** to add colleagues who should have access to the resulting
 project and set their roles. You are added automatically as the creator.
 
+#### Handing a proposal over
+
+Some calls keep **one proposal manager per proposal**. On such a call, giving
+someone else the **Proposal manager** role hands the proposal over to them:
+
+- they become the proposal's manager and applicant, and the proposal counts
+  against their limit of active proposals, where the organisation has one;
+- you stay on the team as a proposal administrator: you can still edit the draft,
+  but no longer submit or withdraw it, or change who manages it;
+- other open invitations to manage the proposal are canceled.
+
+The dialog warns you before you add or invite the new manager. Adding them hands the
+proposal over at once; an invitation does so when it is accepted. Both of you
+are notified by email. An invitation stops working if whoever sent it no longer
+manages the proposal; ask the current manager for a new one.
+
+The team sees the new applicant's name, email and organisation, but not their other
+personal details. The previous applicant cannot evaluate the proposal, even after
+leaving its team.
+
+After submission only the call team can hand a proposal over, unless a request for
+changes opens the project team to you.
+
 ## Reviewing and submitting
 
 Before submitting, review each section. The **Submit** button stays disabled
@@ -108491,6 +108528,7 @@ On the **Compliance** tab:
 On the **Applicants** tab:
 
 - **Copied on mail to the applicant**: the proposal team roles (for example the proposal managers, that is the principal investigators) whose holders are copied on every mail to the applicant — submission, step outcomes they are told of, requests for changes and results.
+- **One proposal manager per proposal**: whether each proposal has a single accountable proposal manager. Giving someone else the role then [hands the proposal over](applicant-guide.md#handing-a-proposal-over). It cannot be switched on while undecided proposals have several managers (Yes/No)
 - **Reviewer identity visible to applicants**: whether applicants can see who is reviewing their proposals (Yes/No)
 - **Reviews visible to applicants**: whether applicants can read the reviews and feedback (Yes/No)
 
