@@ -301,11 +301,13 @@ Tracks send proposals of one call down different paths: a resubmission may skip 
 
 ![Evaluation tracks on the administrative check](../img/cm-evaluation-tracks.png)
 
+To let the proposals of a track go first, give it a **Priority**: 1 comes before 2, and tracks without one come last. The priority orders the round's [Ranking](round-rankings.md#ranking-and-meeting-notes) and its CSV export, and **Allocate in submission order** in the round's **⋮** menu, where these proposals draw on the budget first. It does not change the ranks. A change of priority also applies to proposals already submitted.
+
 One step of a call assigns tracks. It cannot be the allocation decision, a step that runs once per round, or a step after the award. A track that a proposal takes can be renamed but not removed.
 
 A **Minimum score threshold** on the allocation decision does not apply to a proposal whose track skipped every step that scores it.
 
-Whoever completes the step picks the track (see [Choosing the evaluation track](call-manager-workflow.md#choosing-the-evaluation-track)). The call team and the evaluators see it; the applicant does not. Changes to the tracks apply to proposals submitted afterwards.
+Whoever completes the step picks the track (see [Choosing the evaluation track](call-manager-workflow.md#choosing-the-evaluation-track)). The call team and the evaluators see it; the applicant does not. Other changes to the tracks apply to proposals submitted afterwards.
 
 ### Resubmissions
 
