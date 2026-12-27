@@ -303,6 +303,8 @@ Tracks send proposals of one call down different paths: a resubmission may skip 
 
 To let the proposals of a track go first, give it a **Priority**: 1 comes before 2, and tracks without one come last. The priority orders the round's [Ranking](round-rankings.md#ranking-and-meeting-notes) and its CSV export, and **Allocate in submission order** in the round's **⋮** menu, where these proposals draw on the budget first. It does not change the ranks. A change of priority also applies to proposals already submitted.
 
+Where the priorities put some tracks before others, the allocation decision carries a **priority** badge in the workflow **Diagram**. Its tooltip and the step's summary name the tracks that go first. The **Check** page of the step that assigns the tracks lists each track with its priority.
+
 One step of a call assigns tracks. It cannot be the allocation decision, a step that runs once per round, or a step after the award. A track that a proposal takes can be renamed but not removed.
 
 A **Minimum score threshold** on the allocation decision does not apply to a proposal whose track skipped every step that scores it.
