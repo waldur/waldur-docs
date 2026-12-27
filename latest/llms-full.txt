@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-27T03:04:27.628547Z
+Generated: 2026-12-27T15:26:37.068699Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -22897,6 +22897,59 @@ Tells a proposal creator that their draft, still open when its round's cut-off p
 
 ```
 
+### proposal.proposal_manager_changed
+
+Tells the new and the previous manager that a proposal was handed over, on a call that keeps one proposal manager per proposal.
+
+#### Templates
+
+=== "proposal/proposal_manager_changed_subject.txt"
+
+```txt
+
+    Proposal {{ proposal_name }} was handed over to {% if is_new_manager %}you{% else %}{{ manager_name }}{% endif %}
+
+```
+
+=== "proposal/proposal_manager_changed_message.txt"
+
+```txt
+
+    Dear {{ recipient_name }},
+
+    {% if is_new_manager %}You are now the manager of the proposal "{{ proposal_name }}" in call "{{ call_name }}"{% if previous_manager_name %}, taking over from {{ previous_manager_name }}{% endif %}. The proposal counts as yours from now on.{% else %}{{ manager_name }} is now the manager of the proposal "{{ proposal_name }}" in call "{{ call_name }}". You stay on its team as a proposal administrator.{% endif %}
+
+    Open the proposal:
+
+    {{ proposal_url }}
+
+    This is an automated message from {{ site_name }}. Please do not reply to this email.
+
+```
+
+=== "proposal/proposal_manager_changed_message.html"
+
+```txt
+
+    <html>
+    <head>
+        <meta charset="UTF-8">
+    </head>
+    <body>
+    <p>Dear {{ recipient_name }},</p>
+
+    <p>{% if is_new_manager %}You are now the manager of the proposal "<strong>{{ proposal_name }}</strong>" in call "<strong>{{ call_name }}</strong>"{% if previous_manager_name %}, taking over from {{ previous_manager_name }}{% endif %}. The proposal counts as yours from now on.{% else %}{{ manager_name }} is now the manager of the proposal "<strong>{{ proposal_name }}</strong>" in call "<strong>{{ call_name }}</strong>". You stay on its team as a proposal administrator.{% endif %}</p>
+
+    <p>Open the proposal:</p>
+
+    <a href="{{ proposal_url }}">{{ proposal_url }}</a>
+
+    <p><em>This is an automated message from {{ site_name }}. Please do not reply to this email.</em></p>
+    </body>
+    </html>
+
+```
+
 ### proposal.proposal_manager_message
 
 A message a call manager writes to the applicants or the reviewers of selected proposals. Subject and body are the manager's own text. Each reviewer gets a message of their own, linking to their review.
@@ -30872,6 +30925,14 @@ This is an automated message from the {{ site_name }}. Please do not reply to th
 
 ```
 
+### proposal_manager_changed_subject.txt (waldur_mastermind.proposal)
+
+```txt
+
+Proposal {{ proposal_name }} was handed over to {% if is_new_manager %}you{% else %}{{ manager_name }}{% endif %}
+
+```
+
 ### expert_assignments_activated_message.html (waldur_mastermind.proposal)
 
 ```html
@@ -31192,6 +31253,29 @@ This is an automated message from {{ site_name }}. Please do not reply to this e
 ```txt
 
 Review assignments for "{{ call_name }}" expired without a response from {{ reviewer_name }}
+
+```
+
+### proposal_manager_changed_message.html (waldur_mastermind.proposal)
+
+```html
+
+<html>
+<head>
+    <meta charset="UTF-8">
+</head>
+<body>
+<p>Dear {{ recipient_name }},</p>
+
+<p>{% if is_new_manager %}You are now the manager of the proposal "<strong>{{ proposal_name }}</strong>" in call "<strong>{{ call_name }}</strong>"{% if previous_manager_name %}, taking over from {{ previous_manager_name }}{% endif %}. The proposal counts as yours from now on.{% else %}{{ manager_name }} is now the manager of the proposal "<strong>{{ proposal_name }}</strong>" in call "<strong>{{ call_name }}</strong>". You stay on its team as a proposal administrator.{% endif %}</p>
+
+<p>Open the proposal:</p>
+
+<a href="{{ proposal_url }}">{{ proposal_url }}</a>
+
+<p><em>This is an automated message from {{ site_name }}. Please do not reply to this email.</em></p>
+</body>
+</html>
 
 ```
 
@@ -31607,6 +31691,22 @@ Once the provider has fixed it, order the item again from the proposal's award:
 {{ proposal_url }}
 
 This is an automated message from {{ site_name }}.
+
+```
+
+### proposal_manager_changed_message.txt (waldur_mastermind.proposal)
+
+```txt
+
+Dear {{ recipient_name }},
+
+{% if is_new_manager %}You are now the manager of the proposal "{{ proposal_name }}" in call "{{ call_name }}"{% if previous_manager_name %}, taking over from {{ previous_manager_name }}{% endif %}. The proposal counts as yours from now on.{% else %}{{ manager_name }} is now the manager of the proposal "{{ proposal_name }}" in call "{{ call_name }}". You stay on its team as a proposal administrator.{% endif %}
+
+Open the proposal:
+
+{{ proposal_url }}
+
+This is an automated message from {{ site_name }}. Please do not reply to this email.
 
 ```
 
@@ -76665,6 +76765,15 @@ request is created or changed:
   and changing them later is refused. The template's offering must be accepted
   by the provider.
 - A template can be requested at most once per proposal.
+- A request made from a template keeps it: another template or offering is refused.
+
+Without templates, a request is moved to another offering of the call by sending a
+different `requested_offering_uuid`. The new offering is held to the rules for a new
+request, and the amounts, sent or already stored, have to suit it. What belonged to the
+previous offering is dropped: its options and purchase order, unless new ones are sent
+along, and the answers to its questions. The same goes for the purchase order and
+answers of draft requests whose template a call manager points at another offering. Once
+a per-offering step has opened its slots, the offerings stay as they are.
 
 `Call.resource_template_selection_mode` sets how many templates a proposal may
 hold:
@@ -76682,8 +76791,9 @@ takes too, so neither can slip in between the other's check and its write.
 on calls with and without templates: a proposal holds at most one request for it.
 
 - A second request is refused, also one made from another template of the same
-  offering, under the same lock on the call row. `can_submit`, the submit action
-  and the submission of requested changes refuse a proposal that holds several.
+  offering or moved there from another offering, under the same lock on the call
+  row. `can_submit`, the submit action and the submission of requested changes
+  refuse a proposal that holds several.
 - The award holds at most one item on the offering: adding a second one, or moving
   one there, is refused.
 - It is set when the offering is added, or later in any state of the offering with
@@ -111355,6 +111465,8 @@ Tracks send proposals of one call down different paths: a resubmission may skip 
 
 To let the proposals of a track go first, give it a **Priority**: 1 comes before 2, and tracks without one come last. The priority orders the round's [Ranking](round-rankings.md#ranking-and-meeting-notes) and its CSV export, and **Allocate in submission order** in the round's **⋮** menu, where these proposals draw on the budget first. It does not change the ranks. A change of priority also applies to proposals already submitted.
 
+Where the priorities put some tracks before others, the allocation decision carries a **priority** badge in the workflow **Diagram**. Its tooltip and the step's summary name the tracks that go first. The **Check** page of the step that assigns the tracks lists each track with its priority.
+
 One step of a call assigns tracks. It cannot be the allocation decision, a step that runs once per round, or a step after the award. A track that a proposal takes can be renamed but not removed.
 
 A **Minimum score threshold** on the allocation decision does not apply to a proposal whose track skipped every step that scores it.
@@ -144217,6 +144329,7 @@ introducing `SUBSCRIBE_*` permissions that would have to be kept in sync.
 - proposal_evaluation_track_changed
 - proposal_evaluator_assigned
 - proposal_evaluator_revoked
+- proposal_manager_changed
 - proposal_notification_sent
 - proposal_panel_changed
 - proposal_rejected_at_round_completion
@@ -145272,6 +145385,7 @@ td:nth-child(4) {
 | `forward_attachment_to_children` | `Django Signal (post_save)` | `support.Attachment` | Forward new attachments from parent issues to child issues. |
 | `forward_comment_to_children` | `Django Signal (post_save)` | `support.Comment` | Forward new public comments from parent issues to child issues. |
 | `grant_role_on_acceptance` | `Django Signal (post_save)` | `proposal.CallReviewerPool` | An accepted pool entry gives its reviewer the reviewer role on the call, |
+| `hand_over_on_manager_grant` | `Custom Signal (role_granted)` | `—` | A receiver of ``role_granted``. Runs before the other receivers of the |
 | `handle_openstack_tenant_order_creation` | `Django Signal (post_save)` | `marketplace.Order` | No description |
 | `handle_openstack_tenant_order_termination` | `Django Signal (post_save)` | `marketplace.Order` | No description |
 | `handle_user_role_revoked` | `Custom Signal (role_revoked)` | `—` | Handle user role revocation by removing users from robot accounts |
@@ -145612,7 +145726,7 @@ td:nth-child(4) {
 
 ## Summary
 
-Total unique handlers found: 753
+Total unique handlers found: 754
 
 - **waldur_auth_saml2**: 1 handlers
 - **waldur_auth_social**: 4 handlers
@@ -145620,7 +145734,7 @@ Total unique handlers found: 753
 - **waldur_core**: 336 handlers
 - **waldur_freeipa**: 13 handlers
 - **waldur_lexis**: 1 handlers
-- **waldur_mastermind**: 347 handlers
+- **waldur_mastermind**: 348 handlers
 - **waldur_openportal**: 10 handlers
 - **waldur_openstack**: 20 handlers
 - **waldur_openstack_replication**: 1 handlers
@@ -147672,6 +147786,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`CallNotArchivedCreateMixin`](#callnotarchivedcreatemixin) | `waldur_mastermind.proposal.serializers` | Provide the ``validate_call_not_archived`` hook used by ``ActionMethodMixin |
 | [`PoolRoundSerializerMixin`](#poolroundserializermixin) | `waldur_mastermind.proposal.serializers` | The round of a pool invitation: on a call whose team is per round, every... |
 | [`ReadRestrictedSerializerMixin`](#readrestrictedserializermixin) | `waldur_mastermind.proposal.serializers` | ``field`` narrows what its own list or object returns when read, and nothing... |
+| [`SingleRequestSwitchMixin`](#singlerequestswitchmixin) | `waldur_mastermind.proposal.serializers` | Switches on ``RequestedOffering |
 | [`_RoundStepChoiceMixin`](#_roundstepchoicemixin) | `waldur_mastermind.proposal.serializers` | Names a call step of the round's call by step_uuid or its key |
 | [`TeamMixin`](#teammixin) | `waldur_mastermind.proposal.tests.test_administrative_checks` | No description available |
 | [`UploadClientMixin`](#uploadclientmixin) | `waldur_mastermind.proposal.tests.test_answer_file_upload` | No description available |
@@ -147716,6 +147831,8 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`DeclineReasonTestMixin`](#declinereasontestmixin) | `waldur_mastermind.proposal.tests.test_review_decline_reason` | No description available |
 | [`ReviewRolesMixin`](#reviewrolesmixin) | `waldur_mastermind.proposal.tests.test_reviewer_pool_visibility` | No description available |
 | [`CallSetupMixin`](#callsetupmixin) | `waldur_mastermind.proposal.tests.test_reviewer_registry` | No description available |
+| [`SingleManagerMixin`](#singlemanagermixin) | `waldur_mastermind.proposal.tests.test_single_proposal_manager` | No description available |
+| [`SingleRequestMixin`](#singlerequestmixin) | `waldur_mastermind.proposal.tests.test_single_request_per_offering` | No description available |
 | [`ExtendedContributionMixin`](#extendedcontributionmixin) | `waldur_mastermind.proposal.tests.test_step_contributions` | Two holders of an evaluator role each assess the proposal in a step with a... |
 | [`StepInputsTestMixin`](#stepinputstestmixin) | `waldur_mastermind.proposal.tests.test_step_inputs` | No description available |
 | [`StepWordingApiMixin`](#stepwordingapimixin) | `waldur_mastermind.proposal.tests.test_step_mail_wording` | No description available |
@@ -150320,6 +150437,17 @@ request's ``field`` names the fields of that answer for.
 
 **Base classes:** `RestrictedSerializerMixin`
 
+### SingleRequestSwitchMixin
+
+**Module:** `waldur_mastermind.proposal.serializers`
+
+**Description:**
+
+Switches on ``RequestedOffering.single_request_per_proposal`` only while
+no draft holds several requests for the offering.
+
+**Base classes:** `ModelSerializer`
+
 ### _RoundStepChoiceMixin
 
 **Module:** `waldur_mastermind.proposal.serializers`
@@ -150674,6 +150802,18 @@ earlier proposal was rejected with a report in.
 ### CallSetupMixin
 
 **Module:** `waldur_mastermind.proposal.tests.test_reviewer_registry`
+
+**Description:** No description available.
+
+### SingleManagerMixin
+
+**Module:** `waldur_mastermind.proposal.tests.test_single_proposal_manager`
+
+**Description:** No description available.
+
+### SingleRequestMixin
+
+**Module:** `waldur_mastermind.proposal.tests.test_single_request_per_offering`
 
 **Description:** No description available.
 
