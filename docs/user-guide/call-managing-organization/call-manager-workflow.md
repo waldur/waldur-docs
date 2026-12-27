@@ -364,7 +364,7 @@ On a call with [evaluation tracks](workflow-configuration.md#evaluation-tracks),
 
 ![Completing the administrative check with a track](../img/cm-choose-track.png)
 
-The proposals list has an **Evaluation track** column and filter. The proposal's **Project details** show its track, with a pencil to change it:
+The proposals list has an **Evaluation track** column and filter. The proposal's **Project details** show its track, with a pencil to change it. **Change evaluation track** in the row menu of the proposals list does the same, and is greyed out with the reason when the track can no longer change:
 
 - The change needs a reason, which is recorded on the proposal for the call team.
 - It is possible until the proposal has passed the steps right after the check.
