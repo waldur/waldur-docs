@@ -19,13 +19,13 @@ General configuration → Compliance** (see
 [Checklists and forms](checklists-and-forms.md#attaching-checklists-to-calls)). What the
 applicant sees of all this is described in the [Applicant guide](applicant-guide.md#starting-a-proposal).
 The questions of that form, and the forms of the workflow steps, are edited in the
-[Call forms app](call-forms-app.md).
+[Call designer app](call-designer-app.md).
 
 ## Project details fields
 
 Under **Application form → Project details fields**, choose what the Project details
 step asks the applicant for. The same settings are also in the
-[Call forms app](call-forms-app.md#project-details-fields). Each field is one of:
+[Call designer app](call-designer-app.md#project-details-fields). Each field is one of:
 
 ![Project details fields with the Required, Optional and Not asked settings](../img/cm-proposal-fields.png)
 

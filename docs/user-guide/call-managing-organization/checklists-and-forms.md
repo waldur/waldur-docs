@@ -291,12 +291,12 @@ decision can start with the scores and the summary of the consolidated report.
 1. Make the earlier step one of the step's
    [input steps](workflow-configuration.md#input-steps).
 2. Open the question in the step's form, in the
-   [Call forms app](call-forms-app.md#step-forms).
+   [Call designer app](call-designer-app.md#step-forms).
 3. On the **General** tab, choose the question to read in **Fill in from an
    earlier step**, and save. The field is there only when an input step has a
    question that fits.
 
-![Choosing the earlier question in Fill in from an earlier step](../img/call-forms-fill-in-from-step.png)
+![Choosing the earlier question in Fill in from an earlier step](../img/call-designer-fill-in-from-step.png)
 
 Whoever fills in the form finds the answer in the field, with a note naming the
 step it comes from:
@@ -366,8 +366,8 @@ cleared.
 
 The applicant team reads its own answers on an applicant step, so the setting
 hides nothing there. If the same form is also used on an evaluator step, the
-answers given on that step are still hidden. The workflow checks, and the
-[Form checks](call-forms-app.md#form-checks) of the Call forms app, warn about
+answers given on that step are still hidden. The workflow checks, also shown on the
+[Checks](call-designer-app.md#checks) page of the Call designer app, warn about
 a hidden question in a form an applicant step uses. Exporting a call keeps the
 setting.
 
@@ -538,7 +538,7 @@ In **Depends on question**, questions of earlier forms are listed with the name
 of their form in brackets. The rest of the condition is set as above; for a yes
 or no question, switch **Value** on for *Yes*.
 
-![A condition on a question of the technical assessment](../img/call-forms-condition-earlier-form.png)
+![A condition on a question of the technical assessment](../img/call-designer-condition-earlier-form.png)
 
 - Only submitted answers are read.
 - When the earlier step has one contribution per requested offering, the
@@ -575,7 +575,7 @@ When a triggered answer is submitted, the checklist completion is marked as requ
 
 The compliance checklist can only be changed while the call has no proposals.
 To edit its questions, or to give the call a form of its own, use the
-[Call forms app](call-forms-app.md).
+[Call designer app](call-designer-app.md).
 Evaluation checklists for individual workflow steps are attached in each step's
 settings instead (see [Workflow configuration](workflow-configuration.md)).
 
