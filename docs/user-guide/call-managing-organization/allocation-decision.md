@@ -181,7 +181,19 @@ template, the name is `<call reference or slug> - <round start date> - <proposal
 **Create proposal** dialog previews the result. Each resource is named by its offering's
 **Resource name pattern** when the offering has one, as in the marketplace, and otherwise
 `<project name> - <offering name>`. Names are fixed at allocation: changing the template
-renames no existing project. The proposal's team
+renames no existing project.
+
+The call's **Project description template**, also under **Call → General**, writes the
+project's description when the proposal is accepted. The field lists the placeholders it
+takes. Without a template the project gets no description.
+
+!!! warning
+    More people see a project's description than the proposal: every project member, the
+    organization owners, the service providers of the project's resources and connected
+    external portals. Use `{proposal_description}` only when the full text may be shared;
+    `{proposal_summary}` is meant for this.
+
+The proposal's team
 members are added to it with the project roles set under
 [Role mapping](call-resources-and-team.md#role-mapping), and each awarded resource becomes an
 order, attributed to the person chosen under **Resource orders created by** (see

@@ -35,12 +35,12 @@ tentative outcome in place of the state (see [Held decisions](allocation-decisio
 ### Act on several proposals at once
 
 Select proposals to act on several at once from **All actions**: **Decide a
-step**, **Assign a reviewer**, **Message the applicants**, **Export the
+step**, **Assign a reviewer**, **Message applicants or reviewers**, **Export the
 proposals (CSV)** and **Export their reviews (CSV)**.
 
 Call managers, call organisers and staff see the selection and **All actions**;
 **Assign a reviewer** also needs the right to manage the call's reviews. On an
-archived call only **Message the applicants** and the exports are offered.
+archived call only **Message applicants or reviewers** and the exports are offered.
 
 #### Decide a step for several proposals
 
@@ -85,16 +85,23 @@ left out, and the dialog says how many. Choose the **Reviewer** and click
 which you send from **Reviewer pool → Assignment batches** (see
 [Creating a manual assignment batch](reviewer-management.md#creating-a-manual-assignment-batch)).
 
-#### Message the applicants of several proposals
+#### Message the applicants or reviewers of several proposals
 
-**Message the applicants** sends your own e-mail about the selected
+**Message applicants or reviewers** sends your own e-mail about the selected
 proposals. Under **Send to**, choose **The applicant** (the proposal's
-author, or its managers once the author has left the team) or **The whole
-proposal team**, then enter a **Subject** and a **Message** and click
+author, or its managers once the author has left the team), **The whole
+proposal team** or **The reviewers** (everyone whose review of the proposal is
+in progress or submitted), then enter a **Subject** and a **Message** and click
 **Send**. Each recipient gets one e-mail per proposal, linking to it, and
 each proposal's activity records that you sent it, with the subject; the
-applicant team reads that record too. A proposal nobody on it receives mail
-for is skipped, and the result lists it with the reason. The action is
+applicant team reads that record too.
+
+A message to the reviewers goes to each of them separately, names no other
+reviewer and links to the recipient's own review. The applicants do not see it:
+the record that you sent it is for the call team alone.
+
+A proposal nobody on it receives mail for is skipped. The dialog then stays open
+and lists the skipped proposals with the reasons. The action is
 refused while the `proposal.proposal_manager_message` notification is
 switched off.
 

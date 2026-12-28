@@ -107,7 +107,7 @@ Expand **Project details** and describe your project:
 | **Description** | Optional, longer free text |
 | **Science fields** | Optional unless the call requires them; up to 20 research fields, each a sub-domain from the taxonomy your deployment maintains with its share in percent. A draft may be saved with shares short of 100%; to submit, they must total exactly 100%. The field with the largest share (the first listed on a tie) is marked **Primary**: it decides which panel evaluates the proposal |
 | **Project duration** | A choice from the lengths the call offers, when it offers any. Otherwise read-only: the longest subscription you request under **Resource requests**, or the duration the call fixes; see below |
-| **Upload supporting documentation** | Optional attachments |
+| **Upload supporting documentation** | Optional, unless the call requires documents; the form says how many are missing |
 
 Required fields are marked with a red asterisk, and the card header shows how
 many fields are filled. **Project details** is expanded when the page opens, so

@@ -173,6 +173,7 @@ The header buttons on **Assignment batches** are:
 - **How it works** — open an explainer of the assignment flow.
 - **Create assignment** — a menu with:
     - **Manual assignment** — create a draft batch for a single reviewer with hand-picked proposals.
+    - **Import from CSV** — create draft batches for many reviewers from a file.
     - **Compute affinities** — compute reviewer-proposal affinity scores.
     - **Generate assignments** — let the matching algorithm build batches from the current reviewer pool and unassigned proposals.
 
@@ -191,6 +192,29 @@ The header buttons on **Assignment batches** are:
 5. Click **Create assignment**. The proposals are added to the reviewer's existing draft batch, or to a new one if they have none. The reviewer is **not** notified yet.
 
 ![Manual assignment dialog](../img/manual_assignment_dialog.png)
+
+### Importing assignments from a CSV
+
+**Performed by:** Call manager
+
+Use an import when the assignments were worked out elsewhere, such as in a spreadsheet.
+
+1. Choose **Create assignment → Import from CSV** on the **Assignment batches** tab.
+2. Pick the **Round** the proposals belong to.
+3. Choose the **CSV file**. It has a header row and one row per proposal and reviewer:
+   `reviewer_email`, and `proposal_slug` or `proposal_uuid`. **Download a sample file**
+   gives you one to fill in. The file is UTF-8 and at most 1 MB.
+4. Optionally add **Notes**. The reviewers see them once the batches are sent.
+5. Click **Check the file**. Nothing is created yet: the dialog shows the status of each
+   row, and the reason when a row is skipped, not assigned or blocked by a conflict of
+   interest.
+6. Click **Create batches** to create the draft batches, or **Back** to change the file or
+   the settings. Rows that are skipped or not assigned are left out.
+
+A row that would take a reviewer above their maximum is not assigned, unless you turn on
+**Assign above reviewers' workload limit** (see
+[Managing reviewer capacity](#managing-reviewer-capacity)). The reviewers are **not**
+notified until you send the drafts.
 
 ### Sending draft batches
 
