@@ -52,6 +52,7 @@ deployment:
 | `proposal.assignment_expiry_reminder` | A sent batch approaches its deadline | [Batch lifecycle](reviewer-management.md#batch-lifecycle) |
 | `proposal.assignment_batch_expired` | A batch expires with proposals unanswered | [Batch lifecycle](reviewer-management.md#batch-lifecycle) |
 | `proposal.reviewer_pool_invitation_expired` | A pool invitation expires | [Invitation expiry and resending](reviewer-management.md#invitation-expiry-and-resending) |
+| `proposal.conflict_reported` | A reviewer or evaluator role holder reports a conflict of interest | [COI gating on assignments](coi-management.md#coi-gating-on-assignments) |
 | `proposal.proposal_withdrawn` | An applicant withdraws a proposal | [Withdrawn proposals](requests-for-changes.md#withdrawn-proposals) |
 
 In `marketplace` mode the proposal notifications are sent with the `access_request_*` templates

@@ -152,7 +152,7 @@ Some settings in more detail:
 
 - **Minimum contributions / Minimum reviewers / Minimum score threshold** — completion gates; the step cannot complete with a positive outcome until enough contributions or reviews are submitted and the average score clears the threshold. A **Declined** outcome is never blocked (see [Completing or rejecting a step](call-manager-workflow.md#completing-or-rejecting-a-step)).
 - **Blind review** — evaluators cannot see each other's assessments.
-- **Conflict of interest confirmation** — reviewers must confirm they have no conflict with the proposal before they can **submit** their review; it does not block them from opening or drafting it. On an assignment step, a new evaluator role holder gets no access until they confirm (see [Conflict of interest management](coi-management.md)).
+- **Conflict of interest confirmation** — reviewers must confirm they have no conflict with the proposal when they **accept** its assignment; the full proposal opens to them only then. A review that has no confirmation asks for it before it can be submitted. On an assignment step, a new evaluator role holder gets no access until they confirm (see [Conflict of interest management](coi-management.md)).
 - **Applicant visible** — off by default; while an invisible step runs, the applicant sees it only under the name of its stage (see [Viewing workflow progress](#for-applicants)).
 
 ![Configure step: the Inputs and visibility page](../img/cm-step-config-assessment.png)
