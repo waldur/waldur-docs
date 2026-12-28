@@ -41,7 +41,7 @@ Each specific type is mapped to a severity and a handling rule in the call's **T
 ### Detection methods
 
 - **Automated**: System cross-references reviewer affiliations and publications against proposal team data
-- **Self-disclosed**: Conflicts declared by the reviewer when accepting a pool invitation (through the API; the invitation page has no declaration form)
+- **Self-disclosed**: Conflicts the evaluators declare themselves. A rapporteur or other evaluator role holder reports one on their role, and a reviewer reports one instead of accepting an assignment, on calls that ask for the confirmation. The call managers get an email if the `proposal.conflict_reported` notification is enabled. A reviewer can also declare one when accepting a pool invitation (through the API; the invitation page has no declaration form)
 - **Reported** and **Manager-identified**: recorded detection methods, but there is no screen for a third party or a call manager to flag a conflict
 
 Keeping reviewer profiles (affiliations and publications) up to date makes the automated detection accurate.
@@ -60,7 +60,7 @@ You control co-authorship and institutional lookback windows, matching threshold
 | **Detection** | Lookback periods (co-authorship, institutional), shared-publication thresholds, "same department" / "same institution" toggles |
 | **Automation** | Auto-detect toggles per source (co-authorship, institutional, named personnel) — determines what runs without manual triggering |
 | **Type handling** | For each conflict type, choose whether it triggers **recusal**, requires a **management plan**, or is **disclosure only** — used by the detector when assigning severities |
-| **Invitations** | How much of each proposal a reviewer sees in an assignment batch before accepting it — in the assignment invitation email and on their **Assignments** tab: **Titles only** (the default), **Titles and summaries**, or **Full proposal details**, which currently shows the same as titles and summaries. A proposal blocked by a conflict of interest is always shown by title only. After accepting, the reviewer reads the full proposal through their review. |
+| **Invitations** | How much of each proposal a reviewer sees in an assignment batch before accepting it — in the assignment invitation email and on their **Assignments** tab: **Titles only** (the default), **Titles and summaries**, or **Full proposal details**, which currently shows the same as titles and summaries. A proposal blocked by a conflict of interest is always shown by title only. After accepting, the reviewer reads the full proposal through their review. On a call that requires the conflict of interest confirmation, reviewers also see the applicants, as far as the call shows them, and the requested resources when they accept. |
 
 A summary dialog (from the section header) lists every setting at a glance, and inline tooltips explain each COI concept.
 
@@ -69,10 +69,18 @@ A summary dialog (from the section header) lists every setting at a glance, and 
 !!! note
     COI settings stay editable while the call is active; they are read-only only on an archived call or for users without permission to edit the call. Re-run detection after changing them.
 
-When a review step has **Conflict of interest confirmation** enabled, reviewers
-must additionally attest to being conflict-free before they can submit their
-review — the **Submit review** button stays disabled until they do (see
-[Per-step settings](workflow-configuration.md#per-step-settings)).
+When any enabled step of the call has **Conflict of interest confirmation** on
+(see [Per-step settings](workflow-configuration.md#per-step-settings)), reviewers
+confirm being conflict-free when they accept an assignment. Until then the full
+proposal stays closed to them; assignments already sent when you turn it on close
+too, until answered. The confirmation and its time are kept on the review, with
+the wording if the call or the step words the declaration itself. A reviewer who
+has a conflict reports it instead (see
+[COI gating on assignments](#coi-gating-on-assignments)).
+
+!!! warning
+    A reviewer who also sits on the call's panel still reads the full proposal as
+    a panel member before confirming.
 
 ## Running COI detection { data-requires="setting:COI_DETECTION_ENABLED" }
 
@@ -118,7 +126,13 @@ Permanently remove the reviewer from the proposal: their pending or accepted ass
 
 ### COI gating on assignments
 
-When a conflict exists between a reviewer and a proposal, the corresponding assignment item is **blocked** until the conflict is resolved (dismissed, waived, or the reviewer recused). Call managers and staff can **force-unblock** a blocked assignment when a strong operational reason exists; the override is flagged on the assignment (see [Force-unblocking COI-blocked assignments](#force-unblocking-coi-blocked-assignments)).
+When a conflict exists between a reviewer and a proposal, the corresponding assignment item is **blocked** until the conflict is dismissed or waived. If you recuse the reviewer instead, it stays blocked. Call managers and staff can **force-unblock** a blocked assignment when a strong operational reason exists; the override is flagged on the assignment (see [Force-unblocking COI-blocked assignments](#force-unblocking-coi-blocked-assignments)).
+
+A conflict the reviewer reports when asked to accept blocks the assignment in the same way, along with any other assignment of that proposal they have not answered yet. It is recorded next to any conflict already on record, and you settle each one separately. Look for reported conflicts on the **COI** tab: the email about them is sent only if the `proposal.conflict_reported` notification is enabled.
+
+Once no conflict stands, or when you force-unblock the assignment, it is pending again and the reviewer still confirms the declaration to accept it. The reviewer gets no email about this, so let them know. The deadline does not change: if it has passed, [extend it](reviewer-management.md#batch-lifecycle), or they cannot answer.
+
+If the assignment can no longer be answered — the proposal has been decided or no longer goes through that step, or the reviewer has left the pool, joined the applicant team or lost the expert contract the call requires — it expires when the conflict is dismissed or waived, and cannot be force-unblocked. If you recuse the reviewer, assign the proposal to someone else.
 
 ### Evaluator role holders
 
@@ -172,6 +186,8 @@ If an assignment item is blocked due to a COI and the manager wants to proceed r
 4. Click the action menu and select **Force unblock**
 5. Provide a mandatory **Override reason**
 6. The item status changes from "blocked" to "pending"
+
+On a call that asks for the conflict of interest confirmation, the reviewer still has to confirm the declaration to accept. An assignment that can no longer be answered, for example because the proposal has been decided, cannot be force-unblocked (see [COI gating on assignments](#coi-gating-on-assignments)).
 
 !!! warning
     Force-unblocking an assignment allows a reviewer with a known conflict of interest to review a proposal. Use this only when the conflict has been evaluated and the risk is acceptable. The override is recorded with the reason, user, and timestamp for compliance purposes.

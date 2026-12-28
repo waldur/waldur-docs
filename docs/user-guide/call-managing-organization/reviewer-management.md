@@ -244,7 +244,8 @@ batch's deadline, so extending it gives them more time as well.
 
 For each proposal in a batch, the reviewer can:
 
-- **Accept**: Creates a Review in IN_REVIEW state — reviewer can begin evaluation
+- **Accept**: Creates a Review in IN_REVIEW state — reviewer can begin evaluation. On a call that asks for the conflict of interest confirmation, the reviewer confirms it here
+- **Report a conflict**: On those calls, instead of accepting; the assignment is blocked until you settle the conflict (see [COI gating on assignments](coi-management.md#coi-gating-on-assignments))
 - **Decline**: Records decline reason; the proposal can then be assigned to another reviewer
 
 Expanded batches show individual item responses:

@@ -43,17 +43,38 @@ Conflicts of interest are handled in two complementary ways:
 - **Automatically** — the call manager's COI tooling cross-references your
   profile (affiliations and publications) against each proposal's team. Keeping
   your profile up to date makes this detection accurate.
-- **By you** — if you know of a conflict with a proposal, decline that
-  assignment and notify the call manager so it can be recorded. You can raise a
-  conflict directly with the call manager at any time.
+- **By you** — on a call that asks reviewers to confirm having no conflict,
+  choose **Accept** on the assignment and then **Report a conflict**: it is
+  recorded for the call managers, and the assignment is blocked until they
+  settle it. On other calls, decline the assignment and give the conflict as
+  the reason. A conflict that comes to light after you have accepted, raise
+  directly with the call manager.
 
 Detected conflicts are triaged by the call manager, who may dismiss, waive with
 a management plan, or recuse you from the proposal. The conflict types,
 severities and handling rules are described in
 [COI management](coi-management.md).
 
-Some calls also ask you to confirm that you have no conflict before you submit your review —
-see [Confirming no conflict of interest before submitting](#confirming-no-conflict-of-interest-before-submitting).
+### Confirming no conflict of interest when accepting
+
+When a step of the call has **Conflict of interest confirmation** enabled (see
+[Per-step settings](workflow-configuration.md#per-step-settings)), you confirm
+having no conflict of interest when you accept the assignment, before the full
+proposal opens to you:
+
+1. On **My reviews → Assignments**, or on **Tasks** in the Expert workspace,
+   choose **Accept**.
+2. Read what the dialog shows: the proposal's title, its summary if the call
+   discloses it, the applicants as far as the call shows them, and the requested
+   resources.
+3. If you have no conflict, tick **I confirm the declaration above** and choose
+   **Accept assignment**. The proposal opens to you.
+4. If you have one, choose **Report a conflict**, select its type and describe
+   it. You cannot accept the assignment while the conflict stands.
+
+The confirmation and its time are kept with your review, and you are not asked
+again when you submit. If the call managers dismiss or waive the conflict you
+reported, you still confirm the declaration when you accept.
 
 ## Finding your assigned proposals
 
@@ -76,7 +97,8 @@ state of your review, and the proposal's position in the call's workflow (for ex
 you jump between sections and holds the **Submit review** and
 **Decline review** actions.
 
-On a call that requires COI confirmation, a banner sits above the proposal —
+If your review has no COI confirmation yet on a call that requires it — you
+accepted before the call asked for it — a banner sits above the proposal —
 *This call requires a conflict of interest declaration* — warning you that you
 will have to confirm you have no conflict before the review can be submitted,
 and advising you to decline now rather than read further if you do have one.
@@ -149,7 +171,8 @@ collects your overall assessment:
 - **Notes (not visible to user)** — private feedback for the call managers and
   panel only.
 - **I confirm I have no conflict of interest with this proposal** — the COI
-  confirmation toggle (only shown on calls that require it, see below). When
+  confirmation toggle (only shown when you did not confirm it on accepting, see
+  below). When
   the call has its own declaration text, it is shown under *By confirming you
   declare:* and the toggle reads **I confirm the declaration above**.
 
@@ -158,10 +181,11 @@ duration, supporting documentation, resource requests and team — these make up
 
 ## Confirming no conflict of interest before submitting
 
-When the call's review step is configured with **Conflict of interest
-confirmation** enabled, you must attest that you have no conflict with the
-proposal before you can submit. It does not stop you from opening the proposal or
-drafting the review. Until the toggle is on, **Submit review** stays
+On a call that requires the confirmation you normally give it
+[when accepting the assignment](#confirming-no-conflict-of-interest-when-accepting),
+and the submit dialog does not ask again. A review without it — accepted before
+the call asked for it, or assigned to you directly — asks for it here. Until the
+toggle is on, **Submit review** stays
 disabled and explains why — *Confirm absence of conflict of interest to submit*:
 
 ![Submit disabled with COI unchecked and tooltip](../img/reviewer-submit-disabled-coi-tooltip.png)
@@ -172,12 +196,8 @@ Switch **I confirm I have no conflict of interest with this proposal** on and th
 ![COI confirmed and Submit review enabled](../img/reviewer-submit-enabled-coi-checked.png)
 
 !!! note
-    The COI confirmation appears **only** when the call manager has turned on
-    **Conflict of interest confirmation** for the review step (see
-    [Per-step settings](workflow-configuration.md#per-step-settings)).
-    On calls without it, the dialog has no COI toggle. If you do have a
-    conflict, do **not** confirm — decline the assignment and notify the call
-    manager instead.
+    If you do have a conflict, do **not** confirm — decline the review and
+    notify the call manager instead.
 
 !!! warning
     Once submitted, a review cannot be edited. Make sure your score, comments and

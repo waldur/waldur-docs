@@ -128,10 +128,15 @@ call discloses summaries to reviewers. A proposal blocked by a conflict of
 interest is shown by title only and cannot be accepted until the call manager
 resolves the conflict.
 
+On a call that asks reviewers to confirm having no conflict of interest, the
+full proposal opens only once you accept with that confirmation, whatever the
+call discloses to reviewers.
+
 For each assignment, you can:
 
-- **Accept** — creates a review in "in review" state; you can begin evaluation
-- **Decline** — records your reason; the call manager may assign the proposal to another reviewer. If you have a conflict of interest with the proposal, decline it and give the conflict as the reason.
+- **Accept** — creates a review in "in review" state; you can begin evaluation. On a call that asks for the confirmation, a dialog first shows what you need to decide — the title, the summary if the call discloses it, the applicants as far as the call shows them, and the requested resources — and the declaration. Tick **I confirm the declaration above** and choose **Accept assignment**.
+- **Report a conflict** — in the same dialog, if you do have a conflict. State its type and describe it. It is recorded for the call managers, and the assignment is blocked until they settle it, as is any other assignment of that proposal you have not answered yet. If they dismiss or waive the conflict, the assignment waits for your answer again, by its original deadline.
+- **Decline** — records your reason; the call manager may assign the proposal to another reviewer. On a call that does not ask for the confirmation, decline a proposal you have a conflict of interest with and give the conflict as the reason.
 
 ### Invitations
 

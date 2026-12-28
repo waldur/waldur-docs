@@ -20,8 +20,8 @@ export const VARIANTS: Scenario[] = [
       code: [
         {
           repo: 'waldur-mastermind',
-          path: 'src/waldur_core/server/constance_settings.py',
-          symbol: 'OIDC_ACCESS_TOKEN_ENABLED',
+          path: 'src/waldur_auth_social/settings_groups.py',
+          symbol: 'oidc_access_token_enabled',
         },
         {
           repo: 'waldur-mastermind',
@@ -209,8 +209,8 @@ else:
         code: [
           {
             repo: 'waldur-mastermind',
-            path: 'src/waldur_core/server/constance_settings.py',
-            symbol: 'OIDC_INTROSPECTION_URL',
+            path: 'src/waldur_core/core/settings_groups.py',
+            symbol: 'introspection_url',
           },
           {
             repo: 'waldur-mastermind',
