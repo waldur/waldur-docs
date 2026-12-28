@@ -3,34 +3,40 @@ requires:
   - feature:marketplace.show_call_management_functionality
 ---
 
-# Call forms app
+# Call designer app
 
 **Performed by:** Call manager, call organizer
 
-**Call forms** is a separate app where you edit the forms of your calls: the
-**application form** that applicants fill in, and the **step forms** filled in
-on the steps of the evaluation workflow.
+**Call designer** is a separate app where you design your calls: their forms
+(the **application form** that applicants fill in and the **step forms** of the
+evaluation workflow's steps) and the workflow itself. This page describes the
+forms and the [Checks](#checks).
 
 ## Opening the app
 
-Open **Call forms** from the quick shortcuts menu. On a call's **Edit** page,
-the **Application form** tabs say that the questions are edited in Call forms,
-and **Edit in Call forms** opens the app on that call's application form; the
-notice is shown only when the call has a form, you may change the call and you
-are offered the app. Staff decide
+Open **Call designer** from the quick shortcuts menu. On a call's **Edit** page,
+the **Application form** tabs say where the call's questions are edited:
+**Edit in Call designer** opens the app on the call's application form. While
+the call has no form and no proposals yet, the notice on the **Application
+form** sub-tab offers **Start in Call designer** instead. The notice is shown
+only when you may change the call and are offered the app. Staff decide
 who is offered it under **Administration → User interface → Micro-apps** (see
 [Offering a micro-app to selected users](../staff-users/feature-rollout.md#offering-a-micro-app-to-selected-users)).
 
-Pick the call at the top of the page. The list holds the draft and active calls
-you may change; archived calls are read-only and are not listed. The menu on the
-left switches between **Application form**, **Project details fields**, **Step
-forms** and [Form checks](#form-checks).
+Pick the call at the top of the page. The list holds the calls you may change;
+an archived call is marked **(archived)** and opens read-only. Without a call
+chosen, the app opens the first call that is not archived. The menu on the left
+groups the pages: **Forms** holds **Application form**, **Project details
+fields** and **Step forms**; **Workflow** holds **Steps**, **Evaluator roles**,
+**Schedule** and **Call template**; **Review** holds [Checks](#checks);
+**Templates** holds **Form templates**. **Back to call** returns to the call in
+the portal.
 
 ## Editing a form
 
 A form opens as an outline next to a settings panel.
 
-![The application form outline with a question open in the settings panel](../img/call-forms-application-form.png)
+![The application form outline with a question open in the settings panel](../img/call-designer-application-form.png)
 
 - **The outline** shows the form in the order it is filled in: sections,
   [repeating groups](checklists-and-forms.md#repeating-groups) with their
@@ -138,7 +144,7 @@ answers, and they do not see the notice.
 A call can use a shared form or have a form of its own. **New form** gives the
 call a form of its own, which you can then edit:
 
-![The New form dialog, starting from a template](../img/call-forms-new-form.png)
+![The New form dialog, starting from a template](../img/call-designer-new-form.png)
 
 | Start from | What the call gets |
 |---|---|
@@ -163,7 +169,7 @@ Where the dialog opens:
 The dialog is called **New form** whichever button opens it, and **Create form**
 starts the form.
 
-![A shared application form with Make a copy and Start another form](../img/call-forms-shared-form.png)
+![A shared application form with Make a copy and Start another form](../img/call-designer-shared-form.png)
 
 Replacing a form, **Make a copy** included, asks first. A shared form is only
 detached: the other calls and the portal keep it. The call's own form is
@@ -205,7 +211,7 @@ under the field. What each setting means is described in
 form of each step. The number next to the menu entry is how many steps have a
 form.
 
-![Step forms: the workflow steps with their forms](../img/call-forms-step-forms.png)
+![Step forms: the workflow steps with their forms](../img/call-designer-step-forms.png)
 
 | On a step | Meaning |
 |---|---|
@@ -225,7 +231,7 @@ the same outline and settings panel as the application form, without the
 built-in parts. Shared forms are read-only here too, and the rules for answered
 forms apply in the same way.
 
-![A step form used by another step of the call](../img/call-forms-step-form.png)
+![A step form used by another step of the call](../img/call-designer-step-form.png)
 
 When the same form is also used by other steps of the call, or as its
 application form, a notice above the outline names them: a change made here
@@ -260,29 +266,37 @@ the step's page says so. This goes step by step: the steps proposals have not
 reached yet can still change.
 
 To have a step use an existing shared form as it is, or to make its form
-required or advisory (**Checklist required**), use the call's **Steps &
-settings** in the portal. Every row and every step's page link to it (see
+required or advisory (**Checklist required**), use **Configure step**: every row
+and every step's page has it, and it opens the step's settings on its form (see
 [Evaluation checklists](workflow-configuration.md#evaluation-checklists)).
 
-## Form checks
+## Checks
 
-**Form checks** lists mistakes in the call's forms that only show once people
-fill them in. Warnings point out a question asked twice, an empty form or
+**Checks** lists the mistakes the workflow check finds in the call: in its
+workflow steps, its settings, and the application form and step forms it owns.
+Errors stop the call from being activated; warnings and notes show what may go
+wrong once people use it (see
+[Checking the workflow before activation](call-activation.md#checking-the-workflow-before-activation)).
+
+In the forms, the checks find mistakes that only show once people fill them in.
+Warnings point out a question asked twice, an empty form or
 section, a file question that accepts any file, *Yes* or *No* offered as a
 multi-select, or a question hidden from the applicant in a step form the
 applicant fills in. Notes point out, for
 example, a required form without a required question, or questions left outside
-the sections. None of them stops the call from being activated.
+the sections. None of the form findings stops the call from being activated.
 
-![Form checks: the findings in a call's forms, grouped by severity](../img/call-forms-form-checks.png)
+![Checks: the findings in a call, grouped by severity](../img/call-designer-checks.png)
 
-The findings are grouped by severity, and **Show** opens the question, or the
-form, to fix. The number next to the menu entry counts the findings that are
-not notes. The checks read only the forms the call owns; forms other calls use
-too are left to staff. They run again after each save, move or delete.
+The findings are grouped into **Errors**, **Warnings** and **Notes**, and
+**Show** opens where each is fixed: the question or form, the step's settings,
+or, for what the app does not set, the call in the portal. The number next to
+the menu entry counts the errors and warnings. The checks read only the forms
+the call owns; forms other calls use too are left to staff. They run again
+after each save, move or delete.
 
 The same findings are on the call's **Validation → Check** tab in the portal;
-notes show there once **Show notes** is switched on. **Open in Call forms**, in
-a finding's menu, leads here. It is unavailable for an archived call, or when
-you may not change the call or are not offered the app (see
+notes show there once **Show notes** is switched on. **Open in Call designer**,
+in a form finding's menu, leads here. It is unavailable for an archived call, or
+when you may not change the call or are not offered the app (see
 [Checking the workflow before activation](call-activation.md#checking-the-workflow-before-activation)).

@@ -54,8 +54,8 @@ finding with its severity and a link that opens the setting to fix:
 
 Findings about the call's forms, such as a question asked twice, never block
 either; notes among them show once **Show notes** is switched on. **Open in
-Call forms**, in a finding's menu, leads to the
-[Form checks](call-forms-app.md#form-checks) of the Call forms app, where each
+Call designer**, in a finding's menu, leads to the
+[Checks](call-designer-app.md#checks) of the Call designer app, where each
 one opens the question to fix.
 
 **Activate** runs the same check and refuses the call while there are errors;
