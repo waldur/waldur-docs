@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-28T03:04:30.966266Z
+Generated: 2026-12-28T07:52:58.325969Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -86765,9 +86765,9 @@ The root package is the app shell, and no domain depends on it. It holds:
   (`from waldur_mastermind.marketplace.catalog import models as catalog_models`)
   so `tach.toml` records the dependency. Ruff's `TID251` (`banned-api` in
   `pyproject.toml`) refuses `waldur_mastermind.marketplace.models` outside
-  tests, migrations and `demo_presets`, whose `DemoPresetLoad` is the one model
-  the root defines. It sees absolute imports only, so never write a relative
-  `from .. import models` in a domain;
+  tests, migrations, `demo_presets`, whose `DemoPresetLoad` is the one model
+  the root defines, and the app shell files that `pyproject.toml` names. It sees
+  relative imports too, so `from .. import models` in a domain is refused;
 - `tasks.py`, which defines `send_metrics` and imports every domain `tasks`
   module: Celery autodiscovery imports only this module, so a domain task that
   nothing imports here is never registered.
@@ -108384,7 +108384,7 @@ Each specific type is mapped to a severity and a handling rule in the call's **T
 ### Detection methods
 
 - **Automated**: System cross-references reviewer affiliations and publications against proposal team data
-- **Self-disclosed**: Conflicts declared by the reviewer when accepting a pool invitation (through the API; the invitation page has no declaration form)
+- **Self-disclosed**: Conflicts the evaluators declare themselves. A rapporteur or other evaluator role holder reports one on their role, and a reviewer reports one instead of accepting an assignment, on calls that ask for the confirmation. The call managers get an email if the `proposal.conflict_reported` notification is enabled. A reviewer can also declare one when accepting a pool invitation (through the API; the invitation page has no declaration form)
 - **Reported** and **Manager-identified**: recorded detection methods, but there is no screen for a third party or a call manager to flag a conflict
 
 Keeping reviewer profiles (affiliations and publications) up to date makes the automated detection accurate.
@@ -108403,7 +108403,7 @@ You control co-authorship and institutional lookback windows, matching threshold
 | **Detection** | Lookback periods (co-authorship, institutional), shared-publication thresholds, "same department" / "same institution" toggles |
 | **Automation** | Auto-detect toggles per source (co-authorship, institutional, named personnel) — determines what runs without manual triggering |
 | **Type handling** | For each conflict type, choose whether it triggers **recusal**, requires a **management plan**, or is **disclosure only** — used by the detector when assigning severities |
-| **Invitations** | How much of each proposal a reviewer sees in an assignment batch before accepting it — in the assignment invitation email and on their **Assignments** tab: **Titles only** (the default), **Titles and summaries**, or **Full proposal details**, which currently shows the same as titles and summaries. A proposal blocked by a conflict of interest is always shown by title only. After accepting, the reviewer reads the full proposal through their review. |
+| **Invitations** | How much of each proposal a reviewer sees in an assignment batch before accepting it — in the assignment invitation email and on their **Assignments** tab: **Titles only** (the default), **Titles and summaries**, or **Full proposal details**, which currently shows the same as titles and summaries. A proposal blocked by a conflict of interest is always shown by title only. After accepting, the reviewer reads the full proposal through their review. On a call that requires the conflict of interest confirmation, reviewers also see the applicants, as far as the call shows them, and the requested resources when they accept. |
 
 A summary dialog (from the section header) lists every setting at a glance, and inline tooltips explain each COI concept.
 
@@ -108412,10 +108412,18 @@ A summary dialog (from the section header) lists every setting at a glance, and 
 !!! note
     COI settings stay editable while the call is active; they are read-only only on an archived call or for users without permission to edit the call. Re-run detection after changing them.
 
-When a review step has **Conflict of interest confirmation** enabled, reviewers
-must additionally attest to being conflict-free before they can submit their
-review — the **Submit review** button stays disabled until they do (see
-[Per-step settings](workflow-configuration.md#per-step-settings)).
+When any enabled step of the call has **Conflict of interest confirmation** on
+(see [Per-step settings](workflow-configuration.md#per-step-settings)), reviewers
+confirm being conflict-free when they accept an assignment. Until then the full
+proposal stays closed to them; assignments already sent when you turn it on close
+too, until answered. The confirmation and its time are kept on the review, with
+the wording if the call or the step words the declaration itself. A reviewer who
+has a conflict reports it instead (see
+[COI gating on assignments](#coi-gating-on-assignments)).
+
+!!! warning
+    A reviewer who also sits on the call's panel still reads the full proposal as
+    a panel member before confirming.
 
 ## Running COI detection { data-requires="setting:COI_DETECTION_ENABLED" }
 
@@ -108461,7 +108469,13 @@ Permanently remove the reviewer from the proposal: their pending or accepted ass
 
 ### COI gating on assignments
 
-When a conflict exists between a reviewer and a proposal, the corresponding assignment item is **blocked** until the conflict is resolved (dismissed, waived, or the reviewer recused). Call managers and staff can **force-unblock** a blocked assignment when a strong operational reason exists; the override is flagged on the assignment (see [Force-unblocking COI-blocked assignments](#force-unblocking-coi-blocked-assignments)).
+When a conflict exists between a reviewer and a proposal, the corresponding assignment item is **blocked** until the conflict is dismissed or waived. If you recuse the reviewer instead, it stays blocked. Call managers and staff can **force-unblock** a blocked assignment when a strong operational reason exists; the override is flagged on the assignment (see [Force-unblocking COI-blocked assignments](#force-unblocking-coi-blocked-assignments)).
+
+A conflict the reviewer reports when asked to accept blocks the assignment in the same way, along with any other assignment of that proposal they have not answered yet. It is recorded next to any conflict already on record, and you settle each one separately. Look for reported conflicts on the **COI** tab: the email about them is sent only if the `proposal.conflict_reported` notification is enabled.
+
+Once no conflict stands, or when you force-unblock the assignment, it is pending again and the reviewer still confirms the declaration to accept it. The reviewer gets no email about this, so let them know. The deadline does not change: if it has passed, [extend it](reviewer-management.md#batch-lifecycle), or they cannot answer.
+
+If the assignment can no longer be answered — the proposal has been decided or no longer goes through that step, or the reviewer has left the pool, joined the applicant team or lost the expert contract the call requires — it expires when the conflict is dismissed or waived, and cannot be force-unblocked. If you recuse the reviewer, assign the proposal to someone else.
 
 ### Evaluator role holders
 
@@ -108515,6 +108529,8 @@ If an assignment item is blocked due to a COI and the manager wants to proceed r
 4. Click the action menu and select **Force unblock**
 5. Provide a mandatory **Override reason**
 6. The item status changes from "blocked" to "pending"
+
+On a call that asks for the conflict of interest confirmation, the reviewer still has to confirm the declaration to accept. An assignment that can no longer be answered, for example because the proposal has been decided, cannot be force-unblocked (see [COI gating on assignments](#coi-gating-on-assignments)).
 
 !!! warning
     Force-unblocking an assignment allows a reviewer with a known conflict of interest to review a proposal. Use this only when the conflict has been evaluated and the risk is acceptable. The override is recorded with the reason, user, and timestamp for compliance purposes.
@@ -109331,6 +109347,7 @@ deployment:
 | `proposal.assignment_expiry_reminder` | A sent batch approaches its deadline | [Batch lifecycle](reviewer-management.md#batch-lifecycle) |
 | `proposal.assignment_batch_expired` | A batch expires with proposals unanswered | [Batch lifecycle](reviewer-management.md#batch-lifecycle) |
 | `proposal.reviewer_pool_invitation_expired` | A pool invitation expires | [Invitation expiry and resending](reviewer-management.md#invitation-expiry-and-resending) |
+| `proposal.conflict_reported` | A reviewer or evaluator role holder reports a conflict of interest | [COI gating on assignments](coi-management.md#coi-gating-on-assignments) |
 | `proposal.proposal_withdrawn` | An applicant withdraws a proposal | [Withdrawn proposals](requests-for-changes.md#withdrawn-proposals) |
 
 In `marketplace` mode the proposal notifications are sent with the `access_request_*` templates
@@ -110185,10 +110202,15 @@ call discloses summaries to reviewers. A proposal blocked by a conflict of
 interest is shown by title only and cannot be accepted until the call manager
 resolves the conflict.
 
+On a call that asks reviewers to confirm having no conflict of interest, the
+full proposal opens only once you accept with that confirmation, whatever the
+call discloses to reviewers.
+
 For each assignment, you can:
 
-- **Accept** — creates a review in "in review" state; you can begin evaluation
-- **Decline** — records your reason; the call manager may assign the proposal to another reviewer. If you have a conflict of interest with the proposal, decline it and give the conflict as the reason.
+- **Accept** — creates a review in "in review" state; you can begin evaluation. On a call that asks for the confirmation, a dialog first shows what you need to decide — the title, the summary if the call discloses it, the applicants as far as the call shows them, and the requested resources — and the declaration. Tick **I confirm the declaration above** and choose **Accept assignment**.
+- **Report a conflict** — in the same dialog, if you do have a conflict. State its type and describe it. It is recorded for the call managers, and the assignment is blocked until they settle it, as is any other assignment of that proposal you have not answered yet. If they dismiss or waive the conflict, the assignment waits for your answer again, by its original deadline.
+- **Decline** — records your reason; the call manager may assign the proposal to another reviewer. On a call that does not ask for the confirmation, decline a proposal you have a conflict of interest with and give the conflict as the reason.
 
 ### Invitations
 
@@ -110485,7 +110507,8 @@ batch's deadline, so extending it gives them more time as well.
 
 For each proposal in a batch, the reviewer can:
 
-- **Accept**: Creates a Review in IN_REVIEW state — reviewer can begin evaluation
+- **Accept**: Creates a Review in IN_REVIEW state — reviewer can begin evaluation. On a call that asks for the conflict of interest confirmation, the reviewer confirms it here
+- **Report a conflict**: On those calls, instead of accepting; the assignment is blocked until you settle the conflict (see [COI gating on assignments](coi-management.md#coi-gating-on-assignments))
 - **Decline**: Records decline reason; the proposal can then be assigned to another reviewer
 
 Expanded batches show individual item responses:
@@ -110587,17 +110610,38 @@ Conflicts of interest are handled in two complementary ways:
 - **Automatically** — the call manager's COI tooling cross-references your
   profile (affiliations and publications) against each proposal's team. Keeping
   your profile up to date makes this detection accurate.
-- **By you** — if you know of a conflict with a proposal, decline that
-  assignment and notify the call manager so it can be recorded. You can raise a
-  conflict directly with the call manager at any time.
+- **By you** — on a call that asks reviewers to confirm having no conflict,
+  choose **Accept** on the assignment and then **Report a conflict**: it is
+  recorded for the call managers, and the assignment is blocked until they
+  settle it. On other calls, decline the assignment and give the conflict as
+  the reason. A conflict that comes to light after you have accepted, raise
+  directly with the call manager.
 
 Detected conflicts are triaged by the call manager, who may dismiss, waive with
 a management plan, or recuse you from the proposal. The conflict types,
 severities and handling rules are described in
 [COI management](coi-management.md).
 
-Some calls also ask you to confirm that you have no conflict before you submit your review —
-see [Confirming no conflict of interest before submitting](#confirming-no-conflict-of-interest-before-submitting).
+### Confirming no conflict of interest when accepting
+
+When a step of the call has **Conflict of interest confirmation** enabled (see
+[Per-step settings](workflow-configuration.md#per-step-settings)), you confirm
+having no conflict of interest when you accept the assignment, before the full
+proposal opens to you:
+
+1. On **My reviews → Assignments**, or on **Tasks** in the Expert workspace,
+   choose **Accept**.
+2. Read what the dialog shows: the proposal's title, its summary if the call
+   discloses it, the applicants as far as the call shows them, and the requested
+   resources.
+3. If you have no conflict, tick **I confirm the declaration above** and choose
+   **Accept assignment**. The proposal opens to you.
+4. If you have one, choose **Report a conflict**, select its type and describe
+   it. You cannot accept the assignment while the conflict stands.
+
+The confirmation and its time are kept with your review, and you are not asked
+again when you submit. If the call managers dismiss or waive the conflict you
+reported, you still confirm the declaration when you accept.
 
 ## Finding your assigned proposals
 
@@ -110620,7 +110664,8 @@ state of your review, and the proposal's position in the call's workflow (for ex
 you jump between sections and holds the **Submit review** and
 **Decline review** actions.
 
-On a call that requires COI confirmation, a banner sits above the proposal —
+If your review has no COI confirmation yet on a call that requires it — you
+accepted before the call asked for it — a banner sits above the proposal —
 *This call requires a conflict of interest declaration* — warning you that you
 will have to confirm you have no conflict before the review can be submitted,
 and advising you to decline now rather than read further if you do have one.
@@ -110693,7 +110738,8 @@ collects your overall assessment:
 - **Notes (not visible to user)** — private feedback for the call managers and
   panel only.
 - **I confirm I have no conflict of interest with this proposal** — the COI
-  confirmation toggle (only shown on calls that require it, see below). When
+  confirmation toggle (only shown when you did not confirm it on accepting, see
+  below). When
   the call has its own declaration text, it is shown under *By confirming you
   declare:* and the toggle reads **I confirm the declaration above**.
 
@@ -110702,10 +110748,11 @@ duration, supporting documentation, resource requests and team — these make up
 
 ## Confirming no conflict of interest before submitting
 
-When the call's review step is configured with **Conflict of interest
-confirmation** enabled, you must attest that you have no conflict with the
-proposal before you can submit. It does not stop you from opening the proposal or
-drafting the review. Until the toggle is on, **Submit review** stays
+On a call that requires the confirmation you normally give it
+[when accepting the assignment](#confirming-no-conflict-of-interest-when-accepting),
+and the submit dialog does not ask again. A review without it — accepted before
+the call asked for it, or assigned to you directly — asks for it here. Until the
+toggle is on, **Submit review** stays
 disabled and explains why — *Confirm absence of conflict of interest to submit*:
 
 [Image: Submit disabled with COI unchecked and tooltip]
@@ -110716,12 +110763,8 @@ Switch **I confirm I have no conflict of interest with this proposal** on and th
 [Image: COI confirmed and Submit review enabled]
 
 !!! note
-    The COI confirmation appears **only** when the call manager has turned on
-    **Conflict of interest confirmation** for the review step (see
-    [Per-step settings](workflow-configuration.md#per-step-settings)).
-    On calls without it, the dialog has no COI toggle. If you do have a
-    conflict, do **not** confirm — decline the assignment and notify the call
-    manager instead.
+    If you do have a conflict, do **not** confirm — decline the review and
+    notify the call manager instead.
 
 !!! warning
     Once submitted, a review cannot be edited. Make sure your score, comments and
@@ -111314,7 +111357,7 @@ Some settings in more detail:
 
 - **Minimum contributions / Minimum reviewers / Minimum score threshold** — completion gates; the step cannot complete with a positive outcome until enough contributions or reviews are submitted and the average score clears the threshold. A **Declined** outcome is never blocked (see [Completing or rejecting a step](call-manager-workflow.md#completing-or-rejecting-a-step)).
 - **Blind review** — evaluators cannot see each other's assessments.
-- **Conflict of interest confirmation** — reviewers must confirm they have no conflict with the proposal before they can **submit** their review; it does not block them from opening or drafting it. On an assignment step, a new evaluator role holder gets no access until they confirm (see [Conflict of interest management](coi-management.md)).
+- **Conflict of interest confirmation** — reviewers must confirm they have no conflict with the proposal when they **accept** its assignment; the full proposal opens to them only then. A review that has no confirmation asks for it before it can be submitted. On an assignment step, a new evaluator role holder gets no access until they confirm (see [Conflict of interest management](coi-management.md)).
 - **Applicant visible** — off by default; while an invisible step runs, the applicant sees it only under the name of its stage (see [Viewing workflow progress](#for-applicants)).
 
 [Image: Configure step: the Inputs and visibility page]
@@ -144933,6 +144976,7 @@ td:nth-child(4) {
 | `_bind_user_uuid` | `Custom Signal (bind_extra_request_metadata)` | `—` | Bind user_uuid and override user_id for consistency with request_id, task_id (UUIDs). |
 | `_bind_user_uuid` | `Custom Signal (bind_extra_request_finished_metadata)` | `—` | Bind user_uuid and override user_id for consistency with request_id, task_id (UUIDs). |
 | `_bind_user_uuid` | `Custom Signal (bind_extra_request_failed_metadata)` | `—` | Bind user_uuid and override user_id for consistency with request_id, task_id (UUIDs). |
+| `_collect_fsm_transitions` | `Unknown Signal` | `—` | No description |
 | `add_template_to_cache` | `Django Signal (post_save)` | `core.NotificationTemplate` | Refresh the cache entry for *instance* after its content was created or changed. |
 | `apply_email_change` | `Django Signal (post_save)` | `core.User` | Persist the date of a change of the email, forget what the user read |
 | `cancel_invitations_on_project_deletion` | `Django Signal (pre_delete)` | `structure.Project` | Cancel open invitations scoped to a project when it is deleted (incl. soft delete). |
@@ -145524,6 +145568,7 @@ td:nth-child(4) {
 | `run_reset_actions_upon_cost_policy_deletion` | `Django Signal (post_delete)` | `policy.CustomerEstimatedCostPolicy` | Execute reset actions when a project or organisation policy is deleted. |
 | `run_reset_actions_upon_cost_policy_deletion` | `Django Signal (post_delete)` | `policy.CustomerComponentUsagePolicy` | Execute reset actions when a project or organisation policy is deleted. |
 | `schedule_component_usage_billing` | `Django Signal (post_save)` | `marketplace.ComponentUsage` | Thin post_save handler — schedules the async billing+policy task on commit. |
+| `seed_packs_after_migrate` | `Unknown Signal` | `—` | Skipped when the table is absent, as after migrating this app back to zero. |
 | `seed_project_role_mappings` | `Django Signal (post_save)` | `proposal.Call` | Give a new call the default proposal-to-project role mappings. |
 | `seed_proposal_field_config` | `Django Signal (post_save)` | `proposal.Call` | Materialise a call's Project details field configuration at creation. |
 | `seed_workflow_steps` | `Django Signal (post_save)` | `proposal.Call` | Seed the default workflow steps on call creation, in order. |
@@ -145726,15 +145771,15 @@ td:nth-child(4) {
 
 ## Summary
 
-Total unique handlers found: 754
+Total unique handlers found: 756
 
 - **waldur_auth_saml2**: 1 handlers
 - **waldur_auth_social**: 4 handlers
 - **waldur_autoprovisioning**: 1 handlers
-- **waldur_core**: 336 handlers
+- **waldur_core**: 337 handlers
 - **waldur_freeipa**: 13 handlers
 - **waldur_lexis**: 1 handlers
-- **waldur_mastermind**: 348 handlers
+- **waldur_mastermind**: 349 handlers
 - **waldur_openportal**: 10 handlers
 - **waldur_openstack**: 20 handlers
 - **waldur_openstack_replication**: 1 handlers
