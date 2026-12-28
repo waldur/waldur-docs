@@ -215,7 +215,10 @@ The review dialog offers two ways to save:
 
 **Decline review** in the Progress panel (rather than the dialog) rejects your
 review after you confirm: the review moves to the *Rejected* state and the call
-managers are notified. It does not return the proposal to the applicant.
+managers are notified. It does not return the proposal to the applicant. You can
+give a **reason**, such as a conflict of interest you noticed later or a lack of
+time. It is optional. The call team reads it with the review; the applicants do
+not see it.
 
 Your submitted review is your contribution to the call's review step. On calls
 that ask the applicant to respond to the reviews, the applicant reads your

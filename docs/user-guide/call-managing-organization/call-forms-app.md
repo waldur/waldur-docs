@@ -186,13 +186,15 @@ required. Use the edit button on a row to set **Summary**, **Description**,
 **Science fields** or **Supporting documentation** to **Required**, **Optional**
 or **Not asked**. The **Supporting documentation formats** row sets the file
 formats applicants may upload supporting documents in; with none ticked, every
-format is allowed. Each row also says what the field is used for, such as
+format is allowed. While documents are **Required**, the **Minimum number of
+documents** row sets how many an application needs. Each row also says what the field is used for, such as
 reviewer matching or exports, and warns when a field that automatic reviewer
 matching uses is **Not asked**.
 
 Applicants see a change on their form straight away. Once the call has
 proposals, a field can no longer be made required and formats can be added but
-not removed; a call that accepts every format keeps accepting every format. A
+not removed; a call that accepts every format keeps accepting every format. The
+minimum number of documents can be lowered but not raised. A
 warning icon on a field's row says why it is limited, and the formats say so
 above their boxes. If a change is refused, the reason shows
 under the field. What each setting means is described in

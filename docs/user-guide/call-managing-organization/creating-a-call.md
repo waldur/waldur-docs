@@ -74,7 +74,7 @@ The call's **Edit** page groups its settings into tabs:
 
 | Tab | Sub-tabs | Described in |
 |---|---|---|
-| **Call** | **General** (name, description, reference code, proposal slug template, project name template, logo), **General configuration**, **Documents** | this page; [Proposal ID configuration](proposal-id-configuration.md) |
+| **Call** | **General** (name, description, reference code, proposal slug template, project name template, project description template, logo), **General configuration**, **Documents** | this page; [Proposal ID configuration](proposal-id-configuration.md) |
 | **Rounds** | — | [Rounds](call-rounds.md) |
 | **Application form** | **Project details fields**, **Applicant eligibility**, **Applicant data visibility**, **Resource templates** | [Application form](application-form.md) |
 | **Resources** | the call's offerings | [Resources, role mapping and team](call-resources-and-team.md) |

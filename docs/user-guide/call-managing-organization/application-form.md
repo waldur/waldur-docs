@@ -58,6 +58,12 @@ optional, or not asking for it at all — stays possible at any time. To run a
 stricter round, duplicate the call: the copy starts in draft with no proposals,
 and its field configuration is carried over ready to tighten.
 
+When **Supporting documentation** is **Required**, a **Minimum number of
+documents** row under it sets how many documents a proposal needs before it can be
+submitted, 1 by default. The applicant's form says how many are needed and how many
+are still missing. Once the call has proposals the number can be lowered but not
+raised.
+
 New calls start from the deployment defaults, which an administrator sets under
 **Proposal settings** in the Constance configuration
 (`DEFAULT_PROPOSAL_REQUIRED_FIELDS`, `DEFAULT_PROPOSAL_HIDDEN_FIELDS`). Those
