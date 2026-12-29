@@ -1,5 +1,70 @@
 # Changelog
 
+## 8.1.5-rc.17 - 2026-12-29
+
+### Highlights
+
+This release gives call managers much finer control over how proposals are evaluated. Proposals can follow different evaluation tracks, with priority tracks ranked first, resubmissions link back to the earlier proposal, and experts can approve or return each other's reports. The Call designer gains Schedule and Call template pages, and project teams can now see paused resources and cost policies directly in their project. Operators get a fuller audit trail for roles and service accounts, along with many fixes across OpenStack, AWS, OpenPortal and helpdesk integrations.
+
+### What's New
+
+- **Evaluation tracks**: Proposals can be sent down different evaluation tracks chosen at the administrative check, and the track can be changed later from the proposal or the proposals list. Tracks can carry a priority that puts their proposals first in ranking and allocation.
+- **Resubmissions**: Applicants can link a resubmission to its earlier proposal, and experts can start their report from the earlier one.
+- **Report approval**: Other experts can approve a report or return it, and a step can be completed with a stated reason.
+- **Multiple assessments per offering**: Offering teams can add further assessments, and the person completing the step picks which one to use.
+- **Call email controls**: Call managers can switch a call's proposal emails on or off, and choose who is informed about the conditions of an award.
+- **Single proposal manager**: A call can require exactly one manager per proposal. Granting the role hands the proposal over, with a warning beforehand and a notification to the previous applicant.
+- **One request per offering**: A call can limit each proposal to a single resource request per offering.
+- **Conflict-of-interest declaration**: Reviewers declare that they have no conflict of interest when they accept an assignment.
+- **Call designer pages**: New Schedule and Call template pages cover round planning, step durations and applying or saving templates.
+- **Provider call desk**: Providers can list what they deliver for awards and filter resources by award, call and end date.
+- **Reviewer management**: Call managers can import reviewer assignments from a CSV file, message the reviewers of selected proposals, and open the response to reviews for several proposals at once.
+- **Metric packs**: A set of catalogue metrics can be adopted in one step.
+
+### Improvements
+
+- **Project overview**: Paused resources and cost policies are shown inside the project, and usage policies are named on paused or downscaled resources.
+- **Project search**: Projects can be searched by team member, role, description and staff notes, and lists show member counts.
+- **Call settings**: Call managers can edit the project description template and set a minimum number of supporting documents.
+- **Proposal editing**: Applicants can add resource requests while a change request unlocks resources, move a request to another offering, and clear a form answer for the whole team.
+- **Proposal invitations**: Call managers can resend and cancel proposal invitations.
+- **Review process**: Panel chairs can assign evaluators and complete their step, summed scores and passing lines are shown, submitted work can be reopened, and reviewers can give a reason when sending back a review.
+- **Clearer workflow guidance**: The current step card names the next step, and users are told in advance when a step cannot be completed or why a mail preview or dry run is refused.
+- **Audit trail**: Role changes made by deployments, service account changes and API key rotations are now logged. Each role has a history view, and SAML2 logins and logouts appear among authentication events.
+- **Adding resources**: The Add resource dialog lists the project's own tenants, and virtual machines can be created from a tenant's actions.
+- **Site agents**: Administrators can follow the progress of resource syncs.
+- **Offering changes**: Component renames now carry over to orders, resource projects, autoprovisioning rules and, when offerings are merged, calls.
+- **Feedback reports**: The vendor's ticket ID can be recorded on a feedback report.
+- **Structure import**: A structure file is imported as a whole or not at all, and can include password hashes and history.
+- **Configuration**: Unused settings were removed, new setting values are validated, and Waldur warns about unknown keys in static settings. The broken `switching_backend_server` command was removed.
+- **API validation**: Malformed request bodies and unexpected query parameter values are now refused with a clear error, which may affect clients that relied on them being ignored.
+- **Helm and database maintenance**: Helm deployments can set the invoice issuer's country. The Docker Compose upgrade script now collects table statistics after a database upgrade, and the Helm guides describe the same step.
+
+### Bug Fixes
+
+- **Confidentiality**: Held decisions stay secret until a round's results are published, and cost policy figures are hidden from users who may not see a project's costs.
+- **Roles and reviewers**: Roles are revoked when a call, round or proposal is deleted, and recused reviewers are no longer suggested as alternatives.
+- **Policies**: Flags set by staff are no longer overridden, pauses are lifted even if the offering stops supporting pausing, and resources that a cost policy cannot restrict are reported.
+- **Terms of service**: Placing an order no longer records consent to an offering's terms.
+- **OpenStack**: Fixed snapshot synchronisation, lost tenant limit updates, limits of imported tenants, and failures on instance ports without a subnet.
+- **AWS and DigitalOcean**: SSH keys with long names are accepted, AWS instances created with an SSH key keep their backend ID, and unrecognised DigitalOcean errors keep their text.
+- **OpenPortal**: Update orders for allocations are processed, and the allocation actions in the admin work again.
+- **Helpdesks**: Zammad, Jira and SMAX integrations handle a missing Waldur user.
+- **Campaigns**: Discounts are limited to the available stock, and activating a campaign no longer trips over invoice items without a resource.
+- **AI assistant**: The assistant no longer crashes on paused resources and explains more of the reasons for a pause.
+- **Science domains**: Loading a preset no longer adds sub-domains under another preset's domains, and conflicts are shown.
+- **Helm settings**: The invoice payment interval and the `invitation_disable_multiple_roles` feature now take effect.
+- **Performance**: Reduced database queries for usage statistics, invoice totals, external networks and recommended amounts.
+
+### Core Component Activity
+
+- **Waldur Mastermind**: [114 commits](https://github.com/waldur/waldur-mastermind/compare/8.1.5-rc.16...8.1.5-rc.17) - evaluation tracks, resubmissions, report approval, metric packs, audit logging, stricter API validation and provider fixes
+- **Waldur Homeport**: [67 commits](https://github.com/waldur/waldur-homeport/compare/8.1.5-rc.16...8.1.5-rc.17) - call management screens, Call designer pages, provider call desk, project search and policy visibility
+- **Waldur Helm**: [4 commits](https://github.com/waldur/waldur-helm/compare/8.1.5-rc.16...8.1.5-rc.17) - invoice and invitation settings fixes, PostgreSQL chart update and database maintenance guidance
+- **Waldur Docker Compose**: [1 commit](https://github.com/waldur/waldur-docker-compose/compare/8.1.5-rc.16...8.1.5-rc.17) - table statistics collection after a database restore or upgrade
+
+---
+
 ## 8.1.5-rc.16 - 2026-12-23
 
 ### Highlights
