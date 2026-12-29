@@ -452,18 +452,35 @@ restarting workers does not send duplicates.
 
 ## Version compatibility
 
-Waldur requires OpenPortal 0.91.0 or later.
+Waldur uses the OpenPortal 0.95 client. The agents may be older, but the bridge
+that Waldur connects to must run OpenPortal 0.91.0 or later.
 
 | OpenPortal Version | Waldur Module | Key Features |
 |---|---|---|
-| 0.91.x | Current | Award lifecycle tracking with audit history, allowed domains, approval embargo |
+| 0.95.x | Current | Usage reports state their unit, so awards in a currency are counted in that currency |
+| 0.91.x | Supported for agents | Award lifecycle tracking with audit history, allowed domains, approval embargo |
 | 0.27.x | Superseded | AwardDetails with links, notes, membership control |
 | 0.26.x | Superseded | Date range filtering on reports |
 | 0.25.x | Superseded | Report remapping |
 
-!!! tip
-    Upgrade every agent in the chain together — bridge, portal, provider,
-    clusters, cluster and the leaf agents. A chain running mixed versions is
-    not a supported configuration, and the resulting failures usually surface
-    as authentication or protocol errors far from the agent that is actually
-    out of date.
+These combinations are tested with the current Waldur:
+
+| Bridge | Other agents |
+|---|---|
+| 0.95.1 | 0.95.1 |
+| 0.91.0 | 0.95.1 |
+| 0.91.0 | 0.91.0 |
+
+!!! warning
+    Upgrade a bridge older than 0.91.0 before you upgrade Waldur. It does not
+    know how current clients sign requests and answers `401 Unauthorized` to
+    every call, which looks like a problem with the credentials.
+
+### Before upgrading from the 0.91 client
+
+- **Currency rates in project templates**: check `allocation_units_mapping` for
+  currency codes in capitals, such as `GBP`. Such a key matched no award before,
+  so the amount was converted 1:1. Its rate now applies. Keys in lower case are
+  renamed by a migration and keep their rate.
+- **Allowed domains**: an award sent with an empty list of allowed domains now
+  allows nobody. Before, the empty list was dropped, which meant no restriction.
