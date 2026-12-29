@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-29T03:04:11.462033Z
+Generated: 2026-12-29T09:05:27.701644Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -10851,6 +10851,33 @@ options:
 
 Audit Celery / RabbitMQ broker configuration for common publisher-reliability misconfigurations.
 
+## audit_role_changes
+
+Record in the audit log how role definitions changed between two moments.
+
+```yaml
+initdb runs it around the migrations and the role configuration:
+```
+
+```yaml
+waldur audit_role_changes --snapshot roles.json
+waldur migrate
+waldur audit_role_changes --compare roles.json
+```
+
+```bash
+
+usage: waldur audit_role_changes (--snapshot FILE | --compare FILE)
+                                 [--source SOURCE]
+
+options:
+  --snapshot FILE  Write the current role definitions to FILE.
+  --compare FILE   Record every difference between FILE and the current
+                   definitions.
+  --source SOURCE  What made the changes, as shown in the audit log.
+
+```
+
 ## axes_list_attempts
 
 List access attempts
@@ -11304,6 +11331,17 @@ options:
 
 Delete permissions from DB which are no longer in code.
 
+```bash
+
+usage: waldur drop_stale_permissions [--no-audit]
+
+options:
+  --no-audit  Do not record the changes in the audit log. For initdb, which
+              records the net change of all its steps (see
+              audit_role_changes).
+
+```
+
 ## dump_settings
 
 Dump all settings that can be changed at runtime to a YAML file.
@@ -11713,13 +11751,17 @@ Import roles configuration in YAML format
 
 ```bash
 
-usage: waldur import_roles [--defaults DEFAULTS] [--override OVERRIDE]
+usage: waldur import_roles [--no-audit] [--defaults DEFAULTS]
+                           [--override OVERRIDE]
                            roles_file
 
 positional arguments:
   roles_file           Specifies location of roles configuration file.
 
 options:
+  --no-audit           Do not record the changes in the audit log. For initdb,
+                       which records the net change of all its steps (see
+                       audit_role_changes).
   --defaults DEFAULTS  Roles file the deployment ships (permissions.yaml). A
                        role in roles_file that leaves out a permission this
                        file grants the same role is reported, since importing
@@ -11765,6 +11807,7 @@ waldur import_structure -i structure.json
 waldur import_structure --input structure.json --update
 waldur import_structure -i structure.json --skip-users --dry-run
 waldur import_structure -i structure.json --skip-rabbitmq-messages --skip-roles
+waldur import_structure -i structure.json --strict --dry-run
 ```
 
 ```bash
@@ -11772,7 +11815,7 @@ waldur import_structure -i structure.json --skip-rabbitmq-messages --skip-roles
 usage: waldur import_structure -i INPUT [--media-dir MEDIA_DIR] [--update]
                                [--skip-users] [--skip-roles] [--dry-run]
                                [--skip-rabbitmq-messages] [--skip-user-sync]
-                               [--protect-owned-settings]
+                               [--protect-owned-settings] [--strict]
 
 options:
   -i, --input INPUT     Path to the input JSON file.
@@ -11791,6 +11834,10 @@ options:
                         Skip settings the deployment owns: locked or
                         deployment-managed ones, secrets and settings Waldur
                         changes while it runs.
+  --strict              Import the whole file or nothing: any error rolls
+                        everything back and fails the command. With --dry-run
+                        the rows are written and rolled back, so errors only
+                        the database finds show up too.
 
 ```
 
@@ -12220,10 +12267,15 @@ drop_permissions:
 
 ```bash
 
-usage: waldur override_roles roles_file
+usage: waldur override_roles [--no-audit] roles_file
 
 positional arguments:
   roles_file  Specifies location of roles configuration file.
+
+options:
+  --no-audit  Do not record the changes in the audit log. For initdb, which
+              records the net change of all its steps (see
+              audit_role_changes).
 
 ```
 
@@ -13225,8 +13277,7 @@ It allows to get user data based on userid aka CUID.
 Default value:
 
 ```python
-WALDUR_CORE = {'ATTACHMENT_LINK_MAX_AGE': datetime.timedelta(seconds=3600),
- 'AUTHENTICATION_METHODS': ['LOCAL_SIGNIN'],
+WALDUR_CORE = {'AUTHENTICATION_METHODS': ['LOCAL_SIGNIN'],
  'BACKEND_FIELDS_EDITABLE': True,
  'CHANGELOG_ENABLED': True,
  'COURSE_ACCOUNT_TOKEN_CLIENT_ID': '',
@@ -13246,7 +13297,6 @@ WALDUR_CORE = {'ATTACHMENT_LINK_MAX_AGE': datetime.timedelta(seconds=3600),
  'ENABLE_PROJECT_KIND_COURSE': False,
  'EVENT_RETENTION_DAYS': 0,
  'EXTENSIONS_AUTOREGISTER': True,
- 'EXTERNAL_LINKS': [],
  'HOMEPORT_SENTRY_DSN': None,
  'HOMEPORT_SENTRY_ENVIRONMENT': 'waldur-production',
  'HOMEPORT_SENTRY_TRACES_SAMPLE_RATE': 0.01,
@@ -13265,8 +13315,6 @@ WALDUR_CORE = {'ATTACHMENT_LINK_MAX_AGE': datetime.timedelta(seconds=3600),
  'LOCAL_IDP_MANAGEMENT_URL': '',
  'LOCAL_IDP_NAME': 'Local DB',
  'LOCAL_IDP_PROTECTED_FIELDS': [],
- 'LOGGING_REPORT_DIRECTORY': '/var/log/waldur',
- 'LOGGING_REPORT_INTERVAL': datetime.timedelta(days=7),
  'MASTERMIND_URL': '',
  'MATOMO_SITE_ID': None,
  'MATOMO_URL_BASE': None,
@@ -13318,27 +13366,16 @@ WALDUR_CORE = {'ATTACHMENT_LINK_MAX_AGE': datetime.timedelta(seconds=3600),
                       'fe80::/10',
                       'fec0::/10',
                       'ff00::/8'],
- 'SUPPORT_PORTAL_URL': '',
  'TOKEN_LIFETIME': datetime.timedelta(seconds=3600),
  'TRANSLATION_DOMAIN': '',
  'TRUSTED_PROXY_COUNT': 1,
  'USER_MANAGEMENT_API_TIMEOUT': 5,
  'USER_MANDATORY_FIELDS': ['first_name', 'last_name', 'email'],
- 'USER_REGISTRATION_HIDDEN_FIELDS': ['registration_method',
-                                     'job_title',
-                                     'phone_number',
-                                     'organization'],
  'USE_ATOMIC_TRANSACTION': True,
  'VALIDATE_INVITATION_EMAIL': False,
  'WEB_SHELL_ENABLED': False,
  'WEB_SHELL_URL': ''}
 ```
-
-#### ATTACHMENT_LINK_MAX_AGE
-
-**Type:** timedelta
-
-Max age of secure token for media download.
 
 #### AUTHENTICATION_METHODS
 
@@ -13460,12 +13497,6 @@ Delete events older than this many days, together with their feed entries, in a 
 
 Defines whether extensions should be automatically registered.
 
-#### EXTERNAL_LINKS
-
-**Type:** List[ExternalLink]
-
-Render external links in dropdown in header. Each item should be object with label and url fields. For example: {"label": "Helpdesk", "url": "`https://example.com/`"}
-
 #### HOMEPORT_SENTRY_DSN
 
 **Type:** Optional[str]
@@ -13573,18 +13604,6 @@ The name of local auth.
 **Type:** List[str]
 
 The list of protected fields for local IdP.
-
-#### LOGGING_REPORT_DIRECTORY
-
-**Type:** str
-
-Directory where log files are located.
-
-#### LOGGING_REPORT_INTERVAL
-
-**Type:** timedelta
-
-Files older that specified interval are filtered out.
 
 #### MASTERMIND_URL
 
@@ -13730,12 +13749,6 @@ Send service account creation and deletion requests to API.
 
 IP ranges that Waldur refuses to connect to when it calls a remote Waldur (remote offerings, offering import and sync). Every address a host resolves to is checked; IPv4 addresses embedded in IPv6 (IPv4-mapped, NAT64 64:ff9b::/96, 6to4, Teredo) are checked in their IPv4 form, so a range blocks every encoding of its addresses. Remove a range to let Waldur reach a remote Waldur on that network, e.g. 127.0.0.0/8 and ::1/128 for a remote Waldur on localhost during development. The default covers the standard non-routable ranges only; add your own internal ranges, such as publicly routed cloud host endpoints (Azure's 168.63.129.16), network-specific NAT64 prefixes or internal global IPv6. Behind an egress proxy from the environment (http_proxy, https_proxy), Waldur tunnels to the checked address with CONNECT, so the check holds there too. Plain-http remotes and ports other than 443 also use CONNECT; a proxy that only allows CONNECT to SSL ports (squid's default 'http_access deny CONNECT !SSL_ports') refuses them with 'The proxy refused the tunnel' unless it allows CONNECT to those ports.
 
-#### SUPPORT_PORTAL_URL
-
-**Type:** str
-
-Support portal URL is rendered as a shortcut on dashboard
-
 #### TOKEN_LIFETIME
 
 **Type:** timedelta
@@ -13765,12 +13778,6 @@ Timeout in seconds, at most 30, for each connect, read, write and pool operation
 **Type:** List[str]
 
 List of user profile attributes that would be required for filling in HomePort. Note that backend will not be affected. If a mandatory field is missing in profile, a profile edit view will be forced upon user on any HomePort logged in action. Possible values are: description, email, full_name, job_title, organization, phone_number
-
-#### USER_REGISTRATION_HIDDEN_FIELDS
-
-**Type:** List[str]
-
-List of user profile attributes that would be concealed on registration form in HomePort. Possible values are: job_title, registration_method, phone_number
 
 #### USE_ATOMIC_TRANSACTION
 
@@ -13973,8 +13980,6 @@ WALDUR_OPENSTACK = {'ALLOW_CUSTOMER_USERS_OPENSTACK_CONSOLE_ACCESS': True,
                               'OpenStack.Snapshot': 4,
                               'OpenStack.Volume': 4},
  'REQUIRE_AVAILABILITY_ZONE': False,
- 'SUBNET': {'ALLOCATION_POOL_END': '{first_octet}.{second_octet}.{third_octet}.200',
-            'ALLOCATION_POOL_START': '{first_octet}.{second_octet}.{third_octet}.10'},
  'TENANT_CREDENTIALS_VISIBLE': False}
 ```
 
@@ -14014,12 +14019,6 @@ Maximum parallel executions of provisioning operations for OpenStack resources
 
 If true, specification of availability zone during provisioning will become mandatory
 
-#### SUBNET
-
-**Type:** Mapping[str, str]
-
-Default allocation pool for auto-created internal network
-
 #### TENANT_CREDENTIALS_VISIBLE
 
 **Type:** bool
@@ -14050,24 +14049,9 @@ Settings for integration of Waldur with Datacite PID service. Collection DOI is 
 Default value:
 
 ```python
-WALDUR_SLURM = {'ALLOCATION_PREFIX': 'waldur_allocation_',
- 'CUSTOMER_PREFIX': 'waldur_customer_',
- 'DEFAULT_LIMITS': {'CPU': 16000, 'GPU': 400, 'RAM': 102400000},
- 'ENABLED': False,
- 'PROJECT_PREFIX': 'waldur_project_'}
+WALDUR_SLURM = {'DEFAULT_LIMITS': {'CPU': 16000, 'GPU': 400, 'RAM': 102400000},
+ 'ENABLED': False}
 ```
-
-#### ALLOCATION_PREFIX
-
-**Type:** str
-
-Prefix for SLURM account name corresponding to Waldur allocation
-
-#### CUSTOMER_PREFIX
-
-**Type:** str
-
-Prefix for SLURM account name corresponding to Waldur organization.
 
 #### DEFAULT_LIMITS
 
@@ -14081,60 +14065,13 @@ Default limits of account that are set when SLURM account is provisioned.
 
 Enable support for SLURM plugin in a deployment
 
-#### PROJECT_PREFIX
-
-**Type:** str
-
-Prefix for SLURM account name corresponding to Waldur project.
-
 ### WALDUR_USER_ACTIONS plugin
 
 Default value:
 
 ```python
-WALDUR_USER_ACTIONS = {'CLEANUP_EXECUTION_HISTORY_DAYS': 90,
- 'DEFAULT_SILENCE_DURATION_DAYS': 7,
- 'ENABLED': False,
- 'HIGH_URGENCY_NOTIFICATION_THRESHOLD': 1,
- 'MAX_ACTIONS_PER_USER': 100,
- 'NOTIFICATION_ENABLED': False}
+WALDUR_USER_ACTIONS = {}
 ```
-
-#### CLEANUP_EXECUTION_HISTORY_DAYS
-
-**Type:** int
-
-Number of days to keep action execution history.
-
-#### DEFAULT_SILENCE_DURATION_DAYS
-
-**Type:** int
-
-Default number of days to silence actions when no duration is specified.
-
-#### ENABLED
-
-**Type:** bool
-
-Enable the user actions notification system.
-
-#### HIGH_URGENCY_NOTIFICATION_THRESHOLD
-
-**Type:** int
-
-Number of high urgency actions that trigger immediate notification.
-
-#### MAX_ACTIONS_PER_USER
-
-**Type:** int
-
-Maximum number of actions to store per user.
-
-#### NOTIFICATION_ENABLED
-
-**Type:** bool
-
-Enable daily digest notifications for user actions.
 
 ### Other variables
 
@@ -14198,6 +14135,14 @@ Verify the TLS certificate of webhook destinations, including event consumer web
 
 Human-friendly name of the Waldur deployment.
 
+#### HOMEPORT_URL
+
+**Type:** str
+
+**Default value:** <https://example.com/>
+
+It is used for rendering callback URL in HomePort
+
 #### SHORT_PAGE_TITLE
 
 **Type:** str
@@ -14221,14 +14166,6 @@ It is used as default page title if it's not specified explicitly.
 **Default value:** Your single pane of control for managing projects, teams and resources in a self-service manner.
 
 Description of the Waldur deployment.
-
-#### HOMEPORT_URL
-
-**Type:** str
-
-**Default value:** <https://example.com/>
-
-It is used for rendering callback URL in HomePort
 
 #### RANCHER_USERNAME_INPUT_LABEL
 
@@ -14257,6 +14194,14 @@ It is used in marketplace order header and UI footer.
 **Type:** str
 
 It is used in marketplace order header and UI footer.
+
+#### COUNTRIES
+
+**Type:** country_list_field
+
+**Default value:** ['AL', 'AT', 'BA', 'BE', 'BG', 'CH', 'CY', 'CZ', 'DE', 'DK', 'EE', 'ES', 'EU', 'FI', 'FR', 'GB', 'GE', 'GR', 'HR', 'HU', 'IE', 'IS', 'IT', 'LT', 'LU', 'LV', 'MC', 'MK', 'MT', 'NL', 'NO', 'PL', 'PT', 'RO', 'RS', 'SE', 'SI', 'SK', 'UA']
+
+It is used in organization creation dialog in order to limit country choices to predefined set.
 
 #### CURRENCY_NAME
 
@@ -14290,15 +14235,15 @@ Default marketplace layout mode.
 
 Default marketplace offering card style.
 
-#### COUNTRIES
-
-**Type:** country_list_field
-
-**Default value:** ['AL', 'AT', 'BA', 'BE', 'BG', 'CH', 'CY', 'CZ', 'DE', 'DK', 'EE', 'ES', 'EU', 'FI', 'FR', 'GB', 'GE', 'GR', 'HR', 'HU', 'IE', 'IS', 'IT', 'LT', 'LU', 'LV', 'MC', 'MK', 'MT', 'NL', 'NO', 'PL', 'PT', 'RO', 'RS', 'SE', 'SI', 'SK', 'UA']
-
-It is used in organization creation dialog in order to limit country choices to predefined set.
-
 ### Marketplace visibility & access
+
+#### SERVICE_ACCESS_MODE
+
+**Type:** choice_field
+
+**Default value:** both
+
+How users reach services. 'calls': only through calls for proposals, no marketplace navigation. 'marketplace': the marketplace is the single entry point; calls are reached through an offering and proposals are tracked in the user profile. 'both': marketplace and calls are browsable independently. Navigation only — the API serves the same data in every mode.
 
 #### ANONYMOUS_USER_CAN_VIEW_OFFERINGS
 
@@ -14316,20 +14261,6 @@ Allow anonymous users to see shared offerings in active, paused and archived sta
 
 Controls offering visibility for regular users. 'show_all': Show all shared offerings (current behavior). 'show_restricted_disabled': Show all but mark inaccessible as disabled. 'hide_inaccessible': Hide offerings user cannot access. 'require_membership': Hide all unless user belongs to an organization/project.
 
-#### SERVICE_ACCESS_MODE
-
-**Type:** choice_field
-
-**Default value:** both
-
-How users reach services. 'calls': only through calls for proposals, no marketplace navigation. 'marketplace': the marketplace is the single entry point; calls are reached through an offering and proposals are tracked in the user profile. 'both': marketplace and calls are browsable independently. Navigation only — the API serves the same data in every mode.
-
-#### SHOW_OFFERING_COVER_IMAGE
-
-**Type:** bool
-
-Show offering cover image as a banner above the name on the offering page.
-
 #### ENFORCE_USER_CONSENT_FOR_OFFERINGS
 
 **Type:** bool
@@ -14344,11 +14275,17 @@ If True, service providers only see offering users whose profiles have all expos
 
 #### OFFERING_USER_STUCK_AFTER_HOURS
 
-**Type:** <class 'int'>
+**Type:** int
 
 **Default value:** 24
 
 Hours after which service providers are warned about an offering user that is still waiting to be created, validated or deleted, and about a site agent resource that has not been synced.
+
+#### SHOW_OFFERING_COVER_IMAGE
+
+**Type:** bool
+
+Show offering cover image as a banner above the name on the offering page.
 
 #### ALLOW_SERVICE_PROVIDER_OFFERING_MANAGEMENT
 
@@ -14358,12 +14295,6 @@ If true, service provider owners and managers can manage offering lifecycle (act
 
 ### Marketplace notifications
 
-#### NOTIFY_STAFF_ABOUT_APPROVALS
-
-**Type:** bool
-
-If true, users with staff role are notified when request for order approval is generated
-
 #### NOTIFY_ABOUT_RESOURCE_CHANGE
 
 **Type:** bool
@@ -14371,6 +14302,18 @@ If true, users with staff role are notified when request for order approval is g
 **Default value:** True
 
 If true, notify users about resource changes from Marketplace perspective. Can generate duplicate events if plugins also log
+
+#### SEND_INVOICES_ON_FINALIZATION
+
+**Type:** bool
+
+Email each invoice to the organization's invoice recipients once it is finalized at month end. Invoices with a zero total are not sent; a failed send is retried hourly for a week after finalization.
+
+#### NOTIFY_STAFF_ABOUT_APPROVALS
+
+**Type:** bool
+
+If true, users with staff role are notified when request for order approval is generated
 
 #### DISABLE_SENDING_NOTIFICATIONS_ABOUT_RESOURCE_UPDATE
 
@@ -14386,12 +14329,6 @@ Disable only resource update events.
 
 Enable reminders to owners about resources of shared offerings that have not generated any cost for the last 3 months.
 
-#### SEND_INVOICES_ON_FINALIZATION
-
-**Type:** bool
-
-Email each invoice to the organization's invoice recipients once it is finalized at month end. Invoices with a zero total are not sent; a failed send is retried hourly for a week after finalization.
-
 #### RESOURCE_ENDING_EMAIL_REMINDERS
 
 **Type:** list_field
@@ -14401,6 +14338,12 @@ Email each invoice to the organization's invoice recipients once it is finalized
 Days before a resource's end date on which its project users are emailed that it is ending, for offerings without their own resource_expiration_reminders. An offering's own schedule wins over this setting; when both are empty or invalid, the email goes out 7 days and 1 day before the end. Whole days from 1 to 3650, at most 10 of them. The dashboard does not follow this setting: it uses USER_ACTIONS_DEFAULT_EXPIRATION_REMINDERS.
 
 ### Offerings & orders
+
+#### DISABLED_OFFERING_TYPES
+
+**Type:** multiple_choice_field
+
+List of offering types disabled for creation and selection.
 
 #### THUMBNAIL_SIZE
 
@@ -14424,12 +14367,6 @@ Allow uploading images for embedding in offering markdown descriptions.
 
 Maximum size in megabytes for a markdown image upload.
 
-#### DISABLED_OFFERING_TYPES
-
-**Type:** multiple_choice_field
-
-List of offering types disabled for creation and selection.
-
 #### ENABLE_ORDER_START_DATE
 
 **Type:** bool
@@ -14452,18 +14389,6 @@ Enable mock returns for the course account service
 
 ### Project
 
-#### PROJECT_END_DATE_MANDATORY
-
-**Type:** bool
-
-If true, project end date field becomes mandatory when creating or updating projects.
-
-#### AFFILIATION_REQUIRED_AT_PROJECT_CREATION
-
-**Type:** bool
-
-If true, the affiliation field is required when creating or updating projects.
-
 #### PROJECT_NAME_REGEX
 
 **Type:** str
@@ -14476,6 +14401,18 @@ Regular expression that a project name must fully match when creating or renamin
 
 Custom validation error shown when a project name does not match PROJECT_NAME_REGEX. Leave empty to use the default message.
 
+#### PROJECT_END_DATE_MANDATORY
+
+**Type:** bool
+
+If true, project end date field becomes mandatory when creating or updating projects.
+
+#### AFFILIATION_REQUIRED_AT_PROJECT_CREATION
+
+**Type:** bool
+
+If true, the affiliation field is required when creating or updating projects.
+
 #### OPENPORTAL_MEMBERSHIP_SYNC_MODE
 
 **Type:** choice_field
@@ -14485,6 +14422,20 @@ Custom validation error shown when a project name does not match PROJECT_NAME_RE
 How to add a user to a project when an OpenPortal award lists them as a member. 'invitation': create a pending invitation, so the user accepts, agrees to the terms and is provisioned locally before gaining access. 'direct': create the account if it does not exist and grant the role immediately. A pending invitation is reported back to the allocating portal as a member either way, so the award reaches a consistent state without waiting for the user to act.
 
 ### Telemetry
+
+#### CHECK_FOR_UPDATES
+
+**Type:** bool
+
+**Default value:** True
+
+If true, the version endpoint queries GitHub for the latest released Waldur version. Disable in deployments without outbound internet access to avoid failed requests to api.github.com.
+
+#### VERSION_UPDATE_NOTIFICATION_EMAILS
+
+**Type:** str
+
+Receive email update notifications: comma-separated list of email addresses that are emailed once for every new Waldur release this deployment can be upgraded to. Leave empty to send none. An address added later also receives the current release.
 
 #### TELEMETRY_URL
 
@@ -14508,20 +14459,6 @@ Telemetry service version.
 
 Random identifier sent with telemetry so reports from one deployment can be grouped. Generated on the first report; clear it to rotate.
 
-#### CHECK_FOR_UPDATES
-
-**Type:** bool
-
-**Default value:** True
-
-If true, the version endpoint queries GitHub for the latest released Waldur version. Disable in deployments without outbound internet access to avoid failed requests to api.github.com.
-
-#### VERSION_UPDATE_NOTIFICATION_EMAILS
-
-**Type:** str
-
-Receive email update notifications: comma-separated list of email addresses that are emailed once for every new Waldur release this deployment can be upgraded to. Leave empty to send none. An address added later also receives the current release.
-
 ### Custom Scripts
 
 #### SCRIPT_RUN_MODE
@@ -14531,6 +14468,14 @@ Receive email update notifications: comma-separated list of email addresses that
 **Default value:** docker
 
 Type of jobs deployment. Valid values: "docker" for simple docker deployment, "k8s" for Kubernetes-based one
+
+#### SCRIPT_PULL_MIN_INTERVAL
+
+**Type:** int
+
+**Default value:** 300
+
+Seconds a user must wait after requesting a pull of a script offering's resource before requesting another one. 0 turns the limit off.
 
 #### DOCKER_CLIENT
 
@@ -14596,14 +14541,6 @@ Timeout for execution of one Kubernetes job in seconds
 
 Local disk a script Job may use: its writable layer, logs and scratch files, as a Kubernetes quantity such as 1Gi. The kubelet evicts a pod that exceeds it, and the order fails. Empty means no limit.
 
-#### SCRIPT_PULL_MIN_INTERVAL
-
-**Type:** int
-
-**Default value:** 300
-
-Seconds a user must wait after requesting a pull of a script offering's resource before requesting another one. 0 turns the limit off.
-
 ### Notifications
 
 #### COMMON_FOOTER_TEXT
@@ -14617,6 +14554,12 @@ Common footer in txt format for all emails.
 **Type:** html_field
 
 Common footer in html format for all emails.
+
+#### NOTIFICATIONS_MATCH_BY_ADDRESS
+
+**Type:** bool
+
+Show each user, in their list of notifications, the mail sent to their address before it was recorded against their account: only mail sent since they took the address, while no other account has it, and never sensitive mail or mail that carried a secret. Mail sent to a wrong address can then be read by whoever holds that address. It trusts the addresses accounts hold, including those set by identity providers or staff without proof that the user owns the mailbox: turn it on only where every source of addresses verifies them. Turning it off deletes what users have marked as read of that mail.
 
 #### MAINTENANCE_ANNOUNCEMENT_NOTIFY_BEFORE_MINUTES
 
@@ -14633,12 +14576,6 @@ How many minutes before scheduled maintenance users should be notified.
 **Default value:** 60
 
 Minutes the announcement banner stays visible after maintenance completes
-
-#### NOTIFICATIONS_MATCH_BY_ADDRESS
-
-**Type:** bool
-
-Show each user, in their list of notifications, the mail sent to their address before it was recorded against their account: only mail sent since they took the address, while no other account has it, and never sensitive mail or mail that carried a secret. Mail sent to a wrong address can then be read by whoever holds that address. It trusts the addresses accounts hold, including those set by identity providers or staff without proof that the user owns the mailbox: turn it on only where every source of addresses verifies them. Turning it off deletes what users have marked as read of that mail.
 
 ### Links
 
@@ -14894,7 +14831,7 @@ Enable SLA deadline tracking for the basic support backend.
 
 #### WALDUR_SUPPORT_SLA_RESPONSE_HOURS
 
-**Type:** <class 'int'>
+**Type:** int
 
 **Default value:** 4
 
@@ -14902,7 +14839,7 @@ SLA deadline for first response in hours.
 
 #### WALDUR_SUPPORT_SLA_RESOLUTION_HOURS
 
-**Type:** <class 'int'>
+**Type:** int
 
 **Default value:** 24
 
@@ -14977,6 +14914,20 @@ OAuth 2.0 Access Token
 **Default value:** Bearer
 
 OAuth 2.0 Token Type
+
+#### ATLASSIAN_VERIFY_SSL
+
+**Type:** bool
+
+**Default value:** True
+
+Toggler for SSL verification
+
+#### JIRA_WEBHOOK_SHARED_SECRET
+
+**Type:** secret_field
+
+Shared secret expected in the X-Webhook-Secret header of inbound JIRA webhook deliveries. If empty, authentication is not enforced and the receiver accepts unauthenticated requests (legacy behavior). Configure your JIRA automation/webhook to send the same value to enable authentication.
 
 #### ATLASSIAN_PROJECT_ID
 
@@ -15118,14 +15069,6 @@ Should extra issue field mappings be applied
 
 Is Service Desk username the same as in Waldur
 
-#### ATLASSIAN_VERIFY_SSL
-
-**Type:** bool
-
-**Default value:** True
-
-Toggler for SSL verification
-
 #### ATLASSIAN_USE_OLD_API
 
 **Type:** bool
@@ -15137,12 +15080,6 @@ Toggler for legacy API usage.
 **Type:** bool
 
 Toggler for mapping between waldur user and service desk agents.
-
-#### JIRA_WEBHOOK_SHARED_SECRET
-
-**Type:** secret_field
-
-Shared secret expected in the X-Webhook-Secret header of inbound JIRA webhook deliveries. If empty, authentication is not enforced and the receiver accepts unauthenticated requests (legacy behavior). Configure your JIRA automation/webhook to send the same value to enable authentication.
 
 ### Zammad settings
 
@@ -15157,6 +15094,12 @@ Zammad API server URL. For example <https://localhost:8080/>
 **Type:** secret_field
 
 Authorization token.
+
+#### ZAMMAD_WEBHOOK_SHARED_SECRET
+
+**Type:** secret_field
+
+Shared secret expected in the X-Webhook-Secret header of inbound Zammad webhook deliveries. If empty, authentication is not enforced and the receiver accepts unauthenticated requests (legacy behavior).
 
 #### ZAMMAD_GROUP
 
@@ -15196,12 +15139,6 @@ Comment prefix with user info.
 
 Time in minutes. Time in minutes while comment deletion is available <https://github.com/zammad/zammad/issues/2687/>, <https://github.com/zammad/zammad/issues/3086/>
 
-#### ZAMMAD_WEBHOOK_SHARED_SECRET
-
-**Type:** secret_field
-
-Shared secret expected in the X-Webhook-Secret header of inbound Zammad webhook deliveries. If empty, authentication is not enforced and the receiver accepts unauthenticated requests (legacy behavior).
-
 ### SMAX settings
 
 #### SMAX_API_URL
@@ -15227,6 +15164,26 @@ Authorization login.
 **Type:** secret_field
 
 Authorization password.
+
+#### SMAX_VERIFY_SSL
+
+**Type:** bool
+
+**Default value:** True
+
+Toggler for SSL verification
+
+#### SMAX_CERTIFICATE
+
+**Type:** text_field
+
+Custom CA certificate (PEM format) used to verify the TLS connection to the SMAX server. When set, it overrides the default CA bundle. Ignored if SSL verification is disabled.
+
+#### SMAX_WEBHOOK_SHARED_SECRET
+
+**Type:** secret_field
+
+Shared secret expected in the X-Webhook-Secret header of inbound SMAX webhook deliveries. If empty, authentication is not enforced and the receiver accepts unauthenticated requests (legacy behavior).
 
 #### SMAX_ORGANISATION_FIELD
 
@@ -15273,26 +15230,6 @@ The maximum number of attempts to pull user from backend.
 **Type:** str
 
 Creation source name.
-
-#### SMAX_VERIFY_SSL
-
-**Type:** bool
-
-**Default value:** True
-
-Toggler for SSL verification
-
-#### SMAX_CERTIFICATE
-
-**Type:** text_field
-
-Custom CA certificate (PEM format) used to verify the TLS connection to the SMAX server. When set, it overrides the default CA bundle. Ignored if SSL verification is disabled.
-
-#### SMAX_WEBHOOK_SHARED_SECRET
-
-**Type:** secret_field
-
-Shared secret expected in the X-Webhook-Secret header of inbound SMAX webhook deliveries. If empty, authentication is not enforced and the receiver accepts unauthenticated requests (legacy behavior).
 
 ### Proposal settings
 
@@ -15364,24 +15301,6 @@ Allow automated reviewer matching: reviewer suggestions, affinity scores and gen
 
 ### ORCID integration settings
 
-#### ORCID_CLIENT_ID
-
-**Type:** str
-
-ORCID OAuth2 Client ID for reviewer profile integration.
-
-#### ORCID_CLIENT_SECRET
-
-**Type:** secret_field
-
-ORCID OAuth2 Client Secret.
-
-#### ORCID_REDIRECT_URI
-
-**Type:** url_field
-
-ORCID OAuth2 Redirect URI. Must be {HOMEPORT_URL}/orcid-callback/, the portal page that completes the connection; register the same URI with ORCID.
-
 #### ORCID_API_URL
 
 **Type:** url_field
@@ -15404,19 +15323,37 @@ ORCID OAuth Authorization URL. Use https://sandbox.orcid.org/oauth for testing.
 
 Use ORCID sandbox environment for testing. When enabled, uses sandbox URLs automatically.
 
-### Publication API settings
+#### ORCID_CLIENT_ID
 
-#### SEMANTIC_SCHOLAR_API_KEY
+**Type:** str
+
+ORCID OAuth2 Client ID for reviewer profile integration.
+
+#### ORCID_CLIENT_SECRET
 
 **Type:** secret_field
 
-Semantic Scholar API Key for publication imports. Optional but recommended for higher rate limits.
+ORCID OAuth2 Client Secret.
+
+#### ORCID_REDIRECT_URI
+
+**Type:** url_field
+
+ORCID OAuth2 Redirect URI. Must be {HOMEPORT_URL}/orcid-callback/, the portal page that completes the connection; register the same URI with ORCID.
+
+### Publication API settings
 
 #### CROSSREF_MAILTO
 
 **Type:** email_field
 
 Email address for Crossref API polite pool. Provides higher rate limits.
+
+#### SEMANTIC_SCHOLAR_API_KEY
+
+**Type:** secret_field
+
+Semantic Scholar API Key for publication imports. Optional but recommended for higher rate limits.
 
 ### S3 bucket browser
 
@@ -15461,70 +15398,6 @@ Comma-separated list of columns for users table.
 List of enabled languages
 
 ### Authentication settings
-
-#### AUTO_APPROVE_USER_TOS
-
-**Type:** bool
-
-Mark terms of services as approved for new users.
-
-#### DEFAULT_IDP
-
-**Type:** choice_field
-
-Triggers authentication flow at once.
-
-#### DEACTIVATE_USER_IF_NO_ROLES
-
-**Type:** bool
-
-Deactivate user if all roles are revoked (except staff/support)
-
-#### OIDC_BLOCK_CREATION_OF_UNINVITED_USERS
-
-**Type:** bool
-
-If true, block creation of an account on OIDC login if user email is not provided or provided and is not in the list of one of the active invitations or matching active group invitation email patterns.
-
-#### OIDC_BLOCK_CREATION_OF_UNINVITED_USERS_RESPONSE_MESSAGE
-
-**Type:** text_field
-
-**Default value:** Account creation is blocked for uninvited users.
-
-The message to show when OIDC account creation is blocked for uninvited users. URLs are rendered as clickable links; include the scheme (e.g. https://example.com) so bare URLs are linked. Public: the login-failed page reads it from the configuration for the oidc_uninvited code.
-
-#### OIDC_ALLOWED_USER_EMAIL_PATTERNS
-
-**Type:** list_field
-
-Comma-separated list of regular expressions matched against the user email, e.g. '.*@example\.com'. Only has an effect when OIDC_BLOCK_CREATION_OF_UNINVITED_USERS is enabled. When non-empty, a user whose email matches any of the patterns may sign up without an invitation, and existing users must keep matching in order to log in - except staff and support users, users holding at least one unexpired role, users with a pending invitation and users matching an autoprovisioning rule, which are always allowed. Only interactive logins are gated; background identity synchronization is not. Patterns must match the whole email and are case-insensitive. Note: values are split on commas, so a pattern cannot contain a comma - '{n,m}' quantifiers are not supported, repeat the expression instead.
-
-#### OIDC_BLOCKED_LOGIN_RESPONSE_MESSAGE
-
-**Type:** text_field
-
-**Default value:** Access to this deployment is restricted.
-
-The message to show when an existing account is refused at login because its email no longer matches OIDC_ALLOWED_USER_EMAIL_PATTERNS. Kept separate from the account creation message so a long-standing user is not told their account cannot be created. URLs are rendered as clickable links; include the scheme (e.g. https://example.com) so bare URLs are linked. Public: the login-failed page reads it from the configuration for the oidc_blocked code.
-
-#### OIDC_MATCHMAKING_BY_EMAIL
-
-**Type:** bool
-
-If true, when OIDC login fails to find a user by the primary lookup field, attempt a secondary lookup by email before creating a new user. On successful email match, the user's primary lookup field is updated to the OIDC claim value. An email the user set themselves (a self-service email change) is not matched; a login that finds only such an account is refused, and staff setting the email makes it matchable.
-
-#### OIDC_ACCESS_TOKEN_ENABLED
-
-**Type:** bool
-
-If true, OIDC complete view returns access token instead of Waldur token
-
-#### REMOTE_EDUTEAMS_REFRESH_TOKEN
-
-**Type:** secret_field
-
-Rotating OAuth2 refresh token for remote eduTEAMS API access. Automatically updated by the periodic token rotation task. If empty, falls back to REMOTE_EDUTEAMS_REFRESH_TOKEN from Django settings.
 
 #### API_TOKEN_MAX_LIFETIME_MINUTES
 
@@ -15572,19 +15445,89 @@ The window, in minutes from an address's first failed password, over which PASSW
 
 How long, in minutes, an address that reached PASSWORD_FAILURES_PER_ADDRESS_LIMIT is refused password sign-in, re-authentication with a password and the admin login.
 
-### Invitation settings
-
-#### ENABLE_STRICT_CHECK_ACCEPTING_INVITATION
+#### DEACTIVATE_USER_IF_NO_ROLES
 
 **Type:** bool
 
-If true, the email of the user accepting an invitation must match the invitation's (ignoring case), with no exceptions: staff accepting for a named user cannot bypass it with allow_email_mismatch. If false, users may accept with another address of their own, and staff accepting for a named user with a different address must pass allow_email_mismatch.
+Deactivate user if all roles are revoked (except staff/support)
+
+#### OIDC_MATCHMAKING_BY_EMAIL
+
+**Type:** bool
+
+If true, when OIDC login fails to find a user by the primary lookup field, attempt a secondary lookup by email before creating a new user. On successful email match, the user's primary lookup field is updated to the OIDC claim value. An email the user set themselves (a self-service email change) is not matched; a login that finds only such an account is refused, and staff setting the email makes it matchable.
+
+#### DEFAULT_IDP
+
+**Type:** choice_field
+
+Triggers authentication flow at once.
+
+#### AUTO_APPROVE_USER_TOS
+
+**Type:** bool
+
+Mark terms of services as approved for new users.
+
+#### OIDC_BLOCK_CREATION_OF_UNINVITED_USERS
+
+**Type:** bool
+
+If true, block creation of an account on OIDC login if user email is not provided or provided and is not in the list of one of the active invitations or matching active group invitation email patterns.
+
+#### OIDC_BLOCK_CREATION_OF_UNINVITED_USERS_RESPONSE_MESSAGE
+
+**Type:** text_field
+
+**Default value:** Account creation is blocked for uninvited users.
+
+The message to show when OIDC account creation is blocked for uninvited users. URLs are rendered as clickable links; include the scheme (e.g. https://example.com) so bare URLs are linked. Public: the login-failed page reads it from the configuration for the oidc_uninvited code.
+
+#### OIDC_ALLOWED_USER_EMAIL_PATTERNS
+
+**Type:** list_field
+
+Comma-separated list of regular expressions matched against the user email, e.g. '.*@example\.com'. Only has an effect when OIDC_BLOCK_CREATION_OF_UNINVITED_USERS is enabled. When non-empty, a user whose email matches any of the patterns may sign up without an invitation, and existing users must keep matching in order to log in - except staff and support users, users holding at least one unexpired role, users with a pending invitation and users matching an autoprovisioning rule, which are always allowed. Only interactive logins are gated; background identity synchronization is not. Patterns must match the whole email and are case-insensitive. Note: values are split on commas, so a pattern cannot contain a comma - '{n,m}' quantifiers are not supported, repeat the expression instead.
+
+#### OIDC_BLOCKED_LOGIN_RESPONSE_MESSAGE
+
+**Type:** text_field
+
+**Default value:** Access to this deployment is restricted.
+
+The message to show when an existing account is refused at login because its email no longer matches OIDC_ALLOWED_USER_EMAIL_PATTERNS. Kept separate from the account creation message so a long-standing user is not told their account cannot be created. URLs are rendered as clickable links; include the scheme (e.g. https://example.com) so bare URLs are linked. Public: the login-failed page reads it from the configuration for the oidc_blocked code.
+
+#### OIDC_ACCESS_TOKEN_ENABLED
+
+**Type:** bool
+
+If true, OIDC complete view returns access token instead of Waldur token
+
+#### REMOTE_EDUTEAMS_REFRESH_TOKEN
+
+**Type:** secret_field
+
+Rotating OAuth2 refresh token for remote eduTEAMS API access. Automatically updated by the periodic token rotation task. If empty, falls back to REMOTE_EDUTEAMS_REFRESH_TOKEN from Django settings.
+
+### Invitation settings
 
 #### INVITATION_DISABLE_MULTIPLE_ROLES
 
 **Type:** bool
 
 Do not allow a user to hold multiple roles within the same scope (project or organization). Applies to invitations, permission requests and direct role assignment. When enabled, users can still get roles in different scopes but cannot have multiple roles in the same scope.
+
+#### ONLY_ONE_PROJECT_MANAGER
+
+**Type:** bool
+
+If true, a project may have at most one active project manager (PROJECT.MANAGER).
+
+#### ENABLE_STRICT_CHECK_ACCEPTING_INVITATION
+
+**Type:** bool
+
+If true, the email of the user accepting an invitation must match the invitation's (ignoring case), with no exceptions: staff accepting for a named user cannot bypass it with allow_email_mismatch. If false, users may accept with another address of their own, and staff accepting for a named user with a different address must pass allow_email_mismatch.
 
 #### INVITATION_REMINDER_HOURS_BEFORE_EXPIRATION
 
@@ -15593,12 +15536,6 @@ Do not allow a user to hold multiple roles within the same scope (project or org
 **Default value:** 72
 
 How many hours before a pending invitation expires its reminder email is sent. Each invitation gets at most one reminder, and none once it has expired. No reminder is sent if this is not shorter than the invitation lifetime. Set to 0 to disable reminders.
-
-#### ONLY_ONE_PROJECT_MANAGER
-
-**Type:** bool
-
-If true, a project may have at most one active project manager (PROJECT.MANAGER).
 
 #### INVITATION_ALLOWED_FIELDS
 
@@ -15609,22 +15546,6 @@ If true, a project may have at most one active project manager (PROJECT.MANAGER)
 Fields that can be provided in invitations for email personalization. These are NOT copied to user profile.
 
 ### User profile settings
-
-#### DEFAULT_OFFERING_USER_ATTRIBUTES
-
-**Type:** multiple_choice_field
-
-**Default value:** ['username', 'full_name', 'email']
-
-Default user attributes exposed to service providers (OfferingUser API) when no explicit config exists.
-
-#### DEFAULT_CALL_USER_ATTRIBUTES
-
-**Type:** multiple_choice_field
-
-**Default value:** ['username', 'full_name', 'email']
-
-Default applicant attributes exposed to call reviewers when no explicit CallApplicantVisibilityConfig exists.
 
 #### ENABLED_USER_PROFILE_ATTRIBUTES
 
@@ -15645,6 +15566,22 @@ List of user profile attributes that are mandatory.
 **Type:** bool
 
 If True, users with incomplete mandatory attributes will be blocked from most API endpoints until they complete their profile.
+
+#### DEFAULT_OFFERING_USER_ATTRIBUTES
+
+**Type:** multiple_choice_field
+
+**Default value:** ['username', 'full_name', 'email']
+
+Default user attributes exposed to service providers (OfferingUser API) when no explicit config exists.
+
+#### DEFAULT_CALL_USER_ATTRIBUTES
+
+**Type:** multiple_choice_field
+
+**Default value:** ['username', 'full_name', 'email']
+
+Default applicant attributes exposed to call reviewers when no explicit CallApplicantVisibilityConfig exists.
 
 ### Data privacy settings
 
@@ -15675,38 +15612,6 @@ Log when users access their own profile data. Disabled by default to reduce log 
 **Type:** bool
 
 Enable integration of identity provisioning in configured FreeIPA.
-
-#### FREEIPA_HOSTNAME
-
-**Type:** str
-
-**Default value:** ipa.example.com
-
-Hostname of FreeIPA server.
-
-#### FREEIPA_USERNAME
-
-**Type:** str
-
-**Default value:** admin
-
-Username of FreeIPA user with administrative privileges.
-
-#### FREEIPA_PASSWORD
-
-**Type:** secret_field
-
-**Default value:** secret
-
-Password of FreeIPA user with administrative privileges
-
-#### FREEIPA_VERIFY_SSL
-
-**Type:** bool
-
-**Default value:** True
-
-Validate TLS certificate of FreeIPA web interface / REST API
 
 #### FREEIPA_USERNAME_PREFIX
 
@@ -15739,6 +15644,38 @@ List of username that users are not allowed to select
 **Default value:** True
 
 Optionally disable creation of user groups in FreeIPA matching Waldur structure
+
+#### FREEIPA_HOSTNAME
+
+**Type:** str
+
+**Default value:** ipa.example.com
+
+Hostname of FreeIPA server.
+
+#### FREEIPA_USERNAME
+
+**Type:** str
+
+**Default value:** admin
+
+Username of FreeIPA user with administrative privileges.
+
+#### FREEIPA_PASSWORD
+
+**Type:** secret_field
+
+**Default value:** secret
+
+Password of FreeIPA user with administrative privileges
+
+#### FREEIPA_VERIFY_SSL
+
+**Type:** bool
+
+**Default value:** True
+
+Validate TLS certificate of FreeIPA web interface / REST API
 
 ### SCIM Entitlements (outbound push)
 
@@ -15812,18 +15749,6 @@ Waldur user attribute that links an inbound SCIM user to an existing account. Mu
 
 SCIM attribute holding the value matched against SCIM_USER_MATCH_WALDUR_ATTRIBUTE, e.g. userName, emails, or an extension path such as urn:mace:surf.nl:sram:scim:extension:User.eduPersonUniqueId.
 
-#### SRAM_INTEGRATION_ENABLED
-
-**Type:** bool
-
-Accept SCIM provisioning from SURF Research Access Management (SRAM) at /scim/v2/sram/. Also requires SCIM_INBOUND_ENABLED and a staff service-account token registered as the service's SCIM bearer token in SRAM.
-
-#### SRAM_PLACEHOLDER_ROLE_TEMPLATE
-
-**Type:** str
-
-Name of the organization role whose permissions SRAM placeholder roles copy. Empty gives placeholders no permissions. Placeholders are refreshed on the next push or by 'waldur sram_resync'.
-
 #### SCIM_PULL_API_URL
 
 **Type:** str
@@ -15843,6 +15768,18 @@ Bearer token for outbound SCIM pull.
 **Default value:** scim:pull
 
 Source label written to User.attribute_sources for attributes pulled from a remote SCIM directory.
+
+#### SRAM_INTEGRATION_ENABLED
+
+**Type:** bool
+
+Accept SCIM provisioning from SURF Research Access Management (SRAM) at /scim/v2/sram/. Also requires SCIM_INBOUND_ENABLED and a staff service-account token registered as the service's SCIM bearer token in SRAM.
+
+#### SRAM_PLACEHOLDER_ROLE_TEMPLATE
+
+**Type:** str
+
+Name of the organization role whose permissions SRAM placeholder roles copy. Empty gives placeholders no permissions. Placeholders are refreshed on the next push or by 'waldur sram_resync'.
 
 ### API token authentication
 
@@ -16100,14 +16037,6 @@ Let users search the bundled Waldur documentation: the AI assistant's and MCP's 
 
 ### AI assistant model
 
-#### AI_ASSISTANT_BACKEND_TYPE
-
-**Type:** str
-
-**Default value:** vllm
-
-Type of AI Assistant backend. For example: vllm, openai, ollama.
-
 #### AI_ASSISTANT_API_URL
 
 **Type:** url_field
@@ -16119,6 +16048,14 @@ Base URL for AI Assistant service API.
 **Type:** secret_field
 
 API key for authenticating with the AI Assistant service.
+
+#### AI_ASSISTANT_BACKEND_TYPE
+
+**Type:** str
+
+**Default value:** vllm
+
+Type of AI Assistant backend. For example: vllm, openai, ollama.
 
 #### AI_ASSISTANT_MODEL
 
@@ -16214,18 +16151,6 @@ Comma-separated allowlist phrases that bypass injection detection.
 
 ### AI assistant public chat
 
-#### ANONYMOUS_CHAT_USER_SLUG_SALT
-
-**Type:** secret_field
-
-Scrypt salt for per-IP user_slug derivation. Empty disables slug computation (interactions are written without it).
-
-#### ANONYMOUS_CHAT_FEEDBACK_TOKEN_SECRET
-
-**Type:** secret_field
-
-HMAC-SHA256 secret for /feedback/ anti-replay tokens. Loss of secrecy invalidates all in-flight feedback submissions.
-
 #### ANONYMOUS_CHAT_CATALOG_MAX_ENTRIES
 
 **Type:** int
@@ -16257,6 +16182,18 @@ Independent budget for the LLM judge so review can't starve user-facing traffic.
 **Default value:** 30
 
 Days of inactivity after which pseudonymous bookkeeping rows (SessionBinding, AnonymousChatBudget) are purged. Active blocks are always retained until they expire. Set to -1 to disable.
+
+#### ANONYMOUS_CHAT_USER_SLUG_SALT
+
+**Type:** secret_field
+
+Scrypt salt for per-IP user_slug derivation. Empty disables slug computation (interactions are written without it).
+
+#### ANONYMOUS_CHAT_FEEDBACK_TOKEN_SECRET
+
+**Type:** secret_field
+
+HMAC-SHA256 secret for /feedback/ anti-replay tokens. Loss of secrecy invalidates all in-flight feedback submissions.
 
 ### Software catalog general
 
@@ -16740,44 +16677,6 @@ Notify members of chat activity: in-app toasts, desktop notifications and the ch
 
 Automatically create a Matrix room for every newly created project. Off by default; existing projects are backfilled with the provision_matrix_rooms management command.
 
-#### MATRIX_HOMESERVER_URL
-
-**Type:** url_field
-
-Matrix homeserver base URL, e.g. https://matrix.example.com
-
-#### MATRIX_HOMESERVER_PUBLIC_URL
-
-**Type:** url_field
-
-Matrix homeserver URL used by browser clients. Falls back to MATRIX_HOMESERVER_URL when blank. Set this when the homeserver is reachable from servers and browsers at different addresses (e.g. a Docker-internal name vs. a public Caddy-proxied URL).
-
-#### MATRIX_HOMESERVER_DOMAIN
-
-**Type:** str
-
-Matrix homeserver domain name, e.g. matrix.example.com
-
-#### MATRIX_APPSERVICE_AS_TOKEN
-
-**Type:** secret_field
-
-Application service token for authenticating to the homeserver.
-
-#### MATRIX_APPSERVICE_HS_TOKEN
-
-**Type:** secret_field
-
-Homeserver token for authenticating webhook requests.
-
-#### MATRIX_APPSERVICE_SENDER_LOCALPART
-
-**Type:** str
-
-**Default value:** waldur-bot
-
-Localpart for the appservice bot user.
-
 #### MATRIX_TOKENS_MANAGED_BY
 
 **Type:** str
@@ -16806,7 +16705,7 @@ Days to keep Matrix room history exports, files included, before they are delete
 
 #### MATRIX_TICKET_CONTEXT_MESSAGES
 
-**Type:** <class 'int'>
+**Type:** int
 
 **Default value:** 20
 
@@ -16814,7 +16713,7 @@ How many messages the !ticket bot command reads as its context: the latest of it
 
 #### MATRIX_TICKET_DRAFT_TTL_MINUTES
 
-**Type:** <class 'int'>
+**Type:** int
 
 **Default value:** 15
 
@@ -16822,17 +16721,11 @@ Minutes a support ticket draft made by the !ticket bot command can be sent befor
 
 #### MATRIX_CHAT_MAIL_MORNING_HOUR
 
-**Type:** <class 'int'>
+**Type:** int
 
 **Default value:** 8
 
 Hour of the day, 0 to 23 in UTC, of the daily chat mail check for members at email level All: unread messages alone are mailed then.
-
-#### MATRIX_USER_REGISTRATION_SECRET
-
-**Type:** secret_field
-
-Registration token the homeserver requires for sign-up (its registration_token). With zero-touch setup it is also the homeserver's registration_shared_secret, which can create homeserver admins. Protect it like the appservice tokens.
 
 #### MATRIX_USER_ID_FORMAT
 
@@ -16855,6 +16748,50 @@ How users sign in to an external Matrix client such as Element: 'none' (Waldur o
 **Type:** str
 
 With MATRIX_EXTERNAL_LOGIN_METHOD 'oidc': the registration method of the Waldur users who sign in to Waldur through the identity provider the homeserver's single sign-on uses, i.e. that identity provider's name in Waldur, such as 'keycloak'. Waldur gives a Matrix account only to those users, because the homeserver signs in any subject of that provider to the account its claim names. While blank, no user is given a Matrix account.
+
+#### MATRIX_HOMESERVER_URL
+
+**Type:** url_field
+
+Matrix homeserver base URL, e.g. https://matrix.example.com
+
+#### MATRIX_HOMESERVER_PUBLIC_URL
+
+**Type:** url_field
+
+Matrix homeserver URL used by browser clients. Falls back to MATRIX_HOMESERVER_URL when blank. Set this when the homeserver is reachable from servers and browsers at different addresses (e.g. a Docker-internal name vs. a public Caddy-proxied URL).
+
+#### MATRIX_HOMESERVER_DOMAIN
+
+**Type:** str
+
+Matrix homeserver domain name, e.g. matrix.example.com
+
+#### MATRIX_APPSERVICE_SENDER_LOCALPART
+
+**Type:** str
+
+**Default value:** waldur-bot
+
+Localpart for the appservice bot user.
+
+#### MATRIX_APPSERVICE_AS_TOKEN
+
+**Type:** secret_field
+
+Application service token for authenticating to the homeserver.
+
+#### MATRIX_APPSERVICE_HS_TOKEN
+
+**Type:** secret_field
+
+Homeserver token for authenticating webhook requests.
+
+#### MATRIX_USER_REGISTRATION_SECRET
+
+**Type:** secret_field
+
+Registration token the homeserver requires for sign-up (its registration_token). With zero-touch setup it is also the homeserver's registration_shared_secret, which can create homeserver admins. Protect it like the appservice tokens.
 
 #### MATRIX_LIVEKIT_KEY
 
@@ -22169,7 +22106,7 @@ Tells the managers of an offering a call took in that the call's limits or pools
 
 ### proposal.conflict_reported
 
-Notifies call managers that the holder of an evaluator role reported a conflict of interest with a proposal.
+Notifies call managers that the holder of an evaluator role, or a reviewer offered an assignment, reported a conflict of interest with a proposal.
 
 #### Templates
 
@@ -22187,11 +22124,11 @@ Notifies call managers that the holder of an evaluator role reported a conflict 
 
     Dear call manager,
 
-    {{ reported_by }}, {{ role_name }} of the proposal "{{ proposal_name }}" in the call "{{ call_name }}", round "{{ round_name }}", reported a conflict of interest with it ({{ coi_type }}):
+    {{ reported_by }}, {% if is_review_assignment %}asked to review{% else %}{{ role_name }} of{% endif %} the proposal "{{ proposal_name }}" in the call "{{ call_name }}", round "{{ round_name }}", reported a conflict of interest with it ({{ coi_type }}):
 
     {{ description }}
 
-    Their role gives them no access to the proposal while the conflict stands. Recuse them to take the role away, or dismiss or waive the conflict to give it back.
+    {% if is_review_assignment %}Their assignment is blocked while the conflict stands. Recuse them to keep it closed, or dismiss or waive the conflict to give it back.{% else %}Their role gives them no access to the proposal while the conflict stands. Recuse them to take the role away, or dismiss or waive the conflict to give it back.{% endif %}
 
     You can view the proposal here:
     {{ proposal_url }}
@@ -22211,11 +22148,11 @@ Notifies call managers that the holder of an evaluator role reported a conflict 
     <body>
         <p>Dear call manager,</p>
         <p>
-            {{ reported_by }}, {{ role_name }} of the proposal "{{ proposal_name }}" in the call "{{ call_name }}", round "{{ round_name }}", reported a conflict of interest with it ({{ coi_type }}):
+            {{ reported_by }}, {% if is_review_assignment %}asked to review{% else %}{{ role_name }} of{% endif %} the proposal "{{ proposal_name }}" in the call "{{ call_name }}", round "{{ round_name }}", reported a conflict of interest with it ({{ coi_type }}):
         </p>
         <blockquote>{{ description|linebreaksbr }}</blockquote>
         <p>
-            Their role gives them no access to the proposal while the conflict stands. Recuse them to take the role away, or dismiss or waive the conflict to give it back.
+            {% if is_review_assignment %}Their assignment is blocked while the conflict stands. Recuse them to keep it closed, or dismiss or waive the conflict to give it back.{% else %}Their role gives them no access to the proposal while the conflict stands. Recuse them to take the role away, or dismiss or waive the conflict to give it back.{% endif %}
         </p>
         <p>
             You can view the proposal here:<br>
@@ -22918,7 +22855,7 @@ Tells a proposal creator that their draft, still open when its round's cut-off p
 
 ### proposal.proposal_manager_changed
 
-Tells the new and the previous manager that a proposal was handed over, on a call that keeps one proposal manager per proposal.
+Tells the new and the previous manager, and the previous applicant, that a proposal was handed over, on a call that keeps one proposal manager per proposal.
 
 #### Templates
 
@@ -22936,13 +22873,13 @@ Tells the new and the previous manager that a proposal was handed over, on a cal
 
     Dear {{ recipient_name }},
 
-    {% if is_new_manager %}You are now the manager of the proposal "{{ proposal_name }}" in call "{{ call_name }}"{% if previous_manager_name %}, taking over from {{ previous_manager_name }}{% endif %}. The proposal counts as yours from now on.{% else %}{{ manager_name }} is now the manager of the proposal "{{ proposal_name }}" in call "{{ call_name }}". You stay on its team as a proposal administrator.{% endif %}
+    {% if is_new_manager %}You are now the manager of the proposal "{{ proposal_name }}" in call "{{ call_name }}"{% if previous_manager_name %}, taking over from {{ previous_manager_name }}{% endif %}. The proposal counts as yours from now on.{% elif is_previous_applicant %}{{ manager_name }} is now the manager and applicant of the proposal "{{ proposal_name }}" in call "{{ call_name }}". You are no longer its applicant, and it no longer counts as yours.{% else %}{{ manager_name }} is now the manager of the proposal "{{ proposal_name }}" in call "{{ call_name }}". You stay on its team as a proposal administrator.{% endif %}
 
-    Open the proposal:
+    {% if is_on_team or not is_previous_applicant %}Open the proposal:
 
     {{ proposal_url }}
 
-    This is an automated message from {{ site_name }}. Please do not reply to this email.
+    {% endif %}This is an automated message from {{ site_name }}. Please do not reply to this email.
 
 ```
 
@@ -22957,11 +22894,13 @@ Tells the new and the previous manager that a proposal was handed over, on a cal
     <body>
     <p>Dear {{ recipient_name }},</p>
 
-    <p>{% if is_new_manager %}You are now the manager of the proposal "<strong>{{ proposal_name }}</strong>" in call "<strong>{{ call_name }}</strong>"{% if previous_manager_name %}, taking over from {{ previous_manager_name }}{% endif %}. The proposal counts as yours from now on.{% else %}{{ manager_name }} is now the manager of the proposal "<strong>{{ proposal_name }}</strong>" in call "<strong>{{ call_name }}</strong>". You stay on its team as a proposal administrator.{% endif %}</p>
+    <p>{% if is_new_manager %}You are now the manager of the proposal "<strong>{{ proposal_name }}</strong>" in call "<strong>{{ call_name }}</strong>"{% if previous_manager_name %}, taking over from {{ previous_manager_name }}{% endif %}. The proposal counts as yours from now on.{% elif is_previous_applicant %}{{ manager_name }} is now the manager and applicant of the proposal "<strong>{{ proposal_name }}</strong>" in call "<strong>{{ call_name }}</strong>". You are no longer its applicant, and it no longer counts as yours.{% else %}{{ manager_name }} is now the manager of the proposal "<strong>{{ proposal_name }}</strong>" in call "<strong>{{ call_name }}</strong>". You stay on its team as a proposal administrator.{% endif %}</p>
 
+    {% if is_on_team or not is_previous_applicant %}
     <p>Open the proposal:</p>
 
     <a href="{{ proposal_url }}">{{ proposal_url }}</a>
+    {% endif %}
 
     <p><em>This is an automated message from {{ site_name }}. Please do not reply to this email.</em></p>
     </body>
@@ -31249,11 +31188,11 @@ This is an automated message from {{ site_name }}. Please do not reply to this e
 <body>
     <p>Dear call manager,</p>
     <p>
-        {{ reported_by }}, {{ role_name }} of the proposal "{{ proposal_name }}" in the call "{{ call_name }}", round "{{ round_name }}", reported a conflict of interest with it ({{ coi_type }}):
+        {{ reported_by }}, {% if is_review_assignment %}asked to review{% else %}{{ role_name }} of{% endif %} the proposal "{{ proposal_name }}" in the call "{{ call_name }}", round "{{ round_name }}", reported a conflict of interest with it ({{ coi_type }}):
     </p>
     <blockquote>{{ description|linebreaksbr }}</blockquote>
     <p>
-        Their role gives them no access to the proposal while the conflict stands. Recuse them to take the role away, or dismiss or waive the conflict to give it back.
+        {% if is_review_assignment %}Their assignment is blocked while the conflict stands. Recuse them to keep it closed, or dismiss or waive the conflict to give it back.{% else %}Their role gives them no access to the proposal while the conflict stands. Recuse them to take the role away, or dismiss or waive the conflict to give it back.{% endif %}
     </p>
     <p>
         You can view the proposal here:<br>
@@ -31286,11 +31225,13 @@ Review assignments for "{{ call_name }}" expired without a response from {{ revi
 <body>
 <p>Dear {{ recipient_name }},</p>
 
-<p>{% if is_new_manager %}You are now the manager of the proposal "<strong>{{ proposal_name }}</strong>" in call "<strong>{{ call_name }}</strong>"{% if previous_manager_name %}, taking over from {{ previous_manager_name }}{% endif %}. The proposal counts as yours from now on.{% else %}{{ manager_name }} is now the manager of the proposal "<strong>{{ proposal_name }}</strong>" in call "<strong>{{ call_name }}</strong>". You stay on its team as a proposal administrator.{% endif %}</p>
+<p>{% if is_new_manager %}You are now the manager of the proposal "<strong>{{ proposal_name }}</strong>" in call "<strong>{{ call_name }}</strong>"{% if previous_manager_name %}, taking over from {{ previous_manager_name }}{% endif %}. The proposal counts as yours from now on.{% elif is_previous_applicant %}{{ manager_name }} is now the manager and applicant of the proposal "<strong>{{ proposal_name }}</strong>" in call "<strong>{{ call_name }}</strong>". You are no longer its applicant, and it no longer counts as yours.{% else %}{{ manager_name }} is now the manager of the proposal "<strong>{{ proposal_name }}</strong>" in call "<strong>{{ call_name }}</strong>". You stay on its team as a proposal administrator.{% endif %}</p>
 
+{% if is_on_team or not is_previous_applicant %}
 <p>Open the proposal:</p>
 
 <a href="{{ proposal_url }}">{{ proposal_url }}</a>
+{% endif %}
 
 <p><em>This is an automated message from {{ site_name }}. Please do not reply to this email.</em></p>
 </body>
@@ -31719,13 +31660,13 @@ This is an automated message from {{ site_name }}.
 
 Dear {{ recipient_name }},
 
-{% if is_new_manager %}You are now the manager of the proposal "{{ proposal_name }}" in call "{{ call_name }}"{% if previous_manager_name %}, taking over from {{ previous_manager_name }}{% endif %}. The proposal counts as yours from now on.{% else %}{{ manager_name }} is now the manager of the proposal "{{ proposal_name }}" in call "{{ call_name }}". You stay on its team as a proposal administrator.{% endif %}
+{% if is_new_manager %}You are now the manager of the proposal "{{ proposal_name }}" in call "{{ call_name }}"{% if previous_manager_name %}, taking over from {{ previous_manager_name }}{% endif %}. The proposal counts as yours from now on.{% elif is_previous_applicant %}{{ manager_name }} is now the manager and applicant of the proposal "{{ proposal_name }}" in call "{{ call_name }}". You are no longer its applicant, and it no longer counts as yours.{% else %}{{ manager_name }} is now the manager of the proposal "{{ proposal_name }}" in call "{{ call_name }}". You stay on its team as a proposal administrator.{% endif %}
 
-Open the proposal:
+{% if is_on_team or not is_previous_applicant %}Open the proposal:
 
 {{ proposal_url }}
 
-This is an automated message from {{ site_name }}. Please do not reply to this email.
+{% endif %}This is an automated message from {{ site_name }}. Please do not reply to this email.
 
 ```
 
@@ -31743,11 +31684,11 @@ New proposal submitted: {{ proposal_name }}
 
 Dear call manager,
 
-{{ reported_by }}, {{ role_name }} of the proposal "{{ proposal_name }}" in the call "{{ call_name }}", round "{{ round_name }}", reported a conflict of interest with it ({{ coi_type }}):
+{{ reported_by }}, {% if is_review_assignment %}asked to review{% else %}{{ role_name }} of{% endif %} the proposal "{{ proposal_name }}" in the call "{{ call_name }}", round "{{ round_name }}", reported a conflict of interest with it ({{ coi_type }}):
 
 {{ description }}
 
-Their role gives them no access to the proposal while the conflict stands. Recuse them to take the role away, or dismiss or waive the conflict to give it back.
+{% if is_review_assignment %}Their assignment is blocked while the conflict stands. Recuse them to keep it closed, or dismiss or waive the conflict to give it back.{% else %}Their role gives them no access to the proposal while the conflict stands. Recuse them to take the role away, or dismiss or waive the conflict to give it back.{% endif %}
 
 You can view the proposal here:
 {{ proposal_url }}
@@ -41134,6 +41075,7 @@ plugins in this repository):
 | `rancher-kc-crd` | `waldur-site-agent-rancher-kc-crd` | Rancher + Keycloak via `ManagedRancherProject` CRDs |
 | `k8s-namespace` | `waldur-site-agent-k8s-ut-namespace` | Kubernetes `ManagedNamespace` resources |
 | `k8s-ut-namespace` | `waldur-site-agent-k8s-ut-namespace` | Kubernetes `ManagedNamespace` resources (former name of `k8s-namespace`) |
+| `k8s-custom-resource` | `waldur-site-agent-k8s-custom-resource` | Kubernetes custom resources of a configured kind, built from templates (proof of concept) |
 | `okd` | `waldur-site-agent-okd` | OKD / OpenShift projects |
 | `opennebula` | `waldur-site-agent-opennebula` | OpenNebula VDCs and VMs |
 | `azure` | `waldur-site-agent-azure` | Azure virtual machines |
@@ -48503,6 +48445,7 @@ For contributors:
 | [envoy-ai-gateway](plugins/envoy-ai-gateway/README.md) | [`waldur-site-agent-envoy-ai-gateway`](https://pypi.org/project/waldur-site-agent-envoy-ai-gateway/) | Envoy AI Gateway (API keys + usage reporting) plugin |
 | [gitlab-pipeline](plugins/gitlab-pipeline/README.md) | [`waldur-site-agent-gitlab-pipeline`](https://pypi.org/project/waldur-site-agent-gitlab-pipeline/) | GitLab plugin (provisions resources by running pipelines or opening merge requests) |
 | [harbor](plugins/harbor/README.md) | [`waldur-site-agent-harbor`](https://pypi.org/project/waldur-site-agent-harbor/) | Harbor container registry plugin |
+| [k8s-custom-resource](plugins/k8s-custom-resource/README.md) | [`waldur-site-agent-k8s-custom-resource`](https://pypi.org/project/waldur-site-agent-k8s-custom-resource/) | Generic Kubernetes custom resource plugin (backend `k8s-custom-resource`) for Waldur Site Agent: orders become custom resources of a configured kind, built from templates |
 | [k8s-ut-namespace](plugins/k8s-ut-namespace/README.md) | [`waldur-site-agent-k8s-ut-namespace`](https://pypi.org/project/waldur-site-agent-k8s-ut-namespace/) | Kubernetes ManagedNamespace plugin (backends `k8s-namespace`, `k8s-ut-namespace`) |
 | [keycloak-client](plugins/keycloak-client/README.md) | [`waldur-site-agent-keycloak-client`](https://pypi.org/project/waldur-site-agent-keycloak-client/) | Shared Keycloak client for Waldur Site Agent plugins |
 | [ldap](plugins/ldap/README.md) | [`waldur-site-agent-ldap`](https://pypi.org/project/waldur-site-agent-ldap/) | LDAP plugin |
@@ -52331,6 +52274,241 @@ For issues and questions:
 
 - Create an issue in the Waldur Site Agent repository
 - Contact the OpenNode team
+
+---
+
+### Kubernetes custom resource plugin for Waldur Site Agent
+<!-- Source: docs/admin-guide/providers/site-agent/plugins/k8s-custom-resource/README.md -->
+
+# Kubernetes custom resource plugin for Waldur Site Agent
+
+Turns Waldur orders into Kubernetes custom resources of a kind the offering
+configures. Nothing about the resource is in code: the agent configuration names the
+kind, whose CRD the plugin reads from the cluster, and holds templates that build the
+resource from the order. A new order field needs a configuration line, not a plugin
+release. This is a proof of concept; the templating follows the `gitlab-pipeline`
+plugin's.
+
+## At a glance
+
+| Entry point | Group | Role |
+|---|---|---|
+| `k8s-custom-resource` | `waldur_site_agent.backends` | order processing |
+
+**Modes:** `order_process`, `event_process`.
+
+| Operation | Behaviour |
+|---|---|
+| Order pending | The resource is rendered and its create dry-run; a refusal rejects the order |
+| Create resource | Created, then followed until its ready condition is `True` |
+| Update options | The spec is re-rendered with the new options, dry-run and patched |
+| Terminate resource | Deleted, done once gone; with `termination`, patched first and deleted once granted |
+| Update limits, members | **No-op** |
+| Pause / downscale / restore | **No-op** (not supported) |
+| Usage reporting | **No-op** (reports nothing) |
+
+## How an order becomes a resource
+
+1. **Params** are computed from the order, in order, each one able to use those
+   before it: a template (`value`) rendered and converted to its `type`, then checked
+   (`required`, `pattern`, `reserved`). A failing check rejects the order.
+2. **The resource** is rendered: `name` (checked against `name_pattern`), `labels`,
+   `annotations`, and `spec`, a template whose output is parsed as YAML. The plugin
+   adds the label `waldur.com/resource-uuid`. In `spec`, every `{{ … }}` is written
+   as a JSON value, which YAML reads as one value: order data can never add YAML
+   structure (a datacenter id `"dc1\n  extra: x"` stays one string). `| tojson` is
+   not needed there, and is not applied twice when used.
+3. **The API server validates it.** Before the order is approved, the plugin
+   dry-runs the create: the CRD's schema, its CEL rules and admission webhooks are
+   applied as on a real create, and a refusal rejects the order with the API server's
+   message. A field the CRD does not declare, which the API server would silently
+   drop, rejects it too.
+4. **The create** looks for a resource of that name first: one made for this Waldur
+   resource is followed, so a retried or repeated order does not fail; a name another
+   resource holds is tried again with a suffix (`-2`, `-3`, … up to `-10`), each
+   checked against `name_pattern`. The backend id the agent offers is not used. Then
+   it runs the same checks again, creates the resource and keeps the order
+   executing. Each cycle reads the ready condition: `True` completes the order,
+   `False` for one of `failure_reasons` errs it with the condition's message, and so
+   does a resource not ready after `timeout_minutes`.
+5. **When ready**, `status.metadata` and `status.endpoints`, rendered from the
+   resource, are written to the Waldur resource. A value missing from the status is
+   left out.
+
+## How a termination ends a resource
+
+Without a `termination` block, terminate deletes the resource and the order
+completes once it is gone. A kind that has to wind down first (revoke access, hold
+a grace period, wait for an operator) sets one:
+
+1. **The patch.** `termination.patch`, rendered like `spec` (seeing `resource`),
+   is applied as a merge patch, with the annotation
+   `waldur.com/termination-requested-at` added. The resource is not deleted. A
+   refusal by the API server errs the order with its message; a resource already
+   gone completes it.
+2. **The grant.** Each cycle the resource is read and `termination.delete_when`,
+   seeing its `status` and `metadata`, is rendered: `true` grants deletion, anything
+   else (a missing value included) waits. `termination.progress`, when set, says
+   what it waits for, in the log and in the timeout's message.
+3. **The delete.** Once granted, the resource is deleted, and the order completes
+   when it is gone. A delete the API server refuses errs the order. With
+   `termination.delete_delay_minutes`, the first grant seen is only stamped on the
+   resource (`waldur.com/termination-granted-at`); it is deleted once that long has
+   passed and deletion is still granted. A grant withdrawn meanwhile drops the
+   stamp.
+
+While a termination runs (the request annotation is set, or the resource is being
+deleted), an options change is refused: re-rendering the spec would undo the patch.
+
+`termination.timeout_minutes` errs a termination still not granted that long after
+its patch (no limit by default; `status.timeout_minutes` is for creation only). A
+retried order applies the patch again, which restarts the count.
+
+The worked example decommissions: it sets `spec.lifecycle.state: Decommissioning`
+and deletes once `status.decommission.confirmed` is true, as the composition's
+admission policy requires.
+
+Templates are Jinja2, rendered in a sandbox with undefined values as errors. They
+see `resource` (the Waldur resource: `uuid`, `name`, `slug`, `attributes`,
+`options`, `limits`, `plan_name`, `customer_name`, `provider_name`, …) and `params`;
+`status.*` templates see `status` and `metadata` of the custom resource. The
+`tojson` filter writes JSON, and a missing value given to it counts as missing.
+
+## Configuration
+
+The worked example is a Kubernetes cluster offering: the order's `k8s_cluster_config`
+value and an additional field become a `ManagedKubernetesCluster` of the
+cluster-as-a-service compositions. It is
+[`examples/managed-kubernetes-cluster.yaml`](examples/managed-kubernetes-cluster.yaml),
+and the tests render it against a sample order. The resource it made from a real
+order in a local test, with the status a composition writes, is
+[`examples/managed-kubernetes-cluster.resource.yaml`](examples/managed-kubernetes-cluster.resource.yaml);
+a test checks the example still renders that order into it. In short:
+
+```yaml
+backend_settings:
+  resource: {group: k8s.waldur.com, version: v1alpha1, kind: ManagedKubernetesCluster}
+  name: "{{ resource.slug }}"
+  params:
+    config:                       # the order form's Kubernetes cluster configuration
+      value: "{{ resource.attributes.cluster_config | tojson }}"
+      type: json
+      required: true
+    ingress:                      # an additional field
+      value: "{{ resource.attributes.ingress | default('') }}"
+      pattern: "traefik|traefik-alternative|none"
+  spec: |
+    kubernetesVersion: {{ params.config.kubernetes_version }}
+    datacenters:
+    {%- for dc in params.config.datacenters %}
+      - id: {{ dc.id }}
+        openstackInfrastructureUuid: {{ dc.vpc.tenant_uuid }}
+    {%- endfor %}
+    features:
+      {%- if params.ingress %}
+      ingress: {{ params.ingress }}
+      {%- endif %}
+  status:
+    metadata: {cluster_id: "{{ status.clusterId }}"}
+    endpoints: [{name: Rancher, url: "{{ status.endpoints.rancher }}"}]
+```
+
+The CRD requires `spec.counts` (admin, load-balancer and control-plane hosts), which
+no order carries yet. The worked example renders each from a param whose template
+reads an order attribute (`admin_count`, `load_balancer_count`,
+`control_plane_count`) and falls back to a default set there (1, 2 and 3), with a
+`pattern` keeping it in the CRD's range; `loadBalancer` is 0 when the order turns
+the load-balancer tier off, as the CRD's rules require. Change the defaults in the
+offering's `params`, or point the templates at the order data that carries the
+counts once there is some.
+
+A new field, say a "backups" checkbox: add the option to the offering in Waldur,
+declare `features.backups` in the CRD, and add a param and a line to `spec`:
+
+```yaml
+params:
+  backups: {value: "{{ resource.options.backups | default(false) }}", type: bool}
+spec: |
+  features:
+    backups: {{ params.backups }}
+```
+
+Day-2 changes reach the agent as update orders only when the offering sets
+`create_orders_on_resource_option_change`.
+
+### Backend settings
+
+The settings are validated by
+`waldur_site_agent_k8s_custom_resource.schemas.K8sCustomResourceBackendSettingsSchema`;
+a misspelt or missing required key is logged as a warning when the agent loads its
+configuration. A template that does not compile stops the agent at start.
+
+| Setting | Required | Default | Description |
+|---|---|---|---|
+| `resource` | yes | | `group`, `version`, `kind`, and `namespace` for a namespaced kind |
+| `spec` | yes | | Template rendering the spec as YAML |
+| `kubeconfig_path` | no | in-cluster config | Kubeconfig of the cluster |
+| `kubeconfig_context` | no | current context | Context in that kubeconfig |
+| `name` | no | `{{ resource.slug }}` | Template for the resource's name |
+| `name_pattern` | no | a DNS label | Regular expression the name must match |
+| `labels` | no | | Templates for labels |
+| `annotations` | no | | Templates for annotations |
+| `params` | no | | Named values: `value`, `type`, `required`, `pattern`, `reserved` |
+| `status` | no | see below | How the resource's status is read |
+| `termination` | no | delete at once | the termination's settings, see above |
+
+`status` holds `ready_condition` (default `Ready`), `failure_reasons` (default
+`Failed`, `ProvisioningFailed`), `timeout_minutes` (no limit by default), and the
+`metadata` and `endpoints` templates. A param's `type` is `str` (default), `int`,
+`bool` or `json`.
+
+The agent's Kubernetes identity needs `get` and `list` on
+`customresourcedefinitions`, and `create`, `get`, `list`, `patch` and `delete` on
+the kind. For a namespaced kind a `Role` in its namespace grants them; a
+cluster-scoped kind, such as the worked example's `ManagedKubernetesCluster`, has
+no namespace, so they take a `ClusterRole` and a `ClusterRoleBinding` for the
+agent's service account:
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: waldur-site-agent-managed-k8s
+rules:
+  - apiGroups: [apiextensions.k8s.io]
+    resources: [customresourcedefinitions]
+    verbs: [get, list]
+  - apiGroups: [k8s.waldur.com]
+    resources: [managedkubernetesclusters]
+    verbs: [get, list, create, patch, delete]
+```
+
+### Components
+
+None: the resource's size comes from its configuration, not from limits.
+
+## Limitations of the proof of concept
+
+- The templating code is copied from `gitlab-pipeline`; both should use one module.
+- No frozen params, no `allow_decrease`, no concurrency key.
+- An options change merge-patches the re-rendered spec: a key the template no longer
+  renders is not removed.
+- The worked example passes neither the VPC tenant's UUID (`dc.vpc.tenant_uuid`) nor
+  the subnet the order picked (`dc.subnet.uuid`): the `ManagedKubernetesCluster` CRD
+  declares no field for them yet, and the plugin refuses an order whose spec holds a
+  field the CRD would drop. Each needs a field in the CRD first, then one line in
+  `spec`.
+
+## Tests
+
+```bash
+cd plugins/k8s-custom-resource && uv run pytest tests/
+```
+
+`tests/test_xrd.py` checks the worked example renders specs the
+`ManagedKubernetesCluster` XRD accepts: its schema, with undeclared fields refused
+as the plugin refuses them, and its CEL rules. The schema is a copy in
+`tests/fixtures/`; refresh it when the XRD changes.
 
 ---
 
@@ -75672,6 +75850,11 @@ nothing of it.
 - **The team is frozen once the award is accepted.** Adding, removing or
   changing a team role, and inviting to the team, are refused from then on,
   staff included: the people are managed on the awarded project.
+- **An invitation rests on whoever sent it last.** Those who oversee the call
+  see, resend and cancel the invitations to its proposals' teams. One the
+  applicant made on the draft is refused once the team is frozen, until a call
+  manager or staff resends it; the role is then granted in their name. An
+  invitation edited by the applicant rests on the applicant again.
 - **Joining the team ends evaluating.** Whoever joins the team of a proposal
   they evaluate is treated as for a recorded conflict of interest: their
   evaluator role on it is revoked ("Joined the applicant team."), a review in
@@ -75696,8 +75879,9 @@ approved request or by restoring a role:
   long as they were to manage it;
 - other open invitations to the manager role are canceled, as each would hand
   the proposal over again;
-- both people are mailed (`proposal_manager_changed`), and the
-  `proposal_manager_changed` event names them and the previous applicant.
+- the new and the previous manager are mailed (`proposal_manager_changed`), and
+  so is the previous applicant when they managed the proposal no longer; the
+  `proposal_manager_changed` event names all of them.
 
 Who may grant the role, and until when, is as on any proposal: the team rules
 above. The new manager has to meet the call's restrictions on who may apply.
@@ -76834,8 +77018,11 @@ different `requested_offering_uuid`. The new offering is held to the rules for a
 request, and the amounts, sent or already stored, have to suit it. What belonged to the
 previous offering is dropped: its options and purchase order, unless new ones are sent
 along, and the answers to its questions. The same goes for the purchase order and
-answers of draft requests whose template a call manager points at another offering. Once
-a per-offering step has opened its slots, the offerings stay as they are.
+answers of draft requests whose template a call manager points at another offering.
+
+Requests are added, moved and removed while the proposal is a draft, and afterwards while
+a request for changes unlocks the resources. Once a per-offering step has opened its
+slots, the offerings stay as they are, and only the amounts and attributes may change.
 
 `Call.resource_template_selection_mode` sets how many templates a proposal may
 hold:
@@ -80989,17 +81176,20 @@ See `EstimatedCostPolicyMixin.evaluate` / `_credit_gates` / `_live_balance` and 
 
 ### Configuration
 
-The grace period is configured in `WALDUR_INVOICES` settings:
+The grace period is one key of the `WALDUR_INVOICES` settings. Set the key alone: assigning a whole
+new dictionary drops every other default, such as `PAYMENT_INTERVAL`.
 
 ```python
-WALDUR_INVOICES = {
-    # Grace period in hours before finalizing previous month invoices.
-    # Invoices transition PENDING -> PENDING_FINALIZATION on the 1st,
-    # then PENDING_FINALIZATION -> CREATED after this many hours.
-    # 0 finalizes them at midnight on the 1st.
-    "INVOICE_FINALIZATION_GRACE_PERIOD_HOURS": 2,
-}
+# Grace period in hours before finalizing previous month invoices.
+# Invoices transition PENDING -> PENDING_FINALIZATION on the 1st,
+# then PENDING_FINALIZATION -> CREATED after this many hours.
+# 0 finalizes them at midnight on the 1st.
+WALDUR_INVOICES["INVOICE_FINALIZATION_GRACE_PERIOD_HOURS"] = 2
 ```
+
+The operator's country for EU VAT is the first of these that is set:
+`WALDUR_INVOICES["ISSUER_DETAILS"]["country_code"]`, `WALDUR_CORE["SELLER_COUNTRY_CODE"]` and the
+prefix of `WALDUR_INVOICES["ISSUER_DETAILS"]["vat_code"]`.
 
 ## Handling Limit Changes
 
@@ -81336,7 +81526,11 @@ The system is composed of several key scripts and GitLab CI configuration files.
 
 4. **`waldur-test`**
   - **Purpose:** The final "executor" script that runs inside the child pipeline jobs.
-  - **How:** It's a simple, robust shell script that receives the test mode, test paths, and a splitting flag (`true`/`false`) as arguments. It constructs the final `pytest` command, adding the `--test-group-*` flags only if instructed to do so.
+  - **How:** It's a simple, robust shell script that receives the test mode, test paths, and a splitting flag (`true`/`false`) as arguments. It constructs the final `pytest` command, adding the `--split-*` flags only if instructed to do so.
+
+5. **`split_tests.py`**
+  - **Purpose:** Decides which of the parallel jobs runs which tests.
+  - **How:** A pytest plugin that keeps each test class in one job, so that its `setUpTestData` runs once, and balances the jobs by the durations recorded in `test_durations.json`. A class that is not in the file counts as average, so an outdated file costs balance, never a test.
 
 ### 3.2. GitLab CI Configuration (`.gitlab-ci.yml`)
 
@@ -81358,6 +81552,7 @@ The main CI file implements a two-job pattern for the dynamic pipeline:
 
 - **Updating Dependencies:** If you add a new Django app, run `python tests/build_dependency_graph.py` and commit the updated `tests/dependency_graph.yaml`.
 - **Tuning Performance:** The `TEST_SPLITTING_THRESHOLD` variable in `tests/generate-pipeline.sh` can be adjusted. If you find that small parallel jobs are inefficient, increase the threshold. If you have very fast-starting runners, you could decrease it.
+- **Refreshing Durations:** When the parallel jobs drift apart in length, regenerate `tests/test_durations.json` from the child pipeline of a recent full run: `glab api projects/waldur%2Fwaldur-mastermind/pipelines/<id>/test_report | python tests/split_tests.py`.
 - **Debugging:** If a pipeline fails, first check the log of the `generate_test_pipeline` job. It contains detailed output about which paths were selected, how many tests were discovered, and what the generated child pipeline configuration looked like. This will usually pinpoint the source of the problem.
 
 ---
@@ -90820,6 +91015,29 @@ class OrderNotificationTest(test.APITransactionTestCase):
     ...
 ```
 
+#### Shared test data
+
+Build data that every test of a class starts from in `setUpTestData`, not in
+`setUp`: it is created once per class instead of once per test. Each test gets
+its own copy of the objects, and its database changes are rolled back, so tests
+stay independent.
+
+```python
+class MyTest(test.APITestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.fixture = fixtures.ProjectFixture()
+        cls.project = cls.fixture.project
+```
+
+Keep mocks, `self.client` and anything else that is not database data in `setUp`.
+
+Two cases where `setUpTestData` does not do what it seems to:
+
+- `override_config`, as a class decorator or a marker, is not active in it. Data
+  that depends on such a setting belongs in `setUp`.
+- `TransactionTestCase` never calls it.
+
 ### 7. Performance Testing Considerations
 
 - **Include query optimization tests** where appropriate
@@ -91730,7 +91948,7 @@ BaseButton (from 'waldur-ui' — Tailwind/shadcn, general purpose actions, size=
 | Use Case                                | Component                                                     |
 | --------------------------------------- | ------------------------------------------------------------- |
 | Form submit                             | `SubmitButton` (`size="lg"` default, `size="sm"` for compact) |
-| Table row action                        | `BaseButton` (size="lg")                                      |
+| Table row action                        | `ActionsDropdown` + `ActionItem` (3-dots menu)                |
 | Inline action (small)                   | `BaseButton` (size="sm")                                      |
 | Modal cancel/close                      | `CloseDialogButton`                                           |
 | Icon-only button with tooltip           | `BaseButton` (`iconNode`, `tooltip`)                          |
@@ -92155,7 +92373,7 @@ ButtonVariant =
 | `tertiary-ghost` | Low-emphasis action with no idle border              | Transparent background, tertiary text                                                                                          | Light gray fill (`gray-100`), shadow cleared    |
 | `danger`         | Destructive actions (Delete, Terminate, Revoke)      | Error tint (`error-50`), red border & text                                                                                     | Vivid red fill (`error-500`), white text        |
 | `warning`        | Cautionary actions requiring warning                 | Warning tint (`warning-50`), amber border & text                                                                               | Vivid amber fill (`warning-600`), white text    |
-| `success`        | Confirmation / affirmative actions (Approve, Accept) | Success tint (`success-50`), green border & text                                                                               | Vivid green fill (`success-500`), white text    |
+| `success`        | Approve / Accept, only beside its Reject / Decline   | Success tint (`success-50`), green border & text                                                                               | Vivid green fill (`success-500`), white text    |
 
 ### Text Variants
 
@@ -92685,8 +92903,7 @@ Used in forms that track dirty/unsaved state.
 | **Modal Submission**             | `SubmitButton`      | `primary`                      | `lg` (44px)                | Rightmost button in modal footer         |
 | **Modal Cancel / Dismiss**       | `CloseDialogButton` | `tertiary`                     | `lg` (44px)                | Leftmost button in modal footer          |
 | **Destructive Action**           | `BaseButton`        | `danger`                       | Contextual                 | Use `disabledReason` if deletion blocked |
-| **Table Row Action (Text)**      | `BaseButton`        | `tertiary` or `text-secondary` | `sm` (28px)                | Fits within 36px table row height        |
-| **Table Row Action (Icon)**      | `BaseButton`        | `tertiary` or `text-secondary` | `sm` (28px)                | Provide `tooltip`                        |
+| **Table Row Action**             | `ActionsDropdown`   | Built in (`text-secondary`)    | Default                    | 3-dots menu, even for one action; see [row-actions.md](./table/row-actions.md) |
 | **Table Actions Dropdown**       | `ActionsDropdown`   | `tertiary`                     | `lg` (44px)                | Uses `TableDropdownToggle` trigger       |
 | **Table Toolbar Filter/Refresh** | `BaseButton`        | `tertiary`                     | `lg` (44px)                | Standard table control height            |
 | **Inline Form / Popover Submit** | `SubmitButton`      | `primary`                      | `sm` (28px)                | Compact form contexts                    |
@@ -93275,7 +93492,7 @@ The application uses a unified button system built on Tailwind v4 and Radix UI. 
 | -------------------------------------- | ------------------------------------ | -------------------- |
 | Form submit                            | `SubmitButton`                       | `lg`                 |
 | Form submit in popover/inline form     | `SubmitButton`                       | `sm`                 |
-| Table row action                       | `BaseButton`                         | `sm`                 |
+| Table row action                       | `ActionsDropdown` + `ActionItem`     | —                    |
 | Inline action in tight spaces          | `BaseButton`                         | `sm`                 |
 | Modal cancel/close                     | `CloseDialogButton`                  | `lg`                 |
 | Icon-only button with tooltip          | `BaseButton` (`iconNode`, `tooltip`) | `sm` \| `md` \| `lg` |
@@ -93339,7 +93556,7 @@ import { SubmitButton } from '@/form';
   label={translate('Save changes')}
 />
 
-// As action button (non-submit)
+// As action button (non-submit); `success` only for Accept beside Decline
 <SubmitButton
   type="button"
   variant="success"
@@ -97360,7 +97577,7 @@ How to build any menu or menu-like popover in HomePort: row actions, "Add" menus
 
 - **ALWAYS** build menus from `Menu` / `MenuPopover` (`waldur-ui`) or the app components on top of them (`ActionsMenu`, `ActionsDropdown`, `ActionItem`, `NavMenuLink`). **NEVER** import `@radix-ui/react-dropdown-menu` or `@radix-ui/react-popover` outside `packages/ui` (ESLint rejects it).
 - **NEVER** hand-roll a menu with obsolete dropdown classes (`dropdown-menu`, `dropdown-item`, `menu-sub-dropdown`, `menu-link`, …). That CSS has been deleted.
-- **Row actions** use the 3-dots pattern: `ActionsDropdown` with `ActionItem` children (see CLAUDE.md). No standalone buttons in `rowActions`.
+- **Row actions** use the 3-dots pattern: `ActionsDropdown` with `ActionItem` children (see CLAUDE.md). No standalone buttons in `rowActions`; a button that is the purpose of each row is a column (see [row-actions.md](table/row-actions.md)).
 - **Rows** are `Menu.Item` (or `ActionItem` in action menus). React to them with `onSelect`, not `onClick`: it fires for pointer and keyboard, and the panel closes afterwards unless the handler calls `event.preventDefault()`.
 - **A custom trigger** must `forwardRef` to a real `<button>` and spread `...props` onto it, or the menu won't open or position.
 - **Placement** is Radix `side` / `align`. `Menu.Content`'s default `align` is `center`; say `align="start"` for a menu that opens from its trigger's start edge.
@@ -100982,7 +101199,7 @@ To maintain UI/UX consistency and code quality across the application, always fo
 
 4. **Generated Table Filters**: Never write manual filter components. Always define and generate filters based on the OpenAPI schema.
 
-5. **3-Dots Row Actions**: Use the standard `ActionsDropdown` + `ActionItem` pattern for all row actions. Standalone inline buttons are discouraged.
+5. **3-Dots Row Actions**: Use the standard `ActionsDropdown` + `ActionItem` pattern for all row actions. A visible button is only for a list that exists for it (Retry); picking rows is a checkbox in the first column; see [row-actions.md](./row-actions.md).
 
 ---
 
@@ -101182,7 +101399,7 @@ without `page`/`page_size` silently shows only the backend's first page.
 That is the clearest case for `Table` with `createFetcher`: the server pages,
 and the table shows every page.
 
-A single button that is the purpose of each row (Link, Select, Retry) is a
+A single button that is the purpose of each row (Link, Retry) is a
 column, not a row action, and can stay in `SimpleTable`. Use `Table`'s 3-dots
 menu when a row has several actions or ones that are secondary to reading it.
 
@@ -101564,7 +101781,7 @@ Tables support interactive items, row actions, expandable sections, and multi-ro
 
 Use the `rowActions` prop to render action menus on each row.
 
-### 1. Dropdown Action Menu (Recommended)
+### 1. Dropdown Action Menu
 
 For a clean and consistent UI, group row-level actions into a 3-dots dropdown menu using `ActionsDropdown` (or `ActionsMenu`) and `ActionItem`:
 
@@ -101626,27 +101843,11 @@ export const RowActions: FC<RowActionsProps> = ({ row, refetch }) => {
 | `className` | `string`     | Custom CSS class string (e.g. `'text-danger'`).            |
 | `iconColor` | `string`     | Visual variant color theme (e.g. `'danger'`, `'success'`). |
 
-### 2. Inline Row Action Buttons
+### 2. A Button That Is the Purpose of the Row
 
-For simple tables with very few actions, you can render buttons directly in the row cells:
+Use the 3-dots menu even when a row has a single action, so that every table works the same way.
 
-```tsx
-import { BaseButton } from 'waldur-ui';
-
-const RowActions = ({ row }) => (
-  <div className="d-flex gap-2">
-    <BaseButton
-      onClick={() => handleEdit(row)}
-      label={translate('Edit')}
-      iconNode={<PencilSimple />}
-      variant="tertiary"
-      size="sm"
-    />
-  </div>
-);
-
-<Table {...tableProps} columns={columns} rowActions={RowActions} />;
-```
+The exception is a list that exists for one button, such as Retry in a list of failures. That button is a column, not a row action, and belongs in a `SimpleTable`; see the [migration guide](./migration-guide.md). Picking rows, as in a picker, is a checkbox in the first column, never a Select button. Do not render buttons through `rowActions`.
 
 ---
 
@@ -103346,6 +103547,8 @@ Components like react-select, Monaco Editor, and ECharts need explicit theme con
 
 This document provides comprehensive guidelines for maintaining UI/UX consistency across Waldur HomePort. Following these patterns ensures a predictable, accessible, and professional user experience.
 
+For how to approach a screen (finding a reference screen, comparing, reviewing) and the layout decisions behind these rules, see the ui-design skill.
+
 ## Table of Contents
 
 1. [Empty States](#1-empty-states)
@@ -103807,8 +104010,8 @@ import { PAGE_SIZE_COMPACT, PAGE_SIZE_FULL } from '@/table/constants';
 // PAGE_SIZE_COMPACT = 5 (for embedded/secondary tables)
 // PAGE_SIZE_FULL = 10 (for primary tables)
 
-// TablePagination hides itself when items ≤ PAGE_SIZE_COMPACT, and shows
-// the item count ("11-20 of 42 items"). <Table> renders it for you; render
+// TablePagination hides itself when one page holds every row and there are at
+// most 10, and otherwise shows the item count ("11-20 of 42 items"). <Table> renders it for you; render
 // it yourself only for a paged list that is not a <Table>, such as a list
 // of form fields — there, drop the table's top border:
 <TablePagination
@@ -145557,6 +145760,7 @@ td:nth-child(4) {
 | `join_pool_on_role_grant` | `Custom Signal (role_granted)` | `—` | Whoever is given the reviewer role on the call, or on a round of it, |
 | `leave_pool_on_role_revoke` | `Custom Signal (role_revoked)` | `—` | Whoever loses the reviewer role on the call, or on a round of it, is |
 | `lift_slurm_actions_upon_policy_deletion` | `Django Signal (post_delete)` | `policy.SlurmPeriodicUsagePolicy` | Lift the pause and downscale a deleted SLURM policy held. |
+| `lock_entry_on_role_revoke` | `Custom Signal (role_revoked)` | `—` | Lock the pool entry of whoever loses the reviewer role before the other |
 | `log_access_subnet_offering_scope_deletion` | `Django Signal (post_delete)` | `marketplace.AccessSubnetOfferingScope` | Log an access subnet losing an offering scope. |
 | `log_access_subnet_offering_scope_save` | `Django Signal (post_save)` | `marketplace.AccessSubnetOfferingScope` | Log an access subnet gaining an offering scope. |
 | `log_affiliate` | `Django Signal (post_save)` | `invoices.CustomerAffiliate` | Audit staff changes of affiliate terms. Scoped to the affiliate |
@@ -145888,7 +146092,7 @@ td:nth-child(4) {
 
 ## Summary
 
-Total unique handlers found: 756
+Total unique handlers found: 757
 
 - **waldur_auth_saml2**: 1 handlers
 - **waldur_auth_social**: 4 handlers
@@ -145896,7 +146100,7 @@ Total unique handlers found: 756
 - **waldur_core**: 337 handlers
 - **waldur_freeipa**: 13 handlers
 - **waldur_lexis**: 1 handlers
-- **waldur_mastermind**: 349 handlers
+- **waldur_mastermind**: 350 handlers
 - **waldur_openportal**: 10 handlers
 - **waldur_openstack**: 20 handlers
 - **waldur_openstack_replication**: 1 handlers
@@ -147748,6 +147952,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`RowRuleMixin`](#rowrulemixin) | `waldur_core.checklist.tests.test_row_rules` | A group whose required "GPU model" column is asked only in a row whose kind... |
 | [`ChecklistEditGuardMixin`](#checklisteditguardmixin) | `waldur_core.checklist.views` | Runs the checklist edit guards before a question, option or dependency is... |
 | [`ChecklistEditorMixin`](#checklisteditormixin) | `waldur_core.checklist.views` | Staff reach every checklist |
+| [`SampleMixin`](#samplemixin) | `waldur_core.configuration.tests.test_field_types` | A class whose instances are single test cases |
 | [`ConstanceTableMixin`](#constancetablemixin) | `waldur_core.configuration.tests.utils` | Gives a test django-constance's settings table |
 | [`ExcludedFieldsAdminMixin`](#excludedfieldsadminmixin) | `waldur_core.core.admin` | This mixin allows to toggle display of fields in Django model admin... |
 | [`ExtraActionsMixin`](#extraactionsmixin) | `waldur_core.core.admin` | Allows to add extra actions to admin list page |
@@ -147801,6 +148006,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`ProtectedFieldsMixin`](#protectedfieldsmixin) | `waldur_core.core.serializers` | Enforce ``Meta |
 | [`RestrictedSerializerMixin`](#restrictedserializermixin) | `waldur_core.core.serializers` | This mixin allows to specify list of fields to be rendered by serializer |
 | [`SlugSerializerMixin`](#slugserializermixin) | `waldur_core.core.serializers` | Ensures that slug is editable only by staff |
+| [`StoredChoiceMixin`](#storedchoicemixin) | `waldur_core.core.serializers` | Accepts the setting's currently stored choice too, so submitting... |
 | [`TranslatedModelSerializerMixin`](#translatedmodelserializermixin) | `waldur_core.core.serializers` | A `ModelSerializer` is just a regular `Serializer`, except that:  * A set of... |
 | [`UserClaimsValidatorMixin`](#userclaimsvalidatormixin) | `waldur_core.core.serializers` | Provides validate_user_claims for serializers with a user_claims field |
 | [`UserEmailPatternsValidatorMixin`](#useremailpatternsvalidatormixin) | `waldur_core.core.serializers` | Provides validate_user_email_patterns for serializers with a... |
@@ -147840,6 +148046,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`SshPublicKeySerializerMixin`](#sshpublickeyserializermixin) | `waldur_core.structure.serializers` | A type of `ModelSerializer` that uses hyperlinked relationships instead of... |
 | [`DashboardFeedHelpersMixin`](#dashboardfeedhelpersmixin) | `waldur_core.structure.tests.test_dashboard` | Helpers for driving the dashboard feed from throwaway providers |
 | [`ProjectMetadataTestMixin`](#projectmetadatatestmixin) | `waldur_core.structure.tests.test_project_metadata` | Shared test setup and utilities for project metadata tests |
+| [`ProjectTeamTestMixin`](#projectteamtestmixin) | `waldur_core.structure.tests.test_project_team` | Similar to TransactionTestCase, but use `transaction |
 | [`AvailabilityCheckViewMixin`](#availabilitycheckviewmixin) | `waldur_core.structure.views` | A viewset that provides default `create()`, `retrieve()`,... |
 | [`CreateRequiresProjectAdminMixin`](#createrequiresprojectadminmixin) | `waldur_core.structure.views` | Let only those who may change a resource create one |
 | [`ScopeInvitationMixin`](#scopeinvitationmixin) | `waldur_core.users.models` | Mixin for invitations scoped to a Customer with a system Role |
@@ -147855,6 +148062,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`DeploymentPresetsMixin`](#deploymentpresetsmixin) | `waldur_mastermind.demo_presets.tests.test_demo_preset_deployment` | Built-in presets in one temporary directory and the deployment's in another,... |
 | [`PreviewTestMixin`](#previewtestmixin) | `waldur_mastermind.demo_presets.tests.test_demo_preset_preview` | No description available |
 | [`PresetSettingsTestMixin`](#presetsettingstestmixin) | `waldur_mastermind.demo_presets.tests.test_demo_preset_settings` | No description available |
+| [`ImportMixin`](#importmixin) | `waldur_mastermind.demo_presets.tests.test_import_structure_strict` | Imports a dict through import_structure; the output is kept in ``output`` |
 | [`MediaTestMixin`](#mediatestmixin) | `waldur_mastermind.demo_presets.tests.test_media` | No description available |
 | [`AudienceRulesMixin`](#audiencerulesmixin) | `waldur_mastermind.feedback.serializers` | Writes nested audience rules: each save replaces the owner's rules |
 | [`FeedbackTestMixin`](#feedbacktestmixin) | `waldur_mastermind.feedback.tests.test_feedback` | No description available |
@@ -148001,6 +148209,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`ExtendedExpiryMixin`](#extendedexpirymixin) | `waldur_mastermind.proposal.tests.test_workflow` | The first evaluator given more time, past the step's deadline |
 | [`DryRunMixin`](#dryrunmixin) | `waldur_mastermind.proposal.tests.test_workflow_dry_run` | No description available |
 | [`InvitationAcceptanceMixin`](#invitationacceptancemixin) | `waldur_mastermind.proposal.views` | Mixin providing common logic for accepting/declining reviewer pool invitations |
+| [`ProviderSettingsMixin`](#providersettingsmixin) | `waldur_mastermind.support.backend` | Reads settings of the operator, those of a provider helpdesk first |
 | [`BackendNameMixin`](#backendnamemixin) | `waldur_mastermind.support.models` | Make subclasses preserve the alters_data attribute on overridden methods |
 | [`FileMixin`](#filemixin) | `waldur_mastermind.support.models` | Mixin to provide file-related functionality and properties |
 | [`StaffWritableFieldsMixin`](#staffwritablefieldsmixin) | `waldur_mastermind.support.serializers` | Lets staff alone change the fields in ``Meta |
@@ -148239,6 +148448,57 @@ only those it lets them edit; once people have answered one, only in the
 ways ``answered_changes`` allows.
 
 **Base classes:** `ModelViewSet`
+
+### SampleMixin
+
+**Module:** `waldur_core.configuration.tests.test_field_types`
+
+**Description:**
+
+A class whose instances are single test cases.
+
+By default, the test code itself should be placed in a method named
+'runTest'.
+
+If the fixture may be used for many test cases, create as
+many test methods as are needed. When instantiating such a TestCase
+subclass, specify in the constructor arguments the name of the test method
+that the instance is to execute.
+
+Test authors should subclass TestCase for their own tests. Construction
+and deconstruction of the test's environment ('fixture') can be
+implemented by overriding the 'setUp' and 'tearDown' methods respectively.
+
+If it is necessary to override the __init__ method, the base class
+__init__ method must always be called. It is important that subclasses
+should not change the signature of their __init__ method, since instances
+of the classes are instantiated automatically by parts of the framework
+in order to be run.
+
+When subclassing TestCase, you can set these attributes:
+
+- failureException: determines which exception will be raised when
+
+```python
+the instance's assertion methods fail; test methods raising this
+exception will be deemed to have 'failed' rather than 'errored'.
+```
+
+- longMessage: determines whether long messages (including repr of
+
+```python
+objects used in assert methods) will be printed on failure in *addition*
+to any explicit message passed.
+```
+
+- maxDiff: sets the maximum length of a diff in failure messages
+
+```python
+by assert methods using difflib. It is looked up as an instance
+attribute so can be configured by individual tests if required.
+```
+
+**Base classes:** `SimpleTestCase`
 
 ### ConstanceTableMixin
 
@@ -148942,6 +149202,17 @@ the hook fails at import, so the check cannot be left out.
 
 **Base classes:** `Serializer`
 
+### StoredChoiceMixin
+
+**Module:** `waldur_core.core.serializers`
+
+**Description:**
+
+Accepts the setting's currently stored choice too, so submitting an
+unchanged value retired from choices does not block other settings.
+
+**Base classes:** `Field`
+
 ### TranslatedModelSerializerMixin
 
 **Module:** `waldur_core.core.serializers`
@@ -149433,6 +149704,25 @@ two copies drift the moment that contract changes.
 
 Shared test setup and utilities for project metadata tests.
 
+### ProjectTeamTestMixin
+
+**Module:** `waldur_core.structure.tests.test_project_team`
+
+**Description:**
+
+Similar to TransactionTestCase, but use `transaction.atomic()` to achieve
+test isolation.
+
+In most situations, TestCase should be preferred to TransactionTestCase as
+it allows faster execution. However, there are some situations where using
+TransactionTestCase might be necessary (e.g. testing some transactional
+behavior).
+
+On database backends with no transaction support, TestCase behaves as
+TransactionTestCase.
+
+**Base classes:** `APITestCase`
+
 ### AvailabilityCheckViewMixin
 
 **Module:** `waldur_core.structure.views`
@@ -149582,6 +149872,14 @@ another, set as its extra directory.
 **Module:** `waldur_mastermind.demo_presets.tests.test_demo_preset_settings`
 
 **Description:** No description available.
+
+### ImportMixin
+
+**Module:** `waldur_mastermind.demo_presets.tests.test_import_structure_strict`
+
+**Description:**
+
+Imports a dict through import_structure; the output is kept in ``output``.
 
 ### MediaTestMixin
 
@@ -151031,6 +151329,14 @@ Mixin providing common logic for accepting/declining reviewer pool invitations.
 
 Used by both CallReviewerPoolViewSet and PublicReviewerInvitationViewSet
 to avoid code duplication.
+
+### ProviderSettingsMixin
+
+**Module:** `waldur_mastermind.support.backend`
+
+**Description:**
+
+Reads settings of the operator, those of a provider helpdesk first.
 
 ### BackendNameMixin
 
@@ -154667,53 +154973,37 @@ Every audit event carries `auth_method` in its context -- `session`, `pat`, `tok
 
 ## Configuration
 
-1. Define active backend.
+These are runtime settings: staff change them in **Administration**, and a
+deployment sets them from a YAML file with `waldur override_settings FILE`.
 
-    ``` python
-    # For Service Desk
-    WALDUR_SUPPORT.update({
-        'ACTIVE_BACKEND': 'waldur_mastermind.support.backend.atlassian:ServiceDeskBackend',
-    })
-    # For JIRA
-    WALDUR_SUPPORT.update({
-        'ACTIVE_BACKEND': 'waldur_mastermind.support.backend.atlassian:JiraBackend',
-    })
+1. Select the backend, for Jira and Service Desk alike:
+
+    ``` yaml
+    WALDUR_SUPPORT_ACTIVE_BACKEND_TYPE: atlassian
     ```
 
-2. Setup connection. Define server URL and user details to connect JIRA
-    or Service Desk to Waldur:
+2. Set the server URL and the credentials Waldur connects with:
 
-    ``` python
-    WALDUR_SUPPORT['CREDENTIALS'].update({
-        'server': <server URL>,
-        'username': <Atlassian user username>,
-        'password': <Atlassian user password>,
-    })
+    ``` yaml
+    ATLASSIAN_API_URL: <server URL>
+    ATLASSIAN_USERNAME: <Atlassian user username>
+    ATLASSIAN_PASSWORD: <Atlassian user password>
     ```
 
-3. Project setup. Define project key.
+3. Set the project:
 
-    ``` python
-    WALDUR_SUPPORT['PROJECT'].update({
-        'key': <project key>,
-    })
+    ``` yaml
+    ATLASSIAN_PROJECT_ID: <project key>
     ```
 
-4. Project issues setup.
+4. Make sure that the project's issues have the fields Waldur fills in. The
+    default field names can be changed:
 
-    4.1. Make sure that selected project supports registered types of issues: `WALDUR_SUPPORT['ISSUE']['types']`.
-
-    4.2. Make sure that project issues have fields that corresponds to
-    `impact_field`, `reporter_field`, `caller_field`. It is
-    possible to override default field names:
-
-> ``` python
-> WALDUR_SUPPORT['ISSUE'].update({
->     'impact_field': <issue impact field name in JIRA or Service desk>,
->     'reporter_field': <issue reporter field name in JIRA or Service desk>,
->     'caller_field': <issue caller field name in JIRA or Service desk>,
-> })
-> ```
+    ``` yaml
+    ATLASSIAN_IMPACT_FIELD: <issue impact field name>
+    ATLASSIAN_REPORTER_FIELD: <issue reporter field name>
+    ATLASSIAN_CALLER_FIELD: <issue caller field name>
+    ```
 
 ## Web hook installation
 
@@ -156786,7 +157076,6 @@ These settings are configured in `waldur_core.server.settings` or `local_setting
 | `DEFAULT_BLACKLISTED_USERNAMES` | list[str] | `["admin", "service"]` | Usernames that cannot be created by Waldur in OpenStack |
 | `MAX_CONCURRENT_PROVISION` | dict | `{"OpenStack.Instance": 4, "OpenStack.Volume": 4, "OpenStack.Snapshot": 4}` | Maximum parallel provisioning operations per resource type |
 | `REQUIRE_AVAILABILITY_ZONE` | bool | `False` | Make availability zone selection mandatory during provisioning |
-| `SUBNET` | dict | Pool from `.10` to `.200` | Default IP allocation pool range for auto-created internal subnets |
 | `TENANT_CREDENTIALS_VISIBLE` | bool | `False` | Expose auto-generated tenant credentials to project users |
 
 Settings marked as public (`ALLOW_CUSTOMER_USERS_OPENSTACK_CONSOLE_ACCESS`, `REQUIRE_AVAILABILITY_ZONE`, `ALLOW_DIRECT_EXTERNAL_NETWORK_CONNECTION`, `TENANT_CREDENTIALS_VISIBLE`) are sent to the frontend and affect UI behavior.
@@ -157416,6 +157705,9 @@ task_chain = chain(
 
 #### **Key Settings**
 
+These are the defaults. In `override.conf.py`, change one key at a time, as in
+`WALDUR_RANCHER["READ_ONLY_MODE"] = True`: a whole new dictionary drops the others.
+
 ```python
 WALDUR_RANCHER = {
     "ROLE_REQUIREMENT": {
@@ -157424,7 +157716,6 @@ WALDUR_RANCHER = {
     },
     "SYSTEM_VOLUME_MIN_SIZE": 64,
     "READ_ONLY_MODE": False,
-    "DISABLE_AUTOMANAGEMENT_OF_USERS": False,
     "DISABLE_SSH_KEY_INJECTION": False,
     "DISABLE_DATA_VOLUME_CREATION": False,
 }
@@ -158689,15 +158980,10 @@ This typically happens when:
 
 ### Backend Setup
 
-Configure the ticketing backend in settings:
-
-```python
-WALDUR_SUPPORT = {
-    'BACKEND': 'waldur_mastermind.support.backend.smax.SmaxBackend',
-    # or 'waldur_mastermind.support.backend.atlassian.ServiceDeskBackend'
-    # or 'waldur_mastermind.support.backend.zammad.ZammadBackend'
-}
-```
+Select the ticketing backend with the runtime setting
+`WALDUR_SUPPORT_ACTIVE_BACKEND_TYPE`: `basic`, `email`, `atlassian`, `zammad` or
+`smax`. Its connection settings are described in
+[Support](../support.md#backend-configuration).
 
 ### Status Mapping
 
@@ -162428,6 +162714,24 @@ place — `LOGGING['loggers']['mylogger'] = {...}` — or the rest of the
 configuration is silently discarded. Logger levels that should apply to every
 deployment belong in `waldur_core/server/base_settings.py`, not here.
 
+### Startup Warnings
+
+Every `waldur` command that runs Django's system checks compares the `WALDUR_*`
+dictionaries with their declarations in `waldur_core/core/metadata.py` and in the
+plugins' `extension.py`. That includes the commands of `initdb`, so the warnings are
+in the output of the init job. To see them at any time, run `waldur check`.
+
+| ID | Meaning |
+|----|---------|
+| `waldur.settings.W001` | A key that is not declared, such as a misspelled one: nothing reads it |
+| `waldur.settings.W002` | A key that is the name of a [runtime setting](constance-settings.md): its value in the file has no effect |
+| `waldur.settings.W003` | A dictionary that lost declared keys, usually because the file assigned a whole new one |
+| `waldur.settings.W004` | A value in a plugin's dictionary whose type differs from that of the default |
+
+They never stop a deployment, and they name keys and types but not values. The
+content of nested dictionaries, such as `WALDUR_INVOICES['ISSUER_DETAILS']`, is not
+checked. A wrong type in a section of `metadata.py` is an error, `waldur.E001`.
+
 ### Frontend Features
 
 Frontend feature flags are configured through the `WALDUR_CORE` settings. See the [Features documentation](../admin-guide/mastermind-configuration/features.md) for available options.
@@ -163621,16 +163925,18 @@ Advanced filtering capabilities:
 
 ### Django Settings
 
-```python
-# Disable email notifications
-WALDUR_SUPPORT['SUPPRESS_NOTIFICATION_EMAILS'] = True
+Set in `/etc/waldur/override.conf.py`; both are top-level names:
 
-# Enable feedback collection
-WALDUR_SUPPORT['ISSUE_FEEDBACK_ENABLE'] = True
+```python
+# Ask the reporter for feedback when an issue is resolved
+ISSUE_FEEDBACK_ENABLE = True
 
 # Feedback token validity (days)
-WALDUR_SUPPORT['ISSUE_FEEDBACK_TOKEN_PERIOD'] = 7
+ISSUE_FEEDBACK_TOKEN_PERIOD = 7
 ```
+
+To stop an email, disable its notification under **Administration**: each
+`support.*` notification is switched on and off on its own.
 
 ### Settings
 
@@ -163657,40 +163963,38 @@ ATLASSIAN_TEMPLATE_FIELD = "Issue Template"
 
 ### Backend Configuration
 
+The connection to the desk is a set of runtime settings. Staff change them in
+**Administration**, and a deployment sets them from a YAML file with
+`waldur override_settings FILE`.
+
 #### JIRA Configuration
 
-```python
-WALDUR_SUPPORT['BACKEND'] = {
-    'backend': 'waldur_mastermind.support.backend.atlassian.ServiceDeskBackend',
-    'server': 'https://jira.example.com',
-    'username': 'waldur-bot',
-    'password': 'secret',
-    'project_key': 'SUPPORT',
-    'verify_ssl': True,
-}
+```yaml
+WALDUR_SUPPORT_ACTIVE_BACKEND_TYPE: atlassian
+ATLASSIAN_API_URL: https://jira.example.com
+ATLASSIAN_USERNAME: waldur-bot
+ATLASSIAN_PASSWORD: secret
+ATLASSIAN_PROJECT_ID: SUPPORT
+ATLASSIAN_VERIFY_SSL: true
 ```
 
 #### SMAX Configuration
 
-```python
-WALDUR_SUPPORT['BACKEND'] = {
-    'backend': 'waldur_mastermind.support.backend.smax.SmaxBackend',
-    'api_url': 'https://smax.example.com/rest',
-    'tenant_id': '12345',
-    'user': 'integration-user',
-    'password': 'secret',
-}
+```yaml
+WALDUR_SUPPORT_ACTIVE_BACKEND_TYPE: smax
+SMAX_API_URL: https://smax.example.com
+SMAX_TENANT_ID: "12345"
+SMAX_LOGIN: integration-user
+SMAX_PASSWORD: secret
 ```
 
 #### Zammad Configuration
 
-```python
-WALDUR_SUPPORT['BACKEND'] = {
-    'backend': 'waldur_mastermind.support.backend.zammad.ZammadBackend',
-    'api_url': 'https://zammad.example.com/api/v1',
-    'token': 'api-token',
-    'group': 'Support',
-}
+```yaml
+WALDUR_SUPPORT_ACTIVE_BACKEND_TYPE: zammad
+ZAMMAD_API_URL: https://zammad.example.com
+ZAMMAD_TOKEN: api-token
+ZAMMAD_GROUP: Support
 ```
 
 ## Workflows
@@ -178428,8 +178732,8 @@ waldur-cli team project list [OPTIONS]
 
 | Flag | Type | Description |
 | --- | --- | --- |
-| `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `accounting_is_running` (boolean), `active_during` (string), `affiliation_name` (string), `affiliation_uuid` (string), `backend_id` (string), `can_admin` (boolean), `can_manage` (boolean), `conceal_finished_projects` (boolean), `created` (string), `created_before` (string), `current_user_has_role` (string), `customer` (string), `customer_abbreviation` (string), `customer_name` (string), `customer_native_name` (string), `description` (string), `end_date_after` (string), `end_date_before` (string), `ended` (boolean), `has_affiliation` (boolean), `in_grace` (boolean), `include_terminated` (boolean), `is_removed` (boolean), `modified` (string), `modified_before` (string), `name` (string), `name_exact` (string), `query` (string), `science_domain_uuid` (string), `science_sub_domain_uuid` (string), `slug` (string), `start_date_after` (string), `start_date_before` (string), `started` (boolean), `user_role` (string), `user_uuid` (string), `user_uuid_with_active_role` (string). |
-| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: affiliation, affiliation_code, affiliation_name, affiliation_uuid, awarded_proposal, backend_id, billing_price_estimate, created, customer, customer_abbreviation, customer_display_billing_info_in_projects, customer_grace_period_days, customer_name, customer_native_name, customer_project_billing_visibility, customer_slug, customer_uuid, description, effective_end_date, end_date, end_date_requested_by, end_date_updated_at, grace_period_days, has_metrics, image, is_in_grace_period, is_industry, is_removed, kind, marketplace_resource_count, max_service_accounts, name, oecd_fos_2007_code, oecd_fos_2007_label, project_credit, project_metadata, resources_count, science_domain_code, science_domain_name, science_domain_uuid, science_sub_domain, science_sub_domain_code, science_sub_domain_name, slug, staff_notes, start_date, termination_metadata, type, type_name, type_uuid, url, user_affiliations, user_assurance_levels, user_email_patterns, user_identity_sources, user_nationalities, user_organization_types, uuid. |
+| `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `accounting_is_running` (boolean), `active_during` (string), `affiliation_name` (string), `affiliation_uuid` (string), `backend_id` (string), `can_admin` (boolean), `can_manage` (boolean), `conceal_finished_projects` (boolean), `created` (string), `created_before` (string), `current_user_has_role` (string), `customer` (string), `customer_abbreviation` (string), `customer_name` (string), `customer_native_name` (string), `description` (string), `end_date_after` (string), `end_date_before` (string), `ended` (boolean), `has_affiliation` (boolean), `in_grace` (boolean), `include_terminated` (boolean), `is_removed` (boolean), `modified` (string), `modified_before` (string), `name` (string), `name_exact` (string), `query` (string), `science_domain_uuid` (string), `science_sub_domain_uuid` (string), `slug` (string), `staff_notes` (string), `start_date_after` (string), `start_date_before` (string), `started` (boolean), `user_role` (string), `user_uuid` (string), `user_uuid_with_active_role` (string). |
+| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: affiliation, affiliation_code, affiliation_name, affiliation_uuid, awarded_proposal, backend_id, billing_price_estimate, created, customer, customer_abbreviation, customer_display_billing_info_in_projects, customer_grace_period_days, customer_name, customer_native_name, customer_project_billing_visibility, customer_slug, customer_uuid, description, effective_end_date, end_date, end_date_requested_by, end_date_updated_at, grace_period_days, has_metrics, image, is_in_grace_period, is_industry, is_removed, kind, marketplace_resource_count, max_service_accounts, name, oecd_fos_2007_code, oecd_fos_2007_label, project_credit, project_metadata, resources_count, science_domain_code, science_domain_name, science_domain_uuid, science_sub_domain, science_sub_domain_code, science_sub_domain_name, slug, staff_notes, start_date, team, termination_metadata, type, type_name, type_uuid, url, user_affiliations, user_assurance_levels, user_email_patterns, user_identity_sources, user_nationalities, user_organization_types, uuid. |
 | `--order FIELDS` | string | Sort server-side (comma-separated, `-` prefix for descending). Valid: -created, -customer_abbreviation, -customer_name, -customer_native_name, -end_date, -estimated_cost, -name, -start_date, created, customer_abbreviation, customer_name, customer_native_name, end_date, estimated_cost, name, start_date. |
 | `--jmespath EXPR` | string | Reshape the already-fetched result client-side (https://jmespath.org). |
 | `--limit N` | integer | Stop after this many items. |

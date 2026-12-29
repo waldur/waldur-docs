@@ -1,0 +1,59 @@
+# The ManagedKubernetesCluster the worked example (managed-kubernetes-cluster.yaml)
+# made from a real order in a local test: a k8s_cluster_config value with one
+# datacenter and two workers, and the additional field ingress: traefik.
+# metadata and spec are as the API server stored them (system fields left out);
+# status is what the composition is expected to write, here set by hand.
+# openstackInfrastructureUuid is the tenant's own UUID, which customer_vpc orders
+# store as vpc.tenant_uuid (waldur/waldur-mastermind#1838).
+# tests/test_example.py renders the example from the same order and compares the spec.
+apiVersion: k8s.waldur.com/v1alpha1
+kind: ManagedKubernetesCluster
+metadata:
+  name: cr-valid
+  labels:
+    k8s.waldur.com/environment: local
+    waldur.com/resource-uuid: 6ce9868b944649f693e7ed1fe0bca834
+spec:
+  clusterName: cr-valid
+  counts:
+    admin: 1
+    controlPlane: 3
+    loadBalancer: 2
+  datacenters:
+  - id: dc1
+    nodeGroups:
+    - count: 2
+      disks:
+        dataGiB: 50
+        systemGiB: 20
+      flavor:
+        name: m1.small
+        ramMiB: 2048
+        uuid: fedcba9876543210fedcba9876543210
+        vcpus: 1
+      id: workers
+      type: worker
+    openstackInfrastructureUuid: 434fb6ad7db44cd3bab6002d87982629
+  features:
+    ingress: traefik
+    loadBalancer: true
+    longhorn: false
+  kubernetesVersion: 1.33.0
+  lifecycle:
+    state: Active
+  topology: 1-datacenter
+  waldur:
+    customer: capw-test-org
+    plan: Standard
+    provider: capw-test-org
+    resourceName: cr-valid
+    resourceUuid: 6ce9868b-9446-49f6-93e7-ed1fe0bca834
+status:
+  clusterId: c-m-cr1
+  endpoints:
+    rancher: https://rancher.example/dashboard/c/c-m-cr1
+  conditions:
+  - type: Ready
+    status: "True"
+    reason: Available
+    message: Cluster is up
