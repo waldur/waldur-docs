@@ -1,0 +1,122 @@
+# A Kubernetes cluster offering: the order's k8s_cluster_config value (attribute
+# cluster_config) and an additional field become a ManagedKubernetesCluster of the
+# cluster-as-a-service compositions. A new field is one param and one line in spec.
+# In spec, every {{ ... }} is written as a JSON value, so order data cannot add YAML
+# structure; | tojson is not needed there.
+offerings:
+  - name: "Managed Kubernetes"
+    waldur_api_url: "https://waldur.example.com/api/"
+    waldur_api_token: "<token>"
+    waldur_offering_uuid: "<uuid>"
+    backend_type: "k8s-custom-resource"
+    order_processing_backend: "k8s-custom-resource"
+    backend_components: {}
+    backend_settings:
+      kubeconfig_path: "/etc/waldur/management.kubeconfig"
+      resource:
+        group: k8s.waldur.com
+        version: v1alpha1
+        kind: ManagedKubernetesCluster   # cluster-scoped: no namespace
+      name: "{{ resource.slug }}"
+      name_pattern: "[a-z0-9]([a-z0-9-]{1,38}[a-z0-9])?"
+      labels:
+        k8s.waldur.com/environment: demo
+      params:
+        config:                      # the order form's Kubernetes cluster configuration
+          value: "{{ resource.attributes.cluster_config | tojson }}"
+          type: json
+          required: true
+        # An additional field: an optional order attribute. Left out, spec has no
+        # ingress and the environment's default applies.
+        ingress:
+          value: "{{ resource.attributes.ingress | default('') }}"
+          pattern: "traefik|traefik-alternative|none"
+        load_balancer:               # the order's load-balancer tier, on by default
+          value: "{{ params.config.load_balancer | default(true) }}"
+          type: bool
+        # spec.counts is required, but the order carries no host counts yet (GAP-011 of
+        # the cluster-as-a-service design): each comes from an order attribute when one
+        # is added, and from the default here until then.
+        admin_count:
+          value: "{{ resource.attributes.admin_count | default(1) }}"
+          type: int
+          pattern: "[1-9]"
+        load_balancer_count:         # zero when the load-balancer tier is off
+          value: "{{ resource.attributes.load_balancer_count | default(2) if params.load_balancer else 0 }}"
+          type: int
+          pattern: "[0-9]"
+        control_plane_count:         # odd, for etcd quorum
+          value: "{{ resource.attributes.control_plane_count | default(3) }}"
+          type: int
+          pattern: "[13579]"
+      spec: |
+        clusterName: {{ resource.slug }}
+        waldur:
+          resourceUuid: {{ resource.uuid }}
+          resourceName: {{ resource.name }}
+          plan: {{ resource.plan_name | default('') }}
+          provider: {{ resource.provider_name | default('') }}
+          customer: {{ resource.customer_name | default('') }}
+        lifecycle:
+          state: Active
+        kubernetesVersion: {{ params.config.kubernetes_version }}
+        topology: {{ params.config.topology }}
+        counts:
+          admin: {{ params.admin_count }}
+          loadBalancer: {{ params.load_balancer_count }}
+          controlPlane: {{ params.control_plane_count }}
+        datacenters:
+        {%- for dc in params.config.datacenters %}
+          - id: {{ dc.id }}
+            openstackInfrastructureUuid: {{ dc.vpc.tenant_uuid }}
+            nodeGroups:
+            {%- for g in dc.node_groups %}
+              - id: {{ g.id }}
+                type: {{ g.type }}
+                count: {{ g.node_count }}
+                flavor:
+                  name: {{ g.openstack_flavor.name }}
+                  uuid: {{ g.openstack_flavor.uuid }}
+                  vcpus: {{ g.openstack_flavor.vcpus }}
+                  ramMiB: {{ g.openstack_flavor.ram }}
+                disks:
+                  systemGiB: {{ g.disk_config.system_disk_size_gb }}
+                  dataGiB: {{ g.disk_config.data_disk_size_gb }}
+                  {%- if g.disk_config.get('virtual_san_disk_size_gb') %}
+                  storageGiB: {{ g.disk_config.virtual_san_disk_size_gb }}
+                  {%- endif %}
+            {%- endfor %}
+        {%- endfor %}
+        features:
+          longhorn: {{ params.config.install_longhorn | default(false) }}
+          loadBalancer: {{ params.load_balancer }}
+          {%- if params.ingress %}
+          ingress: {{ params.ingress }}
+          {%- endif %}
+      status:
+        ready_condition: Ready
+        failure_reasons: [Failed, ProvisioningFailed]
+        timeout_minutes: 180
+        metadata:
+          cluster_id: "{{ status.clusterId }}"
+        endpoints:
+          - name: Rancher
+            url: "{{ status.endpoints.rancher }}"
+      # Terminate decommissions (the composition's two-phase decommission): the
+      # adapter asks for Decommissioning and may delete the cluster only once
+      # status.decommission.confirmed is true, after the grace period and any operator
+      # confirmation; an admission policy refuses an earlier delete.
+      termination:
+        patch: |
+          spec:
+            lifecycle:
+              state: Decommissioning
+        delete_when: "{{ status.decommission.confirmed }}"
+        # "Held objects gain Delete one render after status.decommission.confirmed is
+        # written; if the XR is deleted before that render, they are orphaned"
+        # (the composition's decommission flow): wait a while after the grant.
+        delete_delay_minutes: 5
+        progress: >-
+          {{ (status.conditions | selectattr('type', 'equalto', 'LifecycleReady') | first).message }}
+        # No timeout_minutes: the grace period and the operator's confirmation can take
+        # days. Set one to err terminations still not confirmed after that long.
