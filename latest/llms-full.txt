@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-30T15:12:22.705216Z
+Generated: 2026-12-30T16:41:40.858872Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -37776,6 +37776,11 @@ Each model needs a usage-based component on the offering whose **Internal name**
 alias name, including case. A model without a component is not billed: Waldur logs a warning, and the
 offering page tells the provider. The same models are listed at
 `/api/marketplace-openstack-offering-pci-aliases/<offering UUID>/`.
+
+The virtual machine form lists the same aliases in a **GPU** column, whether or not
+`bill_flavor_gpus` is on. The column appears when at least one flavor of the VPC has an alias, after
+Waldur has next synchronized the flavors. An alias for another kind of PCI device, such as a network
+card, is listed there too. GPUs offered in another way, such as vGPUs, are not.
 
 GPUs are billed for as long as Nova keeps them assigned to a server:
 
@@ -75993,13 +75998,23 @@ field, refuse a proposal whose required fields are empty.
   setting, a supporting document's content must be the format its extension
   names: a DOCX renamed `.pdf` is refused even where both are accepted, and a
   `.doc` must be a Word document, not another Office compound file.
+- **Labels.** `labels` gives the call its own words for the fields: `name`,
+  `project_summary`, `description`, `science_fields`,
+  `supporting_documentation`, `contact_emails`, and `panel` for the panel
+  evaluating the proposal, each of at most 60 characters. Only the labels a
+  call set are reported; clients show their own, translated default for the
+  rest. An update changes only the labels it names, and a blank label returns
+  the field to the default. Labels may change at any time, proposals or not.
+  The call's exports, the proposal PDF, the mail about requested changes, the
+  submission messages and the panel events use them. Where a label repeats
+  another column of an export, the later column is numbered: `Proposal ID (2)`.
 - **Tightening is locked once the call has proposals.** A field cannot be made
   required, the minimum cannot be raised, and the accepted formats cannot
   narrow, while the call has proposals:
   drafts that were complete would stop being submittable without anyone
   telling their applicants. Loosening is always allowed. Duplicate the call to
   run a stricter round; duplication and call export and import both carry the
-  field configuration, minimum and formats included.
+  field configuration, minimum, formats and labels included.
 
 ### Review States
 
@@ -92123,6 +92138,10 @@ first paint, so the entry graph is kept deliberately small:
   `MatrixRoot` lazy-loads `MatrixProviders`, `MatrixCallHost` lazy-loads the
   call view, the `@/form` barrel lazy-loads `MonacoGroup`/`MarkdownGroup`, and
   the assistant registry lazy-loads the mermaid block.
+- `packages/proposals`, `marketplace`, `projects` and `infosystem` declare
+  `"sideEffects": ["**/*.scss"]`, so one import from a package's index brings in
+  only what it uses, not every module. A module in them must not do anything on
+  import except load its stylesheet.
 - `docker/nginx-tpl.conf` serves `assets/` as immutable for a year with
   build-time precompressed gzip; `index.html` is never cached.
 
@@ -98226,8 +98245,10 @@ branded loading screen as the root app, from the very first frame:
 Every app on the origin shares the cache (`waldur/boot-splash`) and the
 theme key, so the root app and its micro-apps brand each other's splash: a
 user who has opened one gets a branded splash in the others on first visit.
-A browser that has never loaded any of them shows the `defaultName` passed to
-the plugin, the Waldur colours and English text.
+A browser that has never loaded any of them starts with a neutral splash (no
+logo, name or brand colour) and takes the deployment's branding, with English
+text, once the configuration answers. If the app is ready first, the splash
+goes away unbranded.
 
 A micro-app that crashes before `AppShell` mounts keeps the splash, whose
 "Taking longer than usual" notice offers a reload after 8 seconds. Mount
@@ -113165,10 +113186,17 @@ every hour a machine holds it:
 
 ## GPUs
 
-A machine has GPUs when you create it with a GPU flavor. The virtual machine form shows how many GPUs
-each flavor has and, once you select one, what they add to the VPC's bill per hour:
+A machine has GPUs when you create it with a GPU flavor. If your VPC has such flavors, the virtual
+machine form has a **GPU** column with the number and model of GPUs in each flavor. Without the
+column, none of the flavors listed has a GPU that Waldur knows of.
+
+If the provider charges for the GPUs, selecting a flavor also shows what they add to the VPC's bill
+per hour:
 
 [Image: GPU flavors and the hourly GPU price on the virtual machine form]
+
+If a GPU flavor shows no hourly price, the provider does not charge for that GPU, or prices are hidden
+from you.
 
 GPU hours are the number of GPUs multiplied by the hours your machines hold them. One machine with
 two GPUs uses 48 GPU hours in a day, busy or idle.
@@ -174996,7 +175024,7 @@ waldur-cli openstack flavor list [OPTIONS]
 | Flag | Type | Description |
 | --- | --- | --- |
 | `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `cores` (integer), `cores__gte` (integer), `cores__lte` (integer), `disk` (integer), `disk__gte` (integer), `disk__lte` (integer), `name` (string), `name_exact` (string), `name_iregex` (string), `offering_uuid` (string), `ram` (integer), `ram__gte` (integer), `ram__lte` (integer), `settings` (string), `settings_uuid` (string), `tenant` (string), `tenant_uuid` (string). |
-| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: backend_id, cores, disk, display_name, name, ram, settings, url, uuid. |
+| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: backend_id, cores, disk, display_name, name, pci_aliases, ram, settings, url, uuid. |
 | `--order FIELDS` | string | Sort server-side (comma-separated, `-` prefix for descending). Valid: -cores, -disk, -ram, cores, disk, ram. |
 | `--jmespath EXPR` | string | Reshape the already-fetched result client-side (https://jmespath.org). |
 | `--limit N` | integer | Stop after this many items. |
