@@ -2149,6 +2149,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../customer-organization/openstack-billing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How VPCs and virtual machines are billed
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../customer-organization/credit-management/" class="md-nav__link">
         
   
@@ -2687,6 +2715,45 @@
     <span class="md-ellipsis">
       
         Switching between the two plans
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#billing-gpus-by-the-hour" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Billing GPUs by the hour
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Billing GPUs by the hour">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#turning-it-on-for-existing-vpcs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Turning it on for existing VPCs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#add-another-gpu-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Add another GPU model
       
     </span>
   </a>
@@ -28001,6 +28068,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#billing-gpus-by-the-hour" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Billing GPUs by the hour
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Billing GPUs by the hour">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#turning-it-on-for-existing-vpcs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Turning it on for existing VPCs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#add-another-gpu-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Add another GPU model
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#pausing-or-downscaling-resources-on-usage-limit" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -29137,6 +29243,92 @@ so a month with a switch reads as one reserved block next to the usage block.
 Switching back to a plan within the same month continues that plan's line rather
 than charging its fee a second time.</p>
 <p><a class="glightbox" data-type="image" data-width="100%" data-height="auto" href="../../img/plan-billing-mode-invoice.png" data-desc-position="bottom"><img alt="Invoice lines of a resource grouped by plan after a switch" src="../../img/plan-billing-mode-invoice.png"></a></p>
+<h2 id="billing-gpus-by-the-hour">Billing GPUs by the hour</h2>
+<p>An OpenStack Tenant offering can charge for the GPUs of its virtual machines by the hour, next to
+the cores, RAM and storage of the VPC. Waldur reads the GPU model and count from the
+<code>pci_passthrough:alias</code> property of each machine's flavor, for example <code>B200_180G:1</code>.</p>
+<p>Three things are needed. With any of them missing, customers are not charged for GPUs:</p>
+<ol>
+<li>
+<p><strong>A component for each GPU model.</strong> Open the offering's <strong>Edit</strong> → <strong>Accounting</strong> → <strong>Components</strong>
+   tab and click <strong>Add component</strong>. Set <strong>Internal name</strong> to the alias name exactly as in the flavor
+   (<code>B200_180G</code>, without the count), <strong>Accounting type</strong> to <strong>Usage-based</strong>, and <strong>Measured unit</strong> to
+   <code>GPU-hours</code>. The <strong>Display name</strong> is what customers see on price lists and invoices.</p>
+<p><a class="glightbox" data-type="image" data-width="100%" data-height="auto" href="../../img/openstack-gpu-component.png" data-desc-position="bottom"><img alt="Adding a usage-based component for a GPU model" src="../../img/openstack-gpu-component.png"></a></p>
+</li>
+<li>
+<p><strong>A price in each plan.</strong> On the <strong>Plans</strong> tab, open the plan's actions, choose <strong>Edit prices</strong>
+   and enter the price of one GPU for one hour.</p>
+<p><a class="glightbox" data-type="image" data-width="100%" data-height="auto" href="../../img/openstack-gpu-price.png" data-desc-position="bottom"><img alt="Entering the price of a GPU-hour" src="../../img/openstack-gpu-price.png"></a></p>
+</li>
+<li>
+<p><strong>The switch.</strong> Under <strong>Integration</strong> → <strong>Provisioning configuration</strong> → <strong>Billing</strong>, turn on
+   <strong>Bill GPUs by flavor</strong>.</p>
+<p><a class="glightbox" data-type="image" data-width="100%" data-height="auto" href="../../img/openstack-gpu-switch.png" data-desc-position="bottom"><img alt="Bill GPUs by flavor on the Billing tab" src="../../img/openstack-gpu-switch.png"></a></p>
+</li>
+</ol>
+<p>Set the price on <strong>every plan that VPCs are on</strong>, archived plans included: on a plan without it, the
+GPUs are free. While something is missing, <strong>Some GPUs are not charged for</strong> appears above the
+offering's plans and in its integration settings. It names each GPU model without a usage-based
+component, and the plans without a price. Hours used before the component exists are not charged later.</p>
+<p>GPUs are charged for as long as a machine holds them, also while it is stopped, whatever
+<strong>Bill stopped instances</strong> says. Customers stop the charge by deleting the machine, or when a
+shelved machine is offloaded.</p>
+<h3 id="turning-it-on-for-existing-vpcs">Turning it on for existing VPCs</h3>
+<p>The component and the switch apply to every VPC of the offering at once, and nothing has to be done
+on the VPCs themselves. The price is different: <strong>a new price on a plan that is already in use
+applies from the 1st of the next month</strong>. Until then the plan's GPU price is 0. The GPU hours are
+recorded, but they are not charged and do not show on the invoice. The offering's <strong>Pricing</strong> tab
+says <strong>No charge</strong> for them, followed by the new price and the day it starts.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Price added to the current plan</th>
+<th>VPC moved to a new plan</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GPUs charged from</td>
+<td>The 1st of the next month</td>
+<td>The day of the move</td>
+</tr>
+<tr>
+<td>Cores, RAM and storage</td>
+<td>Charged as before</td>
+<td>On a monthly limit-based plan, the full fee is charged <strong>under both plans</strong> in the month of the move</td>
+</tr>
+<tr>
+<td>Who acts</td>
+<td>Provider only</td>
+<td><strong>Change plan</strong> on each VPC</td>
+</tr>
+</tbody>
+</table>
+<p>Adding the price to the current plan is the better choice in most cases:</p>
+<ol>
+<li>Tell customers the price and the date first.</li>
+<li>Add the component, the price and the switch any day before the 1st.</li>
+<li>Until the 1st, compare the GPU hours on the <strong>Usage</strong> tab of a few VPCs with what you expect.</li>
+</ol>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>The <strong>Change plan</strong> dialog warns whoever makes the move about the second monthly fee. If GPUs
+have to be charged within the current month, agree with the customer how that fee is credited
+before the move.</p>
+</div>
+<h3 id="add-another-gpu-model">Add another GPU model</h3>
+<p>When you add flavors with a new GPU model, add a component and a price for it in the same way. On
+plans in use its price also starts on the 1st of the next month. The fee for cores, RAM and storage
+and the prices of the other models stay as they are, and nothing has to be done on the VPCs.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>A script that sets prices through the API (<code>update_prices</code>) has to send the prices of <strong>all</strong>
+components of the plan. A component left out of the request gets the price 0. <strong>Edit prices</strong>
+always sends all of them.</p>
+</div>
+<p>Customers can read <a href="../../customer-organization/openstack-billing/">How VPCs and virtual machines are billed</a>.</p>
 <h2 id="pausing-or-downscaling-resources-on-usage-limit">Pausing or downscaling resources on usage limit</h2>
 <p>For offerings with <strong>limit-based</strong> components, Waldur can automatically restrict a resource once its reported usage reaches the component's limit for the current accounting period — pausing or downscaling the resource until usage drops back below the limit. Use this when a limit should act as a hard ceiling on consumption, not only as a billing basis.</p>
 <h3 id="prerequisites">Prerequisites</h3>

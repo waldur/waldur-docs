@@ -2138,6 +2138,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../user-guide/customer-organization/openstack-billing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How VPCs and virtual machines are billed
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../user-guide/customer-organization/credit-management/" class="md-nav__link">
         
   
@@ -9056,6 +9084,17 @@
     <span class="md-ellipsis">
       
         Usage-based billing
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#gpu-billing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        GPU billing
       
     </span>
   </a>
@@ -27115,6 +27154,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#gpu-billing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        GPU billing
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -27292,6 +27342,7 @@ which ones work. Run it before you onboard a new cloud or after you upgrade one.
 <li><code>default_internal_network_mtu</code> — MTU applied to networks created in the tenant (68–9000).</li>
 <li><code>usage_poll_interval_minutes</code>, <code>billing_source</code>, <code>bill_inactive_instances</code> — how usage-based
   plans are polled and what they bill; see <a href="#usage-based-billing">Usage-based billing</a>.</li>
+<li><code>bill_flavor_gpus</code> — bill the GPUs of servers by the hour; see <a href="#gpu-billing">GPU billing</a>.</li>
 </ul>
 <h3 id="default-marketplace-categories">Default marketplace categories</h3>
 <p>Two of the three OpenStack offering types have a <strong>default category</strong> flag on a marketplace
@@ -27398,6 +27449,51 @@ out of a poll interval when the server was <code>SHUTOFF</code>, <code>SUSPENDED
 </ul>
 <p>Say in the plan description whether stopped servers are billed, so that customers know before
 they order.</p>
+<h3 id="gpu-billing">GPU billing</h3>
+<p>Turn on <code>bill_flavor_gpus</code> (<strong>Bill GPUs by flavor</strong> on the offering's Billing tab; off by default)
+to bill passthrough GPUs by the hour. It works under limit-based and usage-based plans alike.</p>
+<p>At every poll Waldur reads the <code>pci_passthrough:alias</code> extra spec of each server's flavor, adds up
+the GPUs of each model in the tenant, and bills that number multiplied by the hours since the
+previous poll. A flavor with <code>B200_180G:2</code> counts as two GPUs of the model <code>B200_180G</code>:</p>
+<div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1</span></pre></div></td><td class="code"><div><pre><span></span><code>openstack<span class="w"> </span>flavor<span class="w"> </span><span class="nb">set</span><span class="w"> </span>gpu.b200.2<span class="w"> </span>--property<span class="w"> </span><span class="s2">"pci_passthrough:alias"</span><span class="o">=</span><span class="s2">"B200_180G:2"</span>
+</code></pre></div></td></tr></tbody></table></div>
+<p>Each model needs a usage-based component on the offering whose <strong>Internal name</strong> is exactly the
+alias name, including case. A model without a component is not billed: Waldur logs a warning, and the
+offering page tells the provider. The same models are listed at
+<code>/api/marketplace-openstack-offering-pci-aliases/&lt;offering UUID&gt;/</code>.</p>
+<p>GPUs are billed for as long as Nova keeps them assigned to a server:</p>
+<table>
+<thead>
+<tr>
+<th>Server</th>
+<th>GPUs billed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Running, paused, stopped, suspended, or shelved but not yet offloaded</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Shelved and offloaded</td>
+<td>No, from the first full poll interval after offloading</td>
+</tr>
+<tr>
+<td>Never started because no host had a free GPU</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Deleted</td>
+<td>No</td>
+</tr>
+</tbody>
+</table>
+<p><code>bill_inactive_instances</code> does not change this: a stopped server still holds its GPUs, and nobody
+else can use them.</p>
+<p>Each poll also records how the GPU hours it added divide between the servers. Customers see this on
+the invoice, and the API lists it at <code>/api/marketplace-openstack-server-usages/</code>.</p>
+<p>For the steps, and for what happens to tenants that exist already, see
+<a href="../../../user-guide/service-provider-organization/adding-an-offering/#billing-gpus-by-the-hour">Billing GPUs by the hour</a>.</p>
 <h2 id="organization-specific-external-networks">Organization-specific external networks</h2>
 <p>A specific external network can be assigned to all OpenStack tenants created by a given
 organization on a given provider. When a tenant is created, Waldur resolves the external
