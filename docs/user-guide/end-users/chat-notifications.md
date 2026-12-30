@@ -6,7 +6,7 @@ requires:
 
 # Chat notifications
 
-Waldur lets you know about new chat messages in three ways:
+Waldur lets you know about new chat messages in these ways:
 
 - in Waldur itself, while you have it open: a pop-up when someone mentions
   you (in a room set to **All messages**, also for every new message and when
@@ -14,6 +14,8 @@ Waldur lets you know about new chat messages in three ways:
   tab's title;
 - desktop notifications from your browser, while Waldur is open in a
   background tab or a minimised window;
+- if your Waldur has them switched on, desktop notifications for mentions
+  and new team chats even when no Waldur tab is open;
 - email, for mentions you have not read within an hour. Chat email is off
   until you turn it on.
 
@@ -24,10 +26,11 @@ choose **Notifications**, and pick one:
 
 - **All messages**: every new message in the room, and when someone starts a
   call.
-- **Mentions only**: when someone mentions you or replies to you, or a room
-  admin notifies everyone in the room.
+- **Mentions only**: when someone mentions you or replies to you, asks you to
+  join a call, or a room admin notifies everyone in the room.
 - **Mute**: nothing from this room. A muted room never shows a pop-up or a
-  desktop notification, and never appears in chat email.
+  desktop notification, not even with Waldur closed, and never appears in
+  chat email.
 
 Room admins notify everyone by typing **@room**. The mention list also offers
 it when you type **@everyone**, **@channel** or **@here**; all of them reach
@@ -54,6 +57,8 @@ beside the conversation filter at the top of the room list, or open a room's ⋮
 menu and choose **Notifications → Notification settings**. The **Notification
 settings** link at the bottom of every chat email opens it too.
 
+![The Notification settings dialog](../img/chat-notification-settings.png)
+
 - **Pause**: pauses chat email, pop-ups and desktop notifications together
   (see [Pausing](#pausing)).
 - **Desktop notifications** (this browser): turn them on, and choose whether
@@ -72,6 +77,36 @@ While Waldur is open, a pop-up shows a one-line preview of the message; for an
 attachment it says **sent a file**. Previews are hidden while you share your
 screen in a call, so a message does not appear in front of the people watching.
 
+## Calls
+
+While a call is running in a room, pop-ups from that room have a **Join call**
+button beside **Open chat**. It takes you straight into the call, whichever
+room you have open. If you are already in a call, or the call has ended, there
+is only **Open chat**.
+
+When a call starts, only people who set the room to **All messages** are told.
+To bring in others, ask them from the call:
+
+1. In the call, click **Ask to join** in the call's control bar. While you are
+   alone in the call, **Ask someone to join** above the bar opens the same
+   list.
+2. Tick the people you want. The list shows everyone in the room who is not in
+   the call; from eight people it has a search box.
+3. Click **Ask**.
+
+Waldur posts one message in the room that mentions them, such as **@Bob Tamm,
+join the call**. It reaches them as any other mention does, so also in a room
+set to **Mentions only**, but not if they muted the room.
+
+People you asked show as **Asked** until you leave the call, so you don't
+notify them twice. Once someone has joined and left again, you can ask them
+again.
+
+Room admins can also click **Notify everyone**, which sends **@room**. If some
+people were asked already or are in the call, the button says **Notify the
+rest** and leaves them out. If that would notify five or more people, Waldur
+asks you to confirm first.
+
 ## Desktop notifications
 
 Your browser can show a desktop notification when someone mentions you, or
@@ -79,8 +114,10 @@ writes or starts a call in a room set to **All messages**, while Waldur is in
 the background:
 open, but only in background tabs or minimised windows. A Waldur window that
 is still on screen counts as in view, even while you work in another window.
-With every Waldur tab closed, there are no desktop notifications; chat email
-covers that case.
+With every Waldur tab closed, you get desktop notifications only for
+mentions and new team chats, and only if your Waldur has that switched on (see
+[With Waldur closed](#with-waldur-closed)); otherwise chat email covers that
+case.
 
 ### Turning them on
 
@@ -116,8 +153,9 @@ where:
 
 ### What a notification shows
 
-A desktop notification names the sender and the project, for example **Alice
-Smith mentioned you**, but not what they wrote. When several mentions or
+A desktop notification names the sender, for example **Alice Smith mentioned
+you**, with the name of your Waldur as its text, but not what they wrote or
+the project. When several mentions or
 messages are waiting in one room, the title gives only their number, such as
 **3 mentions** or **3 new messages**, without a name. A call start reads
 **Alice Smith started a call**, in a pop-up too; it has no message text to
@@ -127,7 +165,8 @@ To include the message text, turn on **Show message text in desktop
 notifications** under **Desktop notifications** in
 [Notification settings](#notification-settings). It is off by default and
 applies only to you, in this browser: someone else signing in on the same
-browser has their own setting.
+browser has their own setting. It applies only while Waldur is open: a
+notification that arrives with Waldur closed never has the text.
 
 Message text is never shown while you share your screen in a call. When you
 start sharing, Waldur also closes the notifications that show text.
@@ -136,6 +175,54 @@ You get one notification per room, even with Waldur open in several tabs: a
 later message in the same room replaces it. Clicking it opens the room in
 Waldur. It closes by itself when you read the room, when the message is
 deleted, or when you mute the room.
+
+### With Waldur closed
+
+If the operator of your Waldur has switched this on, and you allowed desktop
+notifications in your browser, Waldur also reaches you when no Waldur tab is
+open:
+
+- someone mentions you or replies to you: **Alice Smith mentioned you**;
+- a room admin notifies everyone in the room: **Alice Smith notified
+  everyone**, shown without a sound;
+- a project role adds you to a team chat that already exists: **You were
+  added to a team chat**.
+
+Other messages never reach you this way, not even in a room set to **All
+messages**.
+
+The notification says who and what, with the name of your Waldur as its
+text. It never shows the message text or the project name, since it can show
+on a lock screen. Clicking it opens the project's chat in Waldur.
+
+It arrives about 10 to 15 seconds after the message. If you read the message
+in an open Waldur tab within that time, it doesn't come at all.
+
+The switch is **Also when Waldur is closed** under **Desktop notifications**
+in [Notification settings](#notification-settings). It applies only to you, in
+this browser, and is on once you allow notifications. Its help line
+says what it does: **Sent through your browser maker's push service. Shows
+who wrote, never what.** Turning it off, signing out of Waldur, or blocking
+notifications in the browser stops these notifications in that browser.
+
+![Desktop notifications in Notification settings, with Also when Waldur is closed switched on](../img/chat-notifications-when-closed.png)
+
+Where it works:
+
+- **Chrome, Edge and Firefox on a computer**, while the browser runs, even
+  with no Waldur tab. A notification sent while the browser is closed waits
+  until you start it again, for up to an hour for a mention.
+- **Android**, even with the browser closed.
+- **Safari on a Mac.**
+- **iPhone and iPad**: nothing. Safari there only delivers these to a web page
+  added to the Home Screen, which Waldur doesn't support. Use
+  [chat email](#chat-email) instead.
+
+Whether a notification plays a sound is your operating system's setting for
+the browser, not Waldur's. On a Mac, for example: **System Settings →
+Notifications → Google Chrome → Play sound for notifications**. If no
+notifications appear, check the browser's notification settings in your
+operating system, and Focus or Do Not Disturb.
 
 ## Chat email
 
@@ -203,10 +290,10 @@ Under **Pause** in [Notification settings](#notification-settings), choose
 in your computer's time zone) or **1 week**. A pause lasts at most 7 days.
 
 While paused, you get no chat email, and Waldur shows no chat pop-ups or
-desktop notifications. The unread count in the browser tab's title still
-updates. The dialog shows **Paused until** and the end time, and the bell
-beside the conversation filter is crossed out; click **Resume** to end the
-pause early.
+desktop notifications, with Waldur open or closed. The unread count in the
+browser tab's title still updates. The dialog shows **Paused until** and the
+end time, and the bell beside the conversation filter is crossed out; click
+**Resume** to end the pause early.
 
 Mentions wait while you are paused. When the pause ends, the mentions you
 still have not read, and the chats you were added to meanwhile, go out in your
