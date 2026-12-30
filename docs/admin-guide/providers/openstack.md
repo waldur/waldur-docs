@@ -190,6 +190,11 @@ alias name, including case. A model without a component is not billed: Waldur lo
 offering page tells the provider. The same models are listed at
 `/api/marketplace-openstack-offering-pci-aliases/<offering UUID>/`.
 
+The virtual machine form lists the same aliases in a **GPU** column, whether or not
+`bill_flavor_gpus` is on. The column appears when at least one flavor of the VPC has an alias, after
+Waldur has next synchronized the flavors. An alias for another kind of PCI device, such as a network
+card, is listed there too. GPUs offered in another way, such as vGPUs, are not.
+
 GPUs are billed for as long as Nova keeps them assigned to a server:
 
 | Server | GPUs billed |
