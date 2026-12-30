@@ -1188,8 +1188,9 @@ room admin, and when a project role adds them to a room that already exists.
 Plain messages are never pushed. Waldur sends these through Web Push, the
 browser makers' push services, which deliver them to the browser.
 
-The switch is the Constance setting `OS_NOTIFICATIONS_ENABLED`, in the
-**Notifications** group, off by default:
+The switch is the Constance setting `PUSH_NOTIFICATIONS_ENABLED`, off by
+default. In homeport it is **Push notifications enabled** under
+**Administration → User interface → Branding**, on the **Notifications** tab:
 
 > Let people get OS notifications from Waldur on their computer or phone when
 > no Waldur tab is open, for example when someone mentions them in a project
