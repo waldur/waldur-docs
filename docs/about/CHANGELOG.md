@@ -1,5 +1,54 @@
 # Changelog
 
+## 8.1.5-rc.18 - 2026-12-30
+
+### Highlights
+
+OpenStack providers can now bill GPUs by usage, based on the flavor of each virtual machine. Chat notifications reach users through their operating system even when Waldur is closed. Call managers can edit notification rules directly in the Call designer and set richer rules on form questions, while providers can fill in and approve their contributions without leaving the provider call desk.
+
+### What's New
+
+- **GPU billing for OpenStack**: Providers can turn on "Bill GPUs by flavor" in an offering's billing settings to charge for GPUs based on usage, with GPU price notices shown when deploying a virtual machine.
+- **Notifications while Waldur is closed**: Chat notifications can now be pushed to the operating system when Waldur is not open in the browser.
+- **Notification rules in the Call designer**: Call managers can edit a call's notification rules in the Call designer, and a call's other emails can be previewed by the event that triggers them.
+- **Smarter form questions**: Call form questions can be made required depending on another answer, limited in text length, or restricted to whole numbers. The Call designer preview lets you try the answer that makes a question required.
+- **Custom labels in calls**: A call can set its own labels for the Project details fields and for its panel.
+- **Contributions in the provider call desk**: Providers can fill in the form and approve contributions in the call desk, with the same table, statuses, details and actions as in the portal.
+
+### Improvements
+
+- **Consistent proposal information**: Proposal states, durations, science fields and labels now match across the portal, Expert workspace and provider call desk. The call desk also shows the same workflow tracker as the portal.
+- **Form answers**: Answers are shown in full, limited to the questions whose conditions apply, and appear the same way in the Expert workspace as in the portal.
+- **Expert profiles**: Expertise and publications are now managed through the same lists and dialogs in the portal and the Expert workspace.
+- **Clearer workflow decisions**: The reject and complete step dialogs now state that a rejection or negative outcome stops the proposal rather than sending it back a step.
+- **Step notification rules**: The rules table now shows which proposal roles are notified.
+- **OpenPortal usage reports**: Usage is now shown in the unit of its report, including for reports stored before units were introduced. This comes with a move to OpenPortal 0.95.
+- **Provider approval checks**: Required options and comparison rules are now checked when a provider approves an options change.
+- **Faster loading**: AI assistant components and shared package code are now loaded only when needed.
+- **Interface polish**: Rancher template forms and Arrow link tables have a cleaner layout, micro-apps have consistent empty states, loading spinners and focus outlines, and offering cards without an image no longer show the Waldur logo.
+- **Smaller refinements**: The end date request dialog shows the accepted date format, the loading screen is branded from the first visit, and Call template has moved to the Templates section of the Call designer.
+- **Site agent plugins**: The plugin catalogue has been refreshed for the Kubernetes custom resource plugin.
+
+### Bug Fixes
+
+- Text typed into a workflow step's form is no longer lost while its answers are being saved.
+- Optional questions with repeated rows can now be left empty.
+- Locked fields no longer block applicants from submitting requested changes to a proposal.
+- Opening a plan's description or price calculator no longer closes the form underneath.
+- Prices of prepaid components are now hidden when prices are set to be hidden.
+- HTML text options are now displayed instead of causing a crash.
+- Removing selected affiliations from the reviewer profile now works.
+- Push notification endpoints are kept out of Sentry breadcrumbs, the deployment title is now escaped in the page HTML, and the `tar` and `minimatch` dependencies have been updated to versions without known vulnerabilities.
+- Secrets for the UVK Everypay sidecar and related pod scheduling have been fixed in the Helm chart.
+
+### Core Component Activity
+
+- **Waldur Mastermind**: [9 commits](https://github.com/waldur/waldur-mastermind/compare/8.1.5-rc.17...8.1.5-rc.18) - usage-based GPU billing, OS push notifications, call labels and email previews, OpenPortal report units
+- **Waldur Homeport**: [73 commits](https://github.com/waldur/waldur-homeport/compare/8.1.5-rc.17...8.1.5-rc.18) - Call designer notification rules, form question rules, provider call desk contributions, components shared between the portal and micro-apps
+- **Waldur Helm**: [1 commit](https://github.com/waldur/waldur-helm/compare/8.1.5-rc.17...8.1.5-rc.18) - UVK Everypay sidecar secrets and pod scheduling fix
+
+---
+
 ## 8.1.5-rc.17 - 2026-12-29
 
 ### Highlights
