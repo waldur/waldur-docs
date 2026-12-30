@@ -25,10 +25,17 @@ every hour a machine holds it:
 
 ## GPUs
 
-A machine has GPUs when you create it with a GPU flavor. The virtual machine form shows how many GPUs
-each flavor has and, once you select one, what they add to the VPC's bill per hour:
+A machine has GPUs when you create it with a GPU flavor. If your VPC has such flavors, the virtual
+machine form has a **GPU** column with the number and model of GPUs in each flavor. Without the
+column, none of the flavors listed has a GPU that Waldur knows of.
+
+If the provider charges for the GPUs, selecting a flavor also shows what they add to the VPC's bill
+per hour:
 
 ![GPU flavors and the hourly GPU price on the virtual machine form](../img/openstack-gpu-vm-form.png)
+
+If a GPU flavor shows no hourly price, the provider does not charge for that GPU, or prices are hidden
+from you.
 
 GPU hours are the number of GPUs multiplied by the hours your machines hold them. One machine with
 two GPUs uses 48 GPU hours in a day, busy or idle.
