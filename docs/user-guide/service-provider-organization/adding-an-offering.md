@@ -418,6 +418,78 @@ than charging its fee a second time.
 
 ![Invoice lines of a resource grouped by plan after a switch](../img/plan-billing-mode-invoice.png)
 
+## Billing GPUs by the hour
+
+An OpenStack Tenant offering can charge for the GPUs of its virtual machines by the hour, next to
+the cores, RAM and storage of the VPC. Waldur reads the GPU model and count from the
+`pci_passthrough:alias` property of each machine's flavor, for example `B200_180G:1`.
+
+Three things are needed. With any of them missing, customers are not charged for GPUs:
+
+1. **A component for each GPU model.** Open the offering's **Edit** → **Accounting** → **Components**
+   tab and click **Add component**. Set **Internal name** to the alias name exactly as in the flavor
+   (`B200_180G`, without the count), **Accounting type** to **Usage-based**, and **Measured unit** to
+   `GPU-hours`. The **Display name** is what customers see on price lists and invoices.
+
+    ![Adding a usage-based component for a GPU model](../img/openstack-gpu-component.png)
+
+2. **A price in each plan.** On the **Plans** tab, open the plan's actions, choose **Edit prices**
+   and enter the price of one GPU for one hour.
+
+    ![Entering the price of a GPU-hour](../img/openstack-gpu-price.png)
+
+3. **The switch.** Under **Integration** → **Provisioning configuration** → **Billing**, turn on
+   **Bill GPUs by flavor**.
+
+    ![Bill GPUs by flavor on the Billing tab](../img/openstack-gpu-switch.png)
+
+Set the price on **every plan that VPCs are on**, archived plans included: on a plan without it, the
+GPUs are free. While something is missing, **Some GPUs are not charged for** appears above the
+offering's plans and in its integration settings. It names each GPU model without a usage-based
+component, and the plans without a price. Hours used before the component exists are not charged later.
+
+GPUs are charged for as long as a machine holds them, also while it is stopped, whatever
+**Bill stopped instances** says. Customers stop the charge by deleting the machine, or when a
+shelved machine is offloaded.
+
+### Turning it on for existing VPCs
+
+The component and the switch apply to every VPC of the offering at once, and nothing has to be done
+on the VPCs themselves. The price is different: **a new price on a plan that is already in use
+applies from the 1st of the next month**. Until then the plan's GPU price is 0. The GPU hours are
+recorded, but they are not charged and do not show on the invoice. The offering's **Pricing** tab
+says **No charge** for them, followed by the new price and the day it starts.
+
+| | Price added to the current plan | VPC moved to a new plan |
+|---|---|---|
+| GPUs charged from | The 1st of the next month | The day of the move |
+| Cores, RAM and storage | Charged as before | On a monthly limit-based plan, the full fee is charged **under both plans** in the month of the move |
+| Who acts | Provider only | **Change plan** on each VPC |
+
+Adding the price to the current plan is the better choice in most cases:
+
+1. Tell customers the price and the date first.
+2. Add the component, the price and the switch any day before the 1st.
+3. Until the 1st, compare the GPU hours on the **Usage** tab of a few VPCs with what you expect.
+
+!!! warning
+    The **Change plan** dialog warns whoever makes the move about the second monthly fee. If GPUs
+    have to be charged within the current month, agree with the customer how that fee is credited
+    before the move.
+
+### Add another GPU model
+
+When you add flavors with a new GPU model, add a component and a price for it in the same way. On
+plans in use its price also starts on the 1st of the next month. The fee for cores, RAM and storage
+and the prices of the other models stay as they are, and nothing has to be done on the VPCs.
+
+!!! warning
+    A script that sets prices through the API (`update_prices`) has to send the prices of **all**
+    components of the plan. A component left out of the request gets the price 0. **Edit prices**
+    always sends all of them.
+
+Customers can read [How VPCs and virtual machines are billed](../customer-organization/openstack-billing.md).
+
 ## Pausing or downscaling resources on usage limit
 
 For offerings with **limit-based** components, Waldur can automatically restrict a resource once its reported usage reaches the component's limit for the current accounting period — pausing or downscaling the resource until usage drops back below the limit. Use this when a limit should act as a hard ceiling on consumption, not only as a billing basis.
