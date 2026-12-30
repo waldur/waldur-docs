@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-30T03:04:11.586250Z
+Generated: 2026-12-30T07:19:39.719546Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -14561,6 +14561,12 @@ Common footer in html format for all emails.
 
 Show each user, in their list of notifications, the mail sent to their address before it was recorded against their account: only mail sent since they took the address, while no other account has it, and never sensitive mail or mail that carried a secret. Mail sent to a wrong address can then be read by whoever holds that address. It trusts the addresses accounts hold, including those set by identity providers or staff without proof that the user owns the mailbox: turn it on only where every source of addresses verifies them. Turning it off deletes what users have marked as read of that mail.
 
+#### OS_NOTIFICATIONS_ENABLED
+
+**Type:** bool
+
+Let people get OS notifications from Waldur on their computer or phone when no Waldur tab is open, for example when someone mentions them in a project chat. Waldur sends them through the browser makers' push services, so the server needs outbound HTTPS to fcm.googleapis.com, updates.push.services.mozilla.com, web.push.apple.com and *.notify.windows.com. Notifications carry the sender's name and the site name, never message text.
+
 #### MAINTENANCE_ANNOUNCEMENT_NOTIFY_BEFORE_MINUTES
 
 **Type:** int
@@ -25658,6 +25664,7 @@ td:nth-child(4) {
 | `delete-stale-event-subscriptions` | `waldur_core.logging.delete_stale_event_subscriptions` | 1 day | No description available |
 | `delete-stale-user-revisions` | `waldur_core.delete_stale_user_revisions` | Cron: `0 3 * * * (m/h/dM/MY/d)` | Prune reversion history for users.<br><br>Every audited change to a user opens a revision, and federated deployments<br>sync users on every login, so core.User is the fastest-growing versioned<br>table. USER_REVISION_KEEP_MINIMUM guarantees each user keeps a usable trail<br>however old it is: without it, a quiet account would eventually lose its<br>history entirely.<br><br>Note that a revision is deleted whole, taking every version it holds with<br>it. Revisions written by the per-user signal handler hold exactly one user,<br>but an admin bulk action writes one revision covering all users it touched -<br>those are pruned together, which is fine as they share an age. |
 | `expire-feedback-requests` | `waldur_mastermind.feedback.expire_requests` | 1 hour | No description available |
+| `expire-os-notification-subscriptions` | `waldur_core.os_notifications.expire_subscriptions` | Cron: `30 4 * * * (m/h/dM/MY/d)` | Delete push subscriptions no browser has renewed for 60 days.<br><br>Homeport renews its subscription on every app load, so one unseen this long<br>belongs to a browser that is gone. A successful send does not count as being<br>seen: a push service accepts a push whether or not the browser ever<br>collects it. |
 | `expire-stale-verifications` | `waldur_core.onboarding.expire_stale_verifications` | 1 hour | This task runs hourly to check for verifications that have passed their<br>expiration date while still in PENDING or ESCALATED status. |
 | `expired-reviews-should-be-cancelled` | `waldur_mastermind.proposal.expired_reviews_should_be_cancelled` | 1 hour | Cancel reviews past their deadline (``Review.review_end_date``): the<br>deadline of the step they contribute to, else the round's review<br>duration. One reopened for its reviewer stays open past its date: it was<br>submitted, and cancelling it would lose that. |
 | `infosystem-check-dr-gate-timeouts` | `waldur_mastermind.infosystem.check_dr_gate_timeouts` | 5 minutes | Fail each recovery that waited at a gate past the gate's timeout,<br>with reason input-timeout. |
@@ -116815,7 +116822,7 @@ they mark it, has not been checked yet.
 
 # Chat notifications
 
-Waldur lets you know about new chat messages in three ways:
+Waldur lets you know about new chat messages in these ways:
 
 - in Waldur itself, while you have it open: a pop-up when someone mentions
   you (in a room set to **All messages**, also for every new message and when
@@ -116823,6 +116830,8 @@ Waldur lets you know about new chat messages in three ways:
   tab's title;
 - desktop notifications from your browser, while Waldur is open in a
   background tab or a minimised window;
+- if your Waldur has them switched on, desktop notifications for mentions
+  and new team chats even when no Waldur tab is open;
 - email, for mentions you have not read within an hour. Chat email is off
   until you turn it on.
 
@@ -116833,10 +116842,11 @@ choose **Notifications**, and pick one:
 
 - **All messages**: every new message in the room, and when someone starts a
   call.
-- **Mentions only**: when someone mentions you or replies to you, or a room
-  admin notifies everyone in the room.
+- **Mentions only**: when someone mentions you or replies to you, asks you to
+  join a call, or a room admin notifies everyone in the room.
 - **Mute**: nothing from this room. A muted room never shows a pop-up or a
-  desktop notification, and never appears in chat email.
+  desktop notification, not even with Waldur closed, and never appears in
+  chat email.
 
 Room admins notify everyone by typing **@room**. The mention list also offers
 it when you type **@everyone**, **@channel** or **@here**; all of them reach
@@ -116863,6 +116873,8 @@ beside the conversation filter at the top of the room list, or open a room's ⋮
 menu and choose **Notifications → Notification settings**. The **Notification
 settings** link at the bottom of every chat email opens it too.
 
+[Image: The Notification settings dialog]
+
 - **Pause**: pauses chat email, pop-ups and desktop notifications together
   (see [Pausing](#pausing)).
 - **Desktop notifications** (this browser): turn them on, and choose whether
@@ -116881,6 +116893,36 @@ While Waldur is open, a pop-up shows a one-line preview of the message; for an
 attachment it says **sent a file**. Previews are hidden while you share your
 screen in a call, so a message does not appear in front of the people watching.
 
+## Calls
+
+While a call is running in a room, pop-ups from that room have a **Join call**
+button beside **Open chat**. It takes you straight into the call, whichever
+room you have open. If you are already in a call, or the call has ended, there
+is only **Open chat**.
+
+When a call starts, only people who set the room to **All messages** are told.
+To bring in others, ask them from the call:
+
+1. In the call, click **Ask to join** in the call's control bar. While you are
+   alone in the call, **Ask someone to join** above the bar opens the same
+   list.
+2. Tick the people you want. The list shows everyone in the room who is not in
+   the call; from eight people it has a search box.
+3. Click **Ask**.
+
+Waldur posts one message in the room that mentions them, such as **@Bob Tamm,
+join the call**. It reaches them as any other mention does, so also in a room
+set to **Mentions only**, but not if they muted the room.
+
+People you asked show as **Asked** until you leave the call, so you don't
+notify them twice. Once someone has joined and left again, you can ask them
+again.
+
+Room admins can also click **Notify everyone**, which sends **@room**. If some
+people were asked already or are in the call, the button says **Notify the
+rest** and leaves them out. If that would notify five or more people, Waldur
+asks you to confirm first.
+
 ## Desktop notifications
 
 Your browser can show a desktop notification when someone mentions you, or
@@ -116888,8 +116930,10 @@ writes or starts a call in a room set to **All messages**, while Waldur is in
 the background:
 open, but only in background tabs or minimised windows. A Waldur window that
 is still on screen counts as in view, even while you work in another window.
-With every Waldur tab closed, there are no desktop notifications; chat email
-covers that case.
+With every Waldur tab closed, you get desktop notifications only for
+mentions and new team chats, and only if your Waldur has that switched on (see
+[With Waldur closed](#with-waldur-closed)); otherwise chat email covers that
+case.
 
 ### Turning them on
 
@@ -116925,8 +116969,9 @@ where:
 
 ### What a notification shows
 
-A desktop notification names the sender and the project, for example **Alice
-Smith mentioned you**, but not what they wrote. When several mentions or
+A desktop notification names the sender, for example **Alice Smith mentioned
+you**, with the name of your Waldur as its text, but not what they wrote or
+the project. When several mentions or
 messages are waiting in one room, the title gives only their number, such as
 **3 mentions** or **3 new messages**, without a name. A call start reads
 **Alice Smith started a call**, in a pop-up too; it has no message text to
@@ -116936,7 +116981,8 @@ To include the message text, turn on **Show message text in desktop
 notifications** under **Desktop notifications** in
 [Notification settings](#notification-settings). It is off by default and
 applies only to you, in this browser: someone else signing in on the same
-browser has their own setting.
+browser has their own setting. It applies only while Waldur is open: a
+notification that arrives with Waldur closed never has the text.
 
 Message text is never shown while you share your screen in a call. When you
 start sharing, Waldur also closes the notifications that show text.
@@ -116945,6 +116991,54 @@ You get one notification per room, even with Waldur open in several tabs: a
 later message in the same room replaces it. Clicking it opens the room in
 Waldur. It closes by itself when you read the room, when the message is
 deleted, or when you mute the room.
+
+### With Waldur closed
+
+If the operator of your Waldur has switched this on, and you allowed desktop
+notifications in your browser, Waldur also reaches you when no Waldur tab is
+open:
+
+- someone mentions you or replies to you: **Alice Smith mentioned you**;
+- a room admin notifies everyone in the room: **Alice Smith notified
+  everyone**, shown without a sound;
+- a project role adds you to a team chat that already exists: **You were
+  added to a team chat**.
+
+Other messages never reach you this way, not even in a room set to **All
+messages**.
+
+The notification says who and what, with the name of your Waldur as its
+text. It never shows the message text or the project name, since it can show
+on a lock screen. Clicking it opens the project's chat in Waldur.
+
+It arrives about 10 to 15 seconds after the message. If you read the message
+in an open Waldur tab within that time, it doesn't come at all.
+
+The switch is **Also when Waldur is closed** under **Desktop notifications**
+in [Notification settings](#notification-settings). It applies only to you, in
+this browser, and is on once you allow notifications. Its help line
+says what it does: **Sent through your browser maker's push service. Shows
+who wrote, never what.** Turning it off, signing out of Waldur, or blocking
+notifications in the browser stops these notifications in that browser.
+
+[Image: Desktop notifications in Notification settings, with Also when Waldur is closed switched on]
+
+Where it works:
+
+- **Chrome, Edge and Firefox on a computer**, while the browser runs, even
+  with no Waldur tab. A notification sent while the browser is closed waits
+  until you start it again, for up to an hour for a mention.
+- **Android**, even with the browser closed.
+- **Safari on a Mac.**
+- **iPhone and iPad**: nothing. Safari there only delivers these to a web page
+  added to the Home Screen, which Waldur doesn't support. Use
+  [chat email](#chat-email) instead.
+
+Whether a notification plays a sound is your operating system's setting for
+the browser, not Waldur's. On a Mac, for example: **System Settings →
+Notifications → Google Chrome → Play sound for notifications**. If no
+notifications appear, check the browser's notification settings in your
+operating system, and Focus or Do Not Disturb.
 
 ## Chat email
 
@@ -117012,10 +117106,10 @@ Under **Pause** in [Notification settings](#notification-settings), choose
 in your computer's time zone) or **1 week**. A pause lasts at most 7 days.
 
 While paused, you get no chat email, and Waldur shows no chat pop-ups or
-desktop notifications. The unread count in the browser tab's title still
-updates. The dialog shows **Paused until** and the end time, and the bell
-beside the conversation filter is crossed out; click **Resume** to end the
-pause early.
+desktop notifications, with Waldur open or closed. The unread count in the
+browser tab's title still updates. The dialog shows **Paused until** and the
+end time, and the bell beside the conversation filter is crossed out; click
+**Resume** to end the pause early.
 
 Mentions wait while you are paused. When the pause ends, the mentions you
 still have not read, and the chats you were added to meanwhile, go out in your
@@ -134826,8 +134920,9 @@ details, including how the bot decides which backup it may write into.
 ## Chat email and desktop notifications
 
 Members can get chat email about mentions they have not read, and desktop
-notifications from their browser while Waldur is in the background. What
-members see and choose is described in the end-user guide's
+notifications from their browser while Waldur is in the background, or, once
+you switch on OS notifications, while no Waldur tab is open. What members see
+and choose is described in the end-user guide's
 [Chat notifications](../user-guide/end-users/chat-notifications.md).
 
 ### Switching chat notifications on
@@ -134967,6 +135062,77 @@ that file either, or browsers keep an old worker. A new worker takes over open
 tabs as soon as it is installed, so a deploy needs no tab to be closed. The
 homeport image's Content-Security-Policy allows it, as its `worker-src` lists
 `'self'`; a policy of your own must do the same.
+
+### OS notifications with Waldur closed
+
+With OS notifications on, a member who allowed desktop notifications also gets
+one when no Waldur tab is open: for a mention or reply, for an `@room` from a
+room admin, and when a project role adds them to a room that already exists.
+Plain messages are never pushed. Waldur sends these through Web Push, the
+browser makers' push services, which deliver them to the browser.
+
+The switch is the Constance setting `OS_NOTIFICATIONS_ENABLED`, in the
+**Notifications** group, off by default:
+
+> Let people get OS notifications from Waldur on their computer or phone when
+> no Waldur tab is open, for example when someone mentions them in a project
+> chat. Waldur sends them through the browser makers' push services, so the
+> server needs outbound HTTPS to fcm.googleapis.com,
+> updates.push.services.mozilla.com, web.push.apple.com and
+> \*.notify.windows.com. Notifications carry the sender's name and the site
+> name, never message text.
+
+Mastermind's Celery workers send the pushes, so they need outbound HTTPS (443)
+to:
+
+- `fcm.googleapis.com` (Chrome, and Edge on Android);
+- `updates.push.services.mozilla.com` (Firefox);
+- `web.push.apple.com` (Safari);
+- `*.notify.windows.com` (Edge on Windows).
+
+Without that egress, leave the switch off; nothing else changes. While it is
+off, homeport hides the option, no subscription is accepted and nothing is
+sent. Turning it off later keeps the subscriptions browsers already made, so
+turning it back on doesn't make everyone allow notifications again.
+
+Nothing needs packaging. Mastermind generates the VAPID key, which signs the
+pushes, the first time it needs one, and stores it encrypted; there is no
+secret for you to set. The key can't be rotated: a new key would break every
+browser's subscription.
+
+What the push services see:
+
+- when a push is sent, how large it is, and the browser's subscription
+  endpoint;
+- not its content. The payload is encrypted end to end to the browser
+  (RFC 8291), and holds only the sender's name, the site name (`SITE_NAME`),
+  a link to the project's chat and a few ids. It never holds message text or
+  project names, and no message text leaves the homeserver or the bot.
+
+How pushes are decided and sent:
+
+- **The bot decides.** It already decrypts every room, so it is the one that
+  can tell a mention from other messages. While the `matrix_bot` process is
+  down, nothing is pushed; chat email is the backstop.
+- **Held, then checked.** A push waits about 10 seconds, then goes out only if
+  the homeserver still has the message unread for that member. A member who
+  read it in an open tab, or muted the room, gets nothing. Mentions older than
+  5 minutes, and members who paused chat notifications, are skipped.
+- **One per room a minute.** A member gets at most one push per room every
+  60 seconds.
+- **Chat email is unchanged.** A pushed mention still unread after an hour is
+  still mailed to a member who opted into chat email.
+
+Subscriptions:
+
+- Endpoints are accepted only on the push services above. Anything else is
+  refused, so the server never POSTs to a URL a user chose.
+- Each user keeps at most 20 browsers; a new one beyond that replaces the one
+  seen longest ago.
+- Homeport renews a browser's subscription on every page load. A daily task,
+  `waldur_core.os_notifications.expire_subscriptions` at 04:30, deletes those
+  unseen for 60 days. Deactivating a user deletes theirs, and so does the user
+  signing out in that browser.
 
 ---
 
@@ -145089,6 +145255,7 @@ accepted limitations. For the resource API key lifecycle specifically, see
 | `matrix_chat.MatrixBotIdentity.access_token` | whole value | the Matrix bot's access token for its own device |
 | `matrix_chat.MatrixHistoryExport.data_key` | whole value | key a Matrix history export's files are encrypted under; without it the export is unreadable |
 | `matrix_chat.MatrixTicketDraft.content` | whole value | a pending `!ticket` support ticket draft, which holds a summary of the room's conversation; erased once the draft is sent, cancelled or expires |
+| `os_notifications.VapidKey.private_key` | whole value | the private key Waldur signs OS notifications (Web Push) with; every browser subscription is bound to its public key, so losing it breaks them all |
 | `waldur_auth_social.IdentityProvider.client_secret` | whole value | the OIDC client secret Waldur signs users in and refreshes tokens with |
 | `waldur_auth_social.OAuthToken.refresh_token` | whole value | refresh token of a user's last OIDC sign-in, kept only while the HPC workspace is enabled; access tokens are not stored |
 | `infosystem.DRStore.secret_key` | whole value | S3 secret key of a disaster-recovery package store |
@@ -145426,6 +145593,7 @@ td:nth-child(4) {
 | `delete_service_settings_on_scope_delete` | `Django Signal (pre_delete)` | `waldur_vmware.Port` | If VM that contains service settings were deleted - all settings |
 | `delete_service_settings_on_scope_delete` | `Django Signal (pre_delete)` | `waldur_vmware.Disk` | If VM that contains service settings were deleted - all settings |
 | `delete_stale_event_subscriptions` | `Django Signal (post_delete)` | `authtoken.Token` | Delete stale event subscriptions for a user when their token is deleted. |
+| `delete_subscriptions_on_deactivation` | `Django Signal (post_save)` | `core.User` | Delete a user's push subscriptions when the user is deactivated. |
 | `drop_conditions_on_question_delete` | `Django Signal (pre_delete)` | `checklist.Question` | The questions required by the answer to a deleted question become |
 | `drop_public_settings_cache` | `Django Signal (post_save)` | `core.Feature` | Settings and feature flags are part of the public configuration. |
 | `drop_public_settings_cache` | `Django Signal (post_delete)` | `core.Feature` | Settings and feature flags are part of the public configuration. |
@@ -146118,12 +146286,12 @@ td:nth-child(4) {
 
 ## Summary
 
-Total unique handlers found: 757
+Total unique handlers found: 758
 
 - **waldur_auth_saml2**: 1 handlers
 - **waldur_auth_social**: 4 handlers
 - **waldur_autoprovisioning**: 1 handlers
-- **waldur_core**: 337 handlers
+- **waldur_core**: 338 handlers
 - **waldur_freeipa**: 13 handlers
 - **waldur_lexis**: 1 handlers
 - **waldur_mastermind**: 350 handlers
@@ -148166,6 +148334,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`ResourceGlauthAccessMixin`](#resourceglauthaccessmixin) | `waldur_mastermind.marketplace_site_agent.tests.test_glauth_resource_access` | No description available |
 | [`MultiOfferingAgentMixin`](#multiofferingagentmixin) | `waldur_mastermind.marketplace_site_agent.tests.test_pat_template` | No description available |
 | [`SiteAgentFixtureMixin`](#siteagentfixturemixin) | `waldur_mastermind.marketplace_site_agent.tests.test_pat_template` | No description available |
+| [`ChatPushTestMixin`](#chatpushtestmixin) | `waldur_mastermind.matrix_chat.tests.test_os_push` | No description available |
 | [`RegisteredScopeMixin`](#registeredscopemixin) | `waldur_mastermind.matrix_chat.tests.test_room_scopes` | Registers Customer, for the test only, as a kind of room scope whose members... |
 | [`AppserviceErrorCountMixin`](#appserviceerrorcountmixin) | `waldur_mastermind.matrix_chat.views` | Counts the view's 4xx and 5xx answers for the webhook_errors diagnostic |
 | [`MatrixEnabledWriteGuardMixin`](#matrixenabledwriteguardmixin) | `waldur_mastermind.matrix_chat.views` | Reject mutating requests while the Matrix integration is disabled |
@@ -148227,6 +148396,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`DeclineReasonTestMixin`](#declinereasontestmixin) | `waldur_mastermind.proposal.tests.test_review_decline_reason` | No description available |
 | [`ReviewRolesMixin`](#reviewrolesmixin) | `waldur_mastermind.proposal.tests.test_reviewer_pool_visibility` | No description available |
 | [`CallSetupMixin`](#callsetupmixin) | `waldur_mastermind.proposal.tests.test_reviewer_registry` | No description available |
+| [`SharedAnswersMixin`](#sharedanswersmixin) | `waldur_mastermind.proposal.tests.test_shared_answer_clearing` | Two managers of one proposal answering the same form |
 | [`SingleManagerMixin`](#singlemanagermixin) | `waldur_mastermind.proposal.tests.test_single_proposal_manager` | No description available |
 | [`SingleRequestMixin`](#singlerequestmixin) | `waldur_mastermind.proposal.tests.test_single_request_per_offering` | No description available |
 | [`ExtendedContributionMixin`](#extendedcontributionmixin) | `waldur_mastermind.proposal.tests.test_step_contributions` | Two holders of an evaluator role each assess the proposal in a step with a... |
@@ -150668,6 +150838,12 @@ Capture what a consumer queue receives and check it against a contract.
 
 **Description:** No description available.
 
+### ChatPushTestMixin
+
+**Module:** `waldur_mastermind.matrix_chat.tests.test_os_push`
+
+**Description:** No description available.
+
 ### RegisteredScopeMixin
 
 **Module:** `waldur_mastermind.matrix_chat.tests.test_room_scopes`
@@ -151290,6 +151466,14 @@ earlier proposal was rejected with a report in.
 **Module:** `waldur_mastermind.proposal.tests.test_reviewer_registry`
 
 **Description:** No description available.
+
+### SharedAnswersMixin
+
+**Module:** `waldur_mastermind.proposal.tests.test_shared_answer_clearing`
+
+**Description:**
+
+Two managers of one proposal answering the same form.
 
 ### SingleManagerMixin
 

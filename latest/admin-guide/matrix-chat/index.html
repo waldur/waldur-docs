@@ -8827,6 +8827,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#os-notifications-with-waldur-closed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        OS notifications with Waldur closed
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -27609,6 +27620,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#os-notifications-with-waldur-closed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        OS notifications with Waldur closed
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -28709,8 +28731,9 @@ details, including how the bot decides which backup it may write into.</p>
 <hr>
 <h2 id="chat-email-and-desktop-notifications">Chat email and desktop notifications</h2>
 <p>Members can get chat email about mentions they have not read, and desktop
-notifications from their browser while Waldur is in the background. What
-members see and choose is described in the end-user guide's
+notifications from their browser while Waldur is in the background, or, once
+you switch on OS notifications, while no Waldur tab is open. What members see
+and choose is described in the end-user guide's
 <a href="../../user-guide/end-users/chat-notifications/">Chat notifications</a>.</p>
 <h3 id="switching-chat-notifications-on">Switching chat notifications on</h3>
 <p><code>MATRIX_CHAT_NOTIFICATIONS_ENABLED</code> (<strong>Administration → Configuration → Matrix chat</strong>,
@@ -28838,6 +28861,73 @@ that file either, or browsers keep an old worker. A new worker takes over open
 tabs as soon as it is installed, so a deploy needs no tab to be closed. The
 homeport image's Content-Security-Policy allows it, as its <code>worker-src</code> lists
 <code>'self'</code>; a policy of your own must do the same.</p>
+<h3 id="os-notifications-with-waldur-closed">OS notifications with Waldur closed</h3>
+<p>With OS notifications on, a member who allowed desktop notifications also gets
+one when no Waldur tab is open: for a mention or reply, for an <code>@room</code> from a
+room admin, and when a project role adds them to a room that already exists.
+Plain messages are never pushed. Waldur sends these through Web Push, the
+browser makers' push services, which deliver them to the browser.</p>
+<p>The switch is the Constance setting <code>OS_NOTIFICATIONS_ENABLED</code>, in the
+<strong>Notifications</strong> group, off by default:</p>
+<blockquote>
+<p>Let people get OS notifications from Waldur on their computer or phone when
+no Waldur tab is open, for example when someone mentions them in a project
+chat. Waldur sends them through the browser makers' push services, so the
+server needs outbound HTTPS to fcm.googleapis.com,
+updates.push.services.mozilla.com, web.push.apple.com and
+*.notify.windows.com. Notifications carry the sender's name and the site
+name, never message text.</p>
+</blockquote>
+<p>Mastermind's Celery workers send the pushes, so they need outbound HTTPS (443)
+to:</p>
+<ul>
+<li><code>fcm.googleapis.com</code> (Chrome, and Edge on Android);</li>
+<li><code>updates.push.services.mozilla.com</code> (Firefox);</li>
+<li><code>web.push.apple.com</code> (Safari);</li>
+<li><code>*.notify.windows.com</code> (Edge on Windows).</li>
+</ul>
+<p>Without that egress, leave the switch off; nothing else changes. While it is
+off, homeport hides the option, no subscription is accepted and nothing is
+sent. Turning it off later keeps the subscriptions browsers already made, so
+turning it back on doesn't make everyone allow notifications again.</p>
+<p>Nothing needs packaging. Mastermind generates the VAPID key, which signs the
+pushes, the first time it needs one, and stores it encrypted; there is no
+secret for you to set. The key can't be rotated: a new key would break every
+browser's subscription.</p>
+<p>What the push services see:</p>
+<ul>
+<li>when a push is sent, how large it is, and the browser's subscription
+  endpoint;</li>
+<li>not its content. The payload is encrypted end to end to the browser
+  (RFC 8291), and holds only the sender's name, the site name (<code>SITE_NAME</code>),
+  a link to the project's chat and a few ids. It never holds message text or
+  project names, and no message text leaves the homeserver or the bot.</li>
+</ul>
+<p>How pushes are decided and sent:</p>
+<ul>
+<li><strong>The bot decides.</strong> It already decrypts every room, so it is the one that
+  can tell a mention from other messages. While the <code>matrix_bot</code> process is
+  down, nothing is pushed; chat email is the backstop.</li>
+<li><strong>Held, then checked.</strong> A push waits about 10 seconds, then goes out only if
+  the homeserver still has the message unread for that member. A member who
+  read it in an open tab, or muted the room, gets nothing. Mentions older than
+  5 minutes, and members who paused chat notifications, are skipped.</li>
+<li><strong>One per room a minute.</strong> A member gets at most one push per room every
+  60 seconds.</li>
+<li><strong>Chat email is unchanged.</strong> A pushed mention still unread after an hour is
+  still mailed to a member who opted into chat email.</li>
+</ul>
+<p>Subscriptions:</p>
+<ul>
+<li>Endpoints are accepted only on the push services above. Anything else is
+  refused, so the server never POSTs to a URL a user chose.</li>
+<li>Each user keeps at most 20 browsers; a new one beyond that replaces the one
+  seen longest ago.</li>
+<li>Homeport renews a browser's subscription on every page load. A daily task,
+  <code>waldur_core.os_notifications.expire_subscriptions</code> at 04:30, deletes those
+  unseen for 60 days. Deactivating a user deletes theirs, and so does the user
+  signing out in that browser.</li>
+</ul>
 <hr>
 <h2 id="operational-notes">Operational notes</h2>
 <ul>
