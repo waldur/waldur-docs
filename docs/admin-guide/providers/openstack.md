@@ -67,6 +67,7 @@ Per-offering settings control how tenants behave:
 - `default_internal_network_mtu` — MTU applied to networks created in the tenant (68–9000).
 - `usage_poll_interval_minutes`, `billing_source`, `bill_inactive_instances` — how usage-based
   plans are polled and what they bill; see [Usage-based billing](#usage-based-billing).
+- `bill_flavor_gpus` — bill the GPUs of servers by the hour; see [GPU billing](#gpu-billing).
 
 ### Default marketplace categories
 
@@ -170,6 +171,42 @@ out of a poll interval when the server was `SHUTOFF`, `SUSPENDED`, `SHELVED` or
 
 Say in the plan description whether stopped servers are billed, so that customers know before
 they order.
+
+### GPU billing
+
+Turn on `bill_flavor_gpus` (**Bill GPUs by flavor** on the offering's Billing tab; off by default)
+to bill passthrough GPUs by the hour. It works under limit-based and usage-based plans alike.
+
+At every poll Waldur reads the `pci_passthrough:alias` extra spec of each server's flavor, adds up
+the GPUs of each model in the tenant, and bills that number multiplied by the hours since the
+previous poll. A flavor with `B200_180G:2` counts as two GPUs of the model `B200_180G`:
+
+```bash
+openstack flavor set gpu.b200.2 --property "pci_passthrough:alias"="B200_180G:2"
+```
+
+Each model needs a usage-based component on the offering whose **Internal name** is exactly the
+alias name, including case. A model without a component is not billed: Waldur logs a warning, and the
+offering page tells the provider. The same models are listed at
+`/api/marketplace-openstack-offering-pci-aliases/<offering UUID>/`.
+
+GPUs are billed for as long as Nova keeps them assigned to a server:
+
+| Server | GPUs billed |
+|---|---|
+| Running, paused, stopped, suspended, or shelved but not yet offloaded | Yes |
+| Shelved and offloaded | No, from the first full poll interval after offloading |
+| Never started because no host had a free GPU | No |
+| Deleted | No |
+
+`bill_inactive_instances` does not change this: a stopped server still holds its GPUs, and nobody
+else can use them.
+
+Each poll also records how the GPU hours it added divide between the servers. Customers see this on
+the invoice, and the API lists it at `/api/marketplace-openstack-server-usages/`.
+
+For the steps, and for what happens to tenants that exist already, see
+[Billing GPUs by the hour](../../user-guide/service-provider-organization/adding-an-offering.md#billing-gpus-by-the-hour).
 
 ## Organization-specific external networks
 
