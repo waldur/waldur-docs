@@ -1037,8 +1037,9 @@ details, including how the bot decides which backup it may write into.
 ## Chat email and desktop notifications
 
 Members can get chat email about mentions they have not read, and desktop
-notifications from their browser while Waldur is in the background. What
-members see and choose is described in the end-user guide's
+notifications from their browser while Waldur is in the background, or, once
+you switch on OS notifications, while no Waldur tab is open. What members see
+and choose is described in the end-user guide's
 [Chat notifications](../user-guide/end-users/chat-notifications.md).
 
 ### Switching chat notifications on
@@ -1178,6 +1179,77 @@ that file either, or browsers keep an old worker. A new worker takes over open
 tabs as soon as it is installed, so a deploy needs no tab to be closed. The
 homeport image's Content-Security-Policy allows it, as its `worker-src` lists
 `'self'`; a policy of your own must do the same.
+
+### OS notifications with Waldur closed
+
+With OS notifications on, a member who allowed desktop notifications also gets
+one when no Waldur tab is open: for a mention or reply, for an `@room` from a
+room admin, and when a project role adds them to a room that already exists.
+Plain messages are never pushed. Waldur sends these through Web Push, the
+browser makers' push services, which deliver them to the browser.
+
+The switch is the Constance setting `OS_NOTIFICATIONS_ENABLED`, in the
+**Notifications** group, off by default:
+
+> Let people get OS notifications from Waldur on their computer or phone when
+> no Waldur tab is open, for example when someone mentions them in a project
+> chat. Waldur sends them through the browser makers' push services, so the
+> server needs outbound HTTPS to fcm.googleapis.com,
+> updates.push.services.mozilla.com, web.push.apple.com and
+> \*.notify.windows.com. Notifications carry the sender's name and the site
+> name, never message text.
+
+Mastermind's Celery workers send the pushes, so they need outbound HTTPS (443)
+to:
+
+- `fcm.googleapis.com` (Chrome, and Edge on Android);
+- `updates.push.services.mozilla.com` (Firefox);
+- `web.push.apple.com` (Safari);
+- `*.notify.windows.com` (Edge on Windows).
+
+Without that egress, leave the switch off; nothing else changes. While it is
+off, homeport hides the option, no subscription is accepted and nothing is
+sent. Turning it off later keeps the subscriptions browsers already made, so
+turning it back on doesn't make everyone allow notifications again.
+
+Nothing needs packaging. Mastermind generates the VAPID key, which signs the
+pushes, the first time it needs one, and stores it encrypted; there is no
+secret for you to set. The key can't be rotated: a new key would break every
+browser's subscription.
+
+What the push services see:
+
+- when a push is sent, how large it is, and the browser's subscription
+  endpoint;
+- not its content. The payload is encrypted end to end to the browser
+  (RFC 8291), and holds only the sender's name, the site name (`SITE_NAME`),
+  a link to the project's chat and a few ids. It never holds message text or
+  project names, and no message text leaves the homeserver or the bot.
+
+How pushes are decided and sent:
+
+- **The bot decides.** It already decrypts every room, so it is the one that
+  can tell a mention from other messages. While the `matrix_bot` process is
+  down, nothing is pushed; chat email is the backstop.
+- **Held, then checked.** A push waits about 10 seconds, then goes out only if
+  the homeserver still has the message unread for that member. A member who
+  read it in an open tab, or muted the room, gets nothing. Mentions older than
+  5 minutes, and members who paused chat notifications, are skipped.
+- **One per room a minute.** A member gets at most one push per room every
+  60 seconds.
+- **Chat email is unchanged.** A pushed mention still unread after an hour is
+  still mailed to a member who opted into chat email.
+
+Subscriptions:
+
+- Endpoints are accepted only on the push services above. Anything else is
+  refused, so the server never POSTs to a URL a user chose.
+- Each user keeps at most 20 browsers; a new one beyond that replaces the one
+  seen longest ago.
+- Homeport renews a browser's subscription on every page load. A daily task,
+  `waldur_core.os_notifications.expire_subscriptions` at 04:30, deletes those
+  unseen for 60 days. Deactivating a user deletes theirs, and so does the user
+  signing out in that browser.
 
 ---
 
