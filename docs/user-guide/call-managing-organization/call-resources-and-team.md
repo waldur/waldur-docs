@@ -99,11 +99,25 @@ before.
 
 ## Role mapping
 
-Configure project role assignments under **Allocation → Role mapping**:
+When a proposal is awarded, everyone on its team is added to the project with the project
+role that their proposal role is mapped to. A new call starts with these mappings:
 
-- **Proposal project role mappings**: Map each proposal role to corresponding project roles
-- Map every proposal role whose holders should get access to the project. Mappings are not
-  required — activation only warns with **No role mappings** — but without them projects
+| Proposal role | Project role |
+|---|---|
+| **Proposal manager** | **Project manager** |
+| **Proposal administrator** | **Project administrator** |
+| **Proposal member** | **Project member** |
+
+What each proposal role may do is described in the
+[Applicant guide](applicant-guide.md#project-team). These are the default names; staff can
+change them under **Administration → Roles → Adjust names**.
+
+Change the mappings of a call under **Allocation → Role mapping**:
+
+- **Edit** a mapping to choose another project role, or clear the project role: holders of
+  that proposal role are then not added to the project
+- **Delete** a mapping for the same effect, and **Add** it again later
+- Mappings are not required — activation only warns with **No role mappings** — but without them projects
   allocated from approved proposals have nobody on them, not even the applicant
 - Mappings can be added at any time, but apply only to proposals approved afterwards
 

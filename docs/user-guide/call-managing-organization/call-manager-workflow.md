@@ -130,6 +130,33 @@ The stepper makes the proposal's position obvious at a glance: completed steps
 carry their outcome (for example *Eligible*, *Accepted*, *Approved*), the active
 step is marked *In progress*, and downstream steps are *Pending*.
 
+### Changing a proposal's team
+
+Once a proposal is submitted its team is fixed for the applicant (see
+[Project team](applicant-guide.md#project-team)). Call managers of the call, call
+organisers of its managing organisation and staff can still change it, from the draft
+until the award is accepted:
+
+1. On the proposal's **Call manager** view, expand **Project team**. If the page says it is
+   read-only, as it does for staff, click **Unlock team changes** first.
+2. Use **Add → Member** or **Add → Invite by mail** to add someone, or a row's action to remove them.
+   The **Invitations** tab lists open invitations, to resend or cancel.
+
+After submission Waldur asks you to confirm, as you are changing the team for the applicant.
+
+- An invitation the applicant sent on the draft cannot be accepted after submission.
+  Resend it, and it can be accepted on your authority.
+- The applicant cannot edit, cancel or delete an invitation you sent while the team is
+  fixed for them.
+- The rules for applicants hold for you too: a proposal keeps at least one proposal
+  manager, and nobody changes their own role. If you are on the proposal's team yourself,
+  you act as an applicant there, not as a call manager.
+- Once the award is accepted nobody changes the proposal's team, staff included. Manage
+  people on the awarded project instead.
+
+Every change is recorded in the proposal's **Activity** section, on the **Team** tab. One
+made after submission is marked *(after submission)*.
+
 ### Answering a step checklist
 
 When the active step has a checklist and you are its responsible role, the
