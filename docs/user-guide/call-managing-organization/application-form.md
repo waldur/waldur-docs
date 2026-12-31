@@ -43,7 +43,10 @@ of the award. The applicant picks it only when the call offers **Durations the a
 from**; otherwise it is derived from the subscription lengths requested and the call's fixed
 duration, and shown read-only (see [How long a granted project runs](allocation-decision.md#how-long-a-granted-project-runs)).
 The configurable fields are **Summary**,
-**Description**, **Science fields** and **Supporting documentation**.
+**Description**, **Science fields**, **Supporting documentation** and **Contact emails**.
+
+**Contact emails** are addresses that get a copy of every mail sent to the applicant about
+the proposal. A new call does not ask for them unless the deployment defaults require them.
 
 Each row lists what the field feeds, so the cost of switching one off is visible
 before you do. Fields marked with a warning have a functional consumer — the
@@ -69,6 +72,37 @@ New calls start from the deployment defaults, which an administrator sets under
 (`DEFAULT_PROPOSAL_REQUIRED_FIELDS`, `DEFAULT_PROPOSAL_HIDDEN_FIELDS`). Those
 defaults are applied when the call is created; changing them later never alters
 a call that already exists.
+
+### Labels
+
+A call can use its own words for these fields and for its panels: "Summary
+(abstract)" instead of "Summary", say. Set them in the **Labels** card under the
+fields, for **Name**, **Summary**, **Description**, **Science fields**,
+**Supporting documentation**, **Contact emails** and **Panel**. A label has up to
+60 characters. Leave it empty to use the default again.
+
+![The Labels card, with labels set for the name, summary, science fields and panel](../img/cm-proposal-labels.png)
+
+The labels are used wherever these are named for the call's proposals:
+
+- the application, and requests for changes to it
+- the proposal and review pages, and the conflict of interest check
+- the call's proposal list, its panel filter, and **Change panel**
+- the proposal's PDF, and the mail about requested changes
+- exports, for their name, science fields and panel columns; a column headed
+  **Proposal**, as in the reviews export, keeps its name
+
+Labels can be changed until the call is archived, also once it has proposals, and
+apply straight away to the proposals it already has. They are carried over when the call
+is duplicated, exported or saved as a template.
+
+Lists with proposals of several calls keep the default names, and so do
+**Panel chair**, **Panel member** and the call's panel settings. The labels are
+shown as written in every language.
+
+!!! note
+    Exports already have a **Proposal ID** column, the proposal's identifier. If
+    you label the name "Proposal ID" too, its column becomes "Proposal ID (2)".
 
 ## Applicant eligibility
 
