@@ -274,8 +274,47 @@ questions:
 
 ### Project team
 
-Expand **Project team** to add colleagues who should have access to the resulting
-project and set their roles. You are added automatically as the creator.
+Expand **Project team** to add the colleagues who work on the proposal with you.
+Creating a proposal makes you its **Proposal manager**. Each person on the team has one
+of three roles:
+
+| Role | Reads the proposal | Edits the draft | Submits and withdraws it, changes the team |
+|---|---|---|---|
+| **Proposal manager** | Yes | Yes | Yes |
+| **Proposal administrator** | Yes | Yes | No |
+| **Proposal member** | Yes | No | No |
+
+If the proposal is awarded, the team moves on to the project that is created for it,
+in the project roles the call sets (see
+[Role mapping](call-resources-and-team.md#role-mapping)).
+
+While the proposal is a draft, its managers use **Add → Member** to add someone who already
+has an account, or **Add → Invite by mail** to invite someone. These rules apply:
+
+- **At least one manager.** A proposal cannot be submitted without a proposal
+  manager, and its last manager cannot be removed: give someone else the role first.
+- **Not your own role.** Nobody can change or remove their own role on a proposal.
+  Ask another proposal manager, or a call manager.
+- **No change of role in place.** To give someone another role, remove them and add
+  them again with the new one.
+
+!!! note "Role names"
+    This guide uses the default role names. Staff can rename the roles under
+    **Administration → Roles → Adjust names**, so yours may read differently.
+
+#### After you submit
+
+The team is part of what you submit, so it is fixed from then on. You can no longer add,
+invite or remove anyone: ask the call manager to do it. There are two things to know:
+
+- An invitation you sent on the draft can no longer be accepted once the proposal is
+  submitted, until a call manager sends it again. Have your colleagues accept before
+  you submit.
+- An invitation the call manager sent is theirs: you cannot change or cancel it.
+
+If the call team [asks you for changes](requests-for-changes.md) and includes the
+project team, you can change it until you submit the changes. Once you accept an award,
+the proposal's team is settled for everyone: manage people on the awarded project instead.
 
 #### Handing a proposal over
 
