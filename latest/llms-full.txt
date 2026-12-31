@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2026-12-31T08:50:33.784423Z
+Generated: 2026-12-31T10:39:08.931029Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -98523,7 +98523,7 @@ charts):
 | An offering's options                            | `OptionsForm`, `OptionValue`                                                                                       | `waldur-marketplace` |
 | A plan's amounts and prices                      | `TabbedPlanComponents`, `useOrderPrices`                                                                           | `waldur-marketplace` |
 | An order waiting for approval                    | `useOrderRequest`, `OrderRequestButtons`                                                                           | `waldur-marketplace` |
-| The people of a team, their roles                | `TeamTable`, `RoleBadge`; `TeamMembersList`, `AddMemberDialog` (`waldur-proposals`) for a call or a proposal       | `waldur-projects`    |
+| The people of a team, their roles                | `TeamTable`, `RoleBadge`; `ProposalTeamSection`, `TeamMembersList`, `AddMemberDialog` (`waldur-proposals`)         | `waldur-projects`    |
 | Invitations to a team                            | `InviteDialog`, `InvitationMenu`, `InvitationDetails`; `TeamInvitationsList` (`waldur-proposals`) for a call       | `waldur-projects`    |
 | Creating a project                               | `AddProjectAction`, `ProjectCreateDialog`                                                                          | `waldur-projects`    |
 | An infosystem's parts, costs and recovery        | `TopologyGraph`, `EnvironmentKindBadge`, `ProtectionStatusBadge`, …                                                | `waldur-infosystem`  |
@@ -106327,8 +106327,47 @@ questions:
 
 ### Project team
 
-Expand **Project team** to add colleagues who should have access to the resulting
-project and set their roles. You are added automatically as the creator.
+Expand **Project team** to add the colleagues who work on the proposal with you.
+Creating a proposal makes you its **Proposal manager**. Each person on the team has one
+of three roles:
+
+| Role | Reads the proposal | Edits the draft | Submits and withdraws it, changes the team |
+|---|---|---|---|
+| **Proposal manager** | Yes | Yes | Yes |
+| **Proposal administrator** | Yes | Yes | No |
+| **Proposal member** | Yes | No | No |
+
+If the proposal is awarded, the team moves on to the project that is created for it,
+in the project roles the call sets (see
+[Role mapping](call-resources-and-team.md#role-mapping)).
+
+While the proposal is a draft, its managers use **Add → Member** to add someone who already
+has an account, or **Add → Invite by mail** to invite someone. These rules apply:
+
+- **At least one manager.** A proposal cannot be submitted without a proposal
+  manager, and its last manager cannot be removed: give someone else the role first.
+- **Not your own role.** Nobody can change or remove their own role on a proposal.
+  Ask another proposal manager, or a call manager.
+- **No change of role in place.** To give someone another role, remove them and add
+  them again with the new one.
+
+!!! note "Role names"
+    This guide uses the default role names. Staff can rename the roles under
+    **Administration → Roles → Adjust names**, so yours may read differently.
+
+#### After you submit
+
+The team is part of what you submit, so it is fixed from then on. You can no longer add,
+invite or remove anyone: ask the call manager to do it. There are two things to know:
+
+- An invitation you sent on the draft can no longer be accepted once the proposal is
+  submitted, until a call manager sends it again. Have your colleagues accept before
+  you submit.
+- An invitation the call manager sent is theirs: you cannot change or cancel it.
+
+If the call team [asks you for changes](requests-for-changes.md) and includes the
+project team, you can change it until you submit the changes. Once you accept an award,
+the proposal's team is settled for everyone: manage people on the awarded project instead.
 
 #### Handing a proposal over
 
@@ -107445,6 +107484,33 @@ The stepper makes the proposal's position obvious at a glance: completed steps
 carry their outcome (for example *Eligible*, *Accepted*, *Approved*), the active
 step is marked *In progress*, and downstream steps are *Pending*.
 
+### Changing a proposal's team
+
+Once a proposal is submitted its team is fixed for the applicant (see
+[Project team](applicant-guide.md#project-team)). Call managers of the call, call
+organisers of its managing organisation and staff can still change it, from the draft
+until the award is accepted:
+
+1. On the proposal's **Call manager** view, expand **Project team**. If the page says it is
+   read-only, as it does for staff, click **Unlock team changes** first.
+2. Use **Add → Member** or **Add → Invite by mail** to add someone, or a row's action to remove them.
+   The **Invitations** tab lists open invitations, to resend or cancel.
+
+After submission Waldur asks you to confirm, as you are changing the team for the applicant.
+
+- An invitation the applicant sent on the draft cannot be accepted after submission.
+  Resend it, and it can be accepted on your authority.
+- The applicant cannot edit, cancel or delete an invitation you sent while the team is
+  fixed for them.
+- The rules for applicants hold for you too: a proposal keeps at least one proposal
+  manager, and nobody changes their own role. If you are on the proposal's team yourself,
+  you act as an applicant there, not as a call manager.
+- Once the award is accepted nobody changes the proposal's team, staff included. Manage
+  people on the awarded project instead.
+
+Every change is recorded in the proposal's **Activity** section, on the **Team** tab. One
+made after submission is marked *(after submission)*.
+
 ### Answering a step checklist
 
 When the active step has a checklist and you are its responsible role, the
@@ -107869,11 +107935,25 @@ before.
 
 ## Role mapping
 
-Configure project role assignments under **Allocation → Role mapping**:
+When a proposal is awarded, everyone on its team is added to the project with the project
+role that their proposal role is mapped to. A new call starts with these mappings:
 
-- **Proposal project role mappings**: Map each proposal role to corresponding project roles
-- Map every proposal role whose holders should get access to the project. Mappings are not
-  required — activation only warns with **No role mappings** — but without them projects
+| Proposal role | Project role |
+|---|---|
+| **Proposal manager** | **Project manager** |
+| **Proposal administrator** | **Project administrator** |
+| **Proposal member** | **Project member** |
+
+What each proposal role may do is described in the
+[Applicant guide](applicant-guide.md#project-team). These are the default names; staff can
+change them under **Administration → Roles → Adjust names**.
+
+Change the mappings of a call under **Allocation → Role mapping**:
+
+- **Edit** a mapping to choose another project role, or clear the project role: holders of
+  that proposal role are then not added to the project
+- **Delete** a mapping for the same effect, and **Add** it again later
+- Mappings are not required — activation only warns with **No role mappings** — but without them projects
   allocated from approved proposals have nobody on them, not even the applicant
 - Mappings can be added at any time, but apply only to proposals approved afterwards
 
