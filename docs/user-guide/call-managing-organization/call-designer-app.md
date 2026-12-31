@@ -189,9 +189,9 @@ a form can no longer be chosen.
 for, the same settings as the call's **Application form → Project details
 fields** tab in the portal. **Name** and **Project duration in days** are always
 required. Use the edit button on a row to set **Summary**, **Description**,
-**Science fields** or **Supporting documentation** to **Required**, **Optional**
-or **Not asked**. The **Supporting documentation formats** row sets the file
-formats applicants may upload supporting documents in; with none ticked, every
+**Science fields**, **Supporting documentation** or **Contact emails** to
+**Required**, **Optional** or **Not asked**. The **Supporting documentation
+formats** row sets the file formats applicants may upload supporting documents in; with none ticked, every
 format is allowed. While documents are **Required**, the **Minimum number of
 documents** row sets how many an application needs. Each row also says what the field is used for, such as
 reviewer matching or exports, and warns when a field that automatic reviewer
@@ -205,6 +205,9 @@ warning icon on a field's row says why it is limited, and the formats say so
 above their boxes. If a change is refused, the reason shows
 under the field. What each setting means is described in
 [Application form](application-form.md#project-details-fields).
+
+The **Labels** card under the fields sets what the call calls each field and its
+panels (see [Labels](application-form.md#labels)).
 
 ## Step forms
 

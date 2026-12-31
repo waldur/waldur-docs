@@ -108,6 +108,7 @@ Expand **Project details** and describe your project:
 | **Science fields** | Optional unless the call requires them; up to 20 research fields, each a sub-domain from the taxonomy your deployment maintains with its share in percent. A draft may be saved with shares short of 100%; to submit, they must total exactly 100%. The field with the largest share (the first listed on a tie) is marked **Primary**: it decides which panel evaluates the proposal |
 | **Project duration** | A choice from the lengths the call offers, when it offers any. Otherwise read-only: the longest subscription you request under **Resource requests**, or the duration the call fixes; see below |
 | **Upload supporting documentation** | Optional, unless the call requires documents; the form says how many are missing |
+| **Contact emails** | Only if the call asks: comma-separated addresses that get a copy of every mail sent to you about the proposal |
 
 Required fields are marked with a red asterisk, and the card header shows how
 many fields are filled. **Project details** is expanded when the page opens, so
@@ -115,9 +116,7 @@ this is the first section you see.
 
 Which of these fields you see, and which you must fill in, is set per call.
 **Name** is always required; each of the others may be required, optional, or
-not asked for at all. A call that does not
-ask for a field simply does not show it, so your form may be shorter than the
-table above. See
+not shown at all. A call can also use its own names for the fields. See
 [Project details fields](application-form.md#project-details-fields) for the
 call manager's side of it.
 
