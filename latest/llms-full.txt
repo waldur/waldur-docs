@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2027-01-01T16:40:48.969974Z
+Generated: 2027-01-01T19:13:01.705404Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -88874,8 +88874,10 @@ The `SlurmPeriodicUsagePolicy` enables automatic management of SLURM resource al
 ### Core Actions (Inherited from OfferingPolicy)
 
 1. **`notify_organization_owners`** - Send email notifications to organization owners
-2. **`notify_external_user`** - Send notifications to external email addresses
+2. **`notify_external_user`** - Send notifications to external email addresses (comma-separated in `options`)
 3. **`block_creation_of_new_resources`** - Block creation of new SLURM resources
+
+The mail is sent only while the notification `policy_notifications.slurm_resource_usage_threshold_exceeded` is enabled. Like every notification, it is disabled until an administrator enables it. Resources already over the threshold are then notified of at their next evaluation. External addresses see the name of the resource, its project and its organization, and the usage percentage.
 
 ### SLURM-Specific Actions
 
@@ -88888,7 +88890,7 @@ The `SlurmPeriodicUsagePolicy` enables automatic management of SLURM resource al
 
 The policy checks usage percentages and triggers actions at different thresholds:
 
-- **80%**: Notification threshold (hardcoded)
+- **80%**: Notification threshold (hardcoded) - triggers `notify_organization_owners` and `notify_external_user`, once per resource and billing period
 - **100%**: Normal threshold - triggers `request_slurm_resource_downscaling`
 - **120%** (with 20% grace): Grace limit - triggers `request_slurm_resource_pausing`
 
@@ -89274,6 +89276,8 @@ curl -X POST https://waldur.example.com/api/marketplace-slurm-periodic-usage-pol
   }'
 ```
 
+A SLURM policy is also listed in `/api/marketplace-offering-usage-policies/`, where it can be viewed and deleted. An edit there is refused, because that endpoint evaluates policies by the usage of the whole offering: use `/api/marketplace-slurm-periodic-usage-policies/`.
+
 ### Check Policy Status
 
 ```bash
@@ -89402,7 +89406,7 @@ Every policy evaluation creates a `SlurmPolicyEvaluationLog` record with:
 
 - `usage_percentage` — resource usage at the time of evaluation
 - `grace_limit_percentage` — the grace threshold that was applied
-- `actions_taken` — list of actions triggered (e.g. `["downscale", "notify"]`)
+- `actions_taken` — list of actions triggered (e.g. `["downscale", "notify", "notify_external"]`)
 - `previous_state` / `new_state` — `paused` and `downscaled` flags before and after
 - `stomp_message_sent` — whether a STOMP message was published to the site agent
 - `site_agent_confirmed` — whether the site agent reported success (null = pending)
@@ -91221,7 +91225,7 @@ category missing from the table is skipped rather than guessed at.
 
 ## Quiet grant sources
 
-`UserRole.source` records who issued a machine-made grant (`rule:<uuid>`, `sram:<uuid>`, ...). Role events carry it as `role_source`. An app can register a source prefix with `waldur_core.permissions.utils.register_quiet_grant_source(prefix)` in `AppConfig.ready`: grants and revocations with that prefix are still logged, but their events carry `suppress_email: true` and email hooks skip them. The SRAM integration registers `sram:` and `sram-rule:`, since its membership sync would otherwise email on every change.
+`UserRole.source` records who issued a machine-made grant (`rule:<uuid>`, `sram:<uuid>`, ...). Role events carry it as `role_source`. `import_structure` gives `import:unknown-granter` to a role that a person granted whom the target database does not have. An app can register a source prefix with `waldur_core.permissions.utils.register_quiet_grant_source(prefix)` in `AppConfig.ready`: grants and revocations with that prefix are still logged, but their events carry `suppress_email: true` and email hooks skip them. The SRAM integration registers `sram:` and `sram-rule:`, since its membership sync would otherwise email on every change.
 
 ---
 
@@ -98482,6 +98486,96 @@ A micro-app that crashes before `AppShell` mounts keeps the splash, whose
 `useBootSplashDismiss` higher up, or call `dismissBootSplash()` from the
 error screen, if the app has one of its own.
 
+## Authentication gate
+
+A micro-app shares the portal's session: it reads the same `waldur/auth/token`
+key (`createSharedStorage`). Signing in always happens on the portal's own
+sign-in page, and the user comes back to the exact micro-app page they were on,
+including its query and hash.
+
+**Turn it on with `requireSession: true`** in `mountMicroApp()`, for an app
+with no page an anonymous visitor may see:
+
+```ts
+mountMicroApp({ appName: 'ai-inference', App, requireSession: true });
+```
+
+A visitor with no stored token is then sent to sign in before the app renders:
+`mountMicroApp` skips rendering (`isRedirectingToSignIn()`), and the boot
+splash stays up until the page goes. Leave it off for an app with public pages.
+Without it, an anonymous visitor's requests fail with 401s and nothing
+redirects: `waldur-auth-core` ignores a 401 when no token is stored.
+
+**An expired session** (a token that `/users/me/` answers with 401) is sent to
+sign in either way. The dead token is dropped from shared storage first, as
+the portal does on a 401; otherwise the portal's sign-in page would take the
+visitor for signed in and send them to its front page.
+
+Requests carry the session only once the app's config request
+(`/api/configuration/`) has answered, as in the portal: that request goes out
+without it, so a dead token cannot fail it, and its answer says whether the
+header is `Token` or `Bearer` (`OIDC_ACCESS_TOKEN_ENABLED`). `mountMicroApp`
+renders the app after it (`whenSessionHeaderKnown()`), behind the boot splash.
+If the config request fails, or has not answered within 10 seconds, the app
+starts anyway: a password or passkey session is still sent as `Token`, and any
+other session, whose form is not known, is kept on a 401 rather than dropped,
+even if the config arrives later. `mountMicroApp` sets `onSessionExpired` to
+`portalLoginRedirect(appName)`; pass your own to override it.
+`bootstrapMicroApp()` called alone falls back to `/`, which keeps neither the
+page nor `ASSET_PATH`.
+
+**How the user comes back:**
+
+1. The micro-app sends `/login/?next=<its full URL>`
+   (`createPortalLinks(appName).login()`), under the portal's base, so
+   `ASSET_PATH` is respected.
+2. The sign-in page keeps `next` for the tab in sessionStorage
+   (`waldur/auth/next`, `rememberReturnUrl` in `src/auth/authNavigation.ts`),
+   so it survives a round trip through an OAuth/OIDC or SAML2 identity
+   provider. On a deployment with a default identity provider,
+   `public/boot-redirect.js` leaves for it before the portal has run, and
+   keeps `next` itself.
+3. Every sign-in method ends in `redirectOnSuccess()`, which leaves the portal
+   for that page with a full page load.
+4. If a fresh sign-in first has to enrol a passkey or complete the profile, the
+   request waits. The gate page goes back to the micro-app once it is
+   satisfied.
+
+A visitor who reaches `/login/?next=` with a session already stored, for
+example because they signed in again in another tab, goes straight back once
+the backend has confirmed the session. If it refuses, they get the sign-in
+form and return after it. They are not sent back to the same page twice within
+five minutes without signing in, but to the portal's landing page: a micro-app
+that refuses a session the portal accepts would otherwise bounce them forever.
+
+The same `?next=` works for any link to the sign-in page, for example one
+written by hand.
+
+**What is accepted.** `safeReturnUrl` takes only a page on this origin under
+the portal's base path. It rejects other origins, protocol-relative
+(`//host`) and `javascript:` URLs, unparseable values, and the steps of
+signing in or out (`login/`, `logout/`, `login_completed/…`,
+`oauth_login_completed/…`, `saml2_discovery_completed/`, `passkey-required/`
+and the like). Anything else is dropped silently, and sign-in lands where it
+would have without it.
+
+**When it is forgotten:** on signing out, when an OAuth sign-in is diverted to
+an organization join request, once the user is on a page of the portal, and
+whenever the portal records a page of its own to return to (an expired session
+on a portal page), or the sign-in page is given a `next` it refuses. The most
+recent intent wins, and the next person to sign in in that tab is not sent to
+it. A request waiting behind a passkey or profile gate is kept.
+
+**Testing it locally** needs the micro-app and the portal on one origin, as in
+production: go through the root app's proxy
+([Testing the subpath locally](#testing-the-subpath-locally-with-hmr)). The
+micro-app's own dev server is another origin and does not see the portal's
+token.
+
+**Known gap.** `createSharedStorage` always reads `localStorage`, while the
+portal follows `ENV.authStorage`. A deployment that switched the portal to
+`sessionStorage` would leave every micro-app without the token.
+
 ## Build & serve pipeline
 
 Every `apps/*` member ships inside the **same production image** as the
@@ -98739,6 +98833,7 @@ charts):
 | A step's contributions                           | `StepContributionsTable`, `ContributionRowDetails`, `ContributionRowActions`                                       | `waldur-proposals`   |
 | What earlier steps produced, released reports    | `StepInputsList`, `ReleasedReportBody`                                                                             | `waldur-proposals`   |
 | Attached files, and one to download              | `AttachmentsList`, `AttachmentItem`, `FileDownloader`; `DocumentationFiles` (`waldur-proposals`) for a proposal    | `waldur-form`        |
+| Filling in an application                        | `ProposalDraftForm`, `ProjectDetailsCard`, `ComplianceFormCard`, `ComplianceCardView`, `ResourceRequestsStep`      | `waldur-proposals`   |
 | A submitted proposal's details and form answers  | `ProjectDetailsSummary`, `ComplianceSummary`                                                                       | `waldur-proposals`   |
 | Resources a proposal asks for, and awards        | `useProposalResourceRows`, `RequestedLinesCell`, `AmountsComparison`, `OrderAwardLimits`                           | `waldur-proposals`   |
 | An expert's profile                              | `useReviewerProfile`, `ReviewerExpertiseList`, `ReviewerPublicationsList`                                          | `waldur-proposals`   |
@@ -112376,6 +112471,15 @@ A round's chair must:
 - on a call that requires expert contracts, have a contract signed for that round.
 
 The seat is cleared when the round's panel member role is revoked or the person leaves the panel. A chair who is replaced or cleared loses the evaluator roles held as the panel's chair on that round's proposals. **Copy team from** copies another round's panel chairs to the rounds that name none. When the call's team moves to per round, each panel's chair becomes its chair in the rounds named that they hold the role for; when it moves back to the call, the chair of the panel's first round chairs it for every round.
+
+### Proposals no panel covers
+
+When no panel of the call covers a proposal's primary science field, or the proposal names no science field, it is evaluated without a panel, and nobody can take the roles held through one until you choose it:
+
+- Everyone who manages the call gets a **Choose the proposal's panel** task under **My tasks** (or on the **Tasks** tab of **My reviews**). It opens the proposal's **Project details**, where the pencil button in the **Panel** row sets the panel. The task is due with the step that is running, and goes away once a panel is set or the allocation is decided.
+- The proposal's **Activity** says that it was not routed to any panel, and names the science field none covers. The applicants do not see this entry.
+
+On a call that evaluates its proposals together after the cut-off, this happens when the evaluation starts, not when a proposal is submitted. A call without panels asks for none.
 
 ### Additional assessments
 
@@ -140993,7 +141097,25 @@ organization. Revoked roles count, and
 so do soft-deleted projects: deleting a project revokes its roles but keeps
 the rows. So a repeat login orders no second resource, and a deleted project
 stays deleted. That includes projects granted before `UserRole.source`
-existed.
+existed (8.1.3). If such a project or its user has been renamed since, it is
+recognised by the rule's role that nobody granted and, for a rule with a plan, by
+the user's order of that plan in the project. In a project created for one user,
+the role must also be as old as the project. The user then gets no second project
+or order, and no new access to the first one either.
+
+What is left of such a project does not always tell. After a rename:
+
+- a user is provisioned once more if the role or the plan of the rule has changed
+  since, or if the rule has no plan and the project moved to another organization;
+- a shared project of a rule without a plan is created once more, and its members
+  join it. Nothing is ordered.
+
+A user gets no project from a rule if what provisioned them before looks the same:
+a rule with the same role and plan (or the same role and both without a plan) whose
+project was renamed or which has been deleted since, or, for a rule without a plan,
+the HPC module. The log says so.
+
+The handler locks the user, so that two logins at the same time provision once.
 
 ### Whose Project It Is
 
@@ -145948,7 +146070,8 @@ accepted limitations. For the resource API key lifecycle specifically, see
 | `matrix_chat.MatrixTicketDraft.content` | whole value | a pending `!ticket` support ticket draft, which holds a summary of the room's conversation; erased once the draft is sent, cancelled or expires |
 | `os_notifications.VapidKey.private_key` | whole value | the private key Waldur signs OS notifications (Web Push) with; every browser subscription is bound to its public key, so losing it breaks them all |
 | `waldur_auth_social.IdentityProvider.client_secret` | whole value | the OIDC client secret Waldur signs users in and refreshes tokens with |
-| `waldur_auth_social.OAuthToken.refresh_token` | whole value | refresh token of a user's last OIDC sign-in, kept only while the HPC workspace is enabled; access tokens are not stored |
+| `waldur_auth_social.OAuthToken.refresh_token` | whole value | refresh token of a user's last OIDC sign-in, kept only while the HPC workspace is enabled; the access tokens minted with it stay in the cache, encrypted |
+| `core.TokenExchangeCode.external_token` | whole value | the identity provider's access token, kept from the sign-in callback until HomePort exchanges its one-time code (`OIDC_ACCESS_TOKEN_ENABLED`) |
 | `infosystem.DRStore.secret_key` | whole value | S3 secret key of a disaster-recovery package store |
 | Settings of type `secret_field` | whole value | see [Secret settings](#secret-settings) |
 
