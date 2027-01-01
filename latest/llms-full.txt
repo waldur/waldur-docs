@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2027-01-01T19:13:01.705404Z
+Generated: 2027-01-01T21:11:52.821550Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -76504,6 +76504,13 @@ reviewers.
   sub-domain's domain, else to none. The fields read are those last saved, so
   an applicant's edits before submission decide the panel. The routing is logged as
   `proposal_panel_changed`.
+- A proposal no panel covers, or one without science fields, is logged as
+  `proposal_panel_changed` too, naming the sub-domain, when the call has
+  panels. While it is evaluated without a panel, those who manage the call
+  have a `set_panel` task for it in `/api/proposal-my-tasks/`, due with the
+  running step that is due first; it goes once a panel is set or the
+  allocation is decided. A submitted proposal waiting for the cut-off has none
+  yet: it is routed when its evaluation starts.
 - `POST /api/proposal-proposals/{uuid}/set_panel/` moves a submitted proposal.
   Allowed to those who manage the call and to the completer of the
   proposal's running assignment step that assigns a panel-based role (the
@@ -88875,7 +88882,7 @@ The `SlurmPeriodicUsagePolicy` enables automatic management of SLURM resource al
 
 1. **`notify_organization_owners`** - Send email notifications to organization owners
 2. **`notify_external_user`** - Send notifications to external email addresses (comma-separated in `options`)
-3. **`block_creation_of_new_resources`** - Block creation of new SLURM resources
+3. **`block_creation_of_new_resources`** - Refuse new resources of the offering in a project that already has one, covered by the policy, at 100% of its allocation or more. Other projects can order. This is checked at each order and does not mark the policy as fired
 
 The mail is sent only while the notification `policy_notifications.slurm_resource_usage_threshold_exceeded` is enabled. Like every notification, it is disabled until an administrator enables it. Resources already over the threshold are then notified of at their next evaluation. External addresses see the name of the resource, its project and its organization, and the usage percentage.
 
@@ -98310,7 +98317,7 @@ For an element that must look like a row without being one (a custom picker row)
 
 ## Enforcement
 
-The [rule](#rules) against importing Radix directly is enforced: `no-restricted-imports` in `eslint.config.js` rejects `@radix-ui/react-dropdown-menu` and `@radix-ui/react-popover` outside `packages/ui`. The one exception is `src/form/InsertLinkPopover.tsx`, a port of MDXEditor's own link dialog (styled by MDXEditor's CSS, with a popover arrow), marked with an `eslint-disable-next-line` comment that gives the reason.
+The [rule](#rules) against importing Radix directly is enforced: `no-restricted-imports` in `eslint.config.js` rejects `@radix-ui/react-dropdown-menu` and `@radix-ui/react-popover` outside `packages/ui`.
 
 ---
 
@@ -106426,11 +106433,39 @@ both.
 Open a draft to fill in its project details, application form, resource requests
 and team, then click **Submit**. When the evaluators
 [request changes](#when-changes-are-requested), you make and submit them there
-too. Save your work with **Save as draft**: if you leave the page with unsaved
-changes, the app asks first. Once submitted, the proposal is read-only and shows
-where it is in the evaluation.
+too. Once submitted, the proposal is read-only and shows where it is in the
+evaluation.
 
 [Image: A draft proposal in the Applicant workspace]
+
+### How your work is saved
+
+The app saves a draft by itself, a couple of seconds after you stop typing. The
+line under **Save as draft** tells you whether everything is saved:
+
+- **Saved**: you can close the page.
+- **Not saved. Trying again…**: the connection or the server failed. The app keeps
+  trying; leave the page open.
+- **Saved, except the fields marked as invalid.**: correct those fields, and they
+  are saved too.
+- **Saved, except what is not filled in completely.**: for example, a science field
+  without its share.
+
+What you typed but the app has not saved yet is kept in the browser tab and comes
+back when you reload the page. Files are not.
+
+When someone on your team changes the same field while you edit it, nothing is
+replaced. The app shows both versions at the top of the form: click **Keep mine**
+or **Use the saved one**. Everything else you changed is saved meanwhile. You can
+submit once you have picked.
+
+[Image: Two versions of the same field to choose from]
+
+Two cases are saved only when you click the button:
+
+- changes made after the evaluators asked for them, with **Save changes**
+- drafts edited in the portal, with **Save as draft**. The portal does not check
+  whether someone else changed a field meanwhile, so agree who edits there.
 
 Some things are done only in the portal, and the app links to them:
 
