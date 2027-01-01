@@ -20,7 +20,7 @@ Navigation comes from the `.pages` files, see [CLAUDE.md](CLAUDE.md#navigation).
 ## Prerequisites
 
 - [uv](https://docs.astral.sh/uv/getting-started/installation/) for Python dependency management
-- Node.js (for markdown linting)
+- Node.js 22.12 or later (for markdown linting and the OIDC explainer)
 
 ## Local Development
 

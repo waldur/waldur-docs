@@ -75,6 +75,8 @@ Disabled rules (see `lint-markdown.mjs`):
 - MD007: List indentation (flexible)
 - MD033: Inline HTML (allowed)
 - MD012: Multiple blank lines (allowed)
+- MD059: Link wording such as "here" (allowed)
+- MD060: Table column style (flexible)
 
 ## Skills Available
 
