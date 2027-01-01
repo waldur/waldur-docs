@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2027-01-01T21:11:52.821550Z
+Generated: 2027-01-01T21:27:45.277452Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -21056,7 +21056,7 @@ Notification sent when a resource's end date is automatically updated from the r
 
 ### marketplace_policy.notification_about_project_cost_exceeded_limit
 
-Notification about project cost exceeded limit. The recipients are all customer owners of the project.
+Notification about a cost or usage policy whose limit is exceeded. The recipients are the project team, the organization owners or the external addresses, as the policy says.
 
 #### Templates
 
@@ -21064,7 +21064,7 @@ Notification about project cost exceeded limit. The recipients are all customer 
 
 ```txt
 
-    {{ scope_class }} {{ scope_name }} cost has exceeded the limit.
+    {{ scope_class }} {{ scope_name }} {{ metric|default:"cost" }} has exceeded the limit.
 
 ```
 
@@ -21073,7 +21073,7 @@ Notification about project cost exceeded limit. The recipients are all customer 
 ```txt
 
     Hello!
-    {{ scope_class }} {{ scope_name }} ({{ scope_url }}) cost has exceeded the limit{% if limit is not None %} of {{ limit }}{% endif %}.
+    {{ scope_class }} {{ scope_name }} ({{ scope_url }}) {{ metric|default:"cost" }} has exceeded the limit{% if limit is not None %} of {{ limit }}{% endif %}.{% if is_total %} This is the total of all organizations the policy applies to.{% endif %}
 
 ```
 
@@ -21084,14 +21084,59 @@ Notification about project cost exceeded limit. The recipients are all customer 
     <html>
     <head lang="en">
         <meta charset="UTF-8">
-        <title>{{ scope_class }} {{ scope_name }} cost has exceeded the limit.</title>
+        <title>{{ scope_class }} {{ scope_name }} {{ metric|default:"cost" }} has exceeded the limit.</title>
     </head>
     <body>
     <p>
         Hello!
     </p>
     <p>
-        {{ scope_class }} <a href='{{ scope_url }}'>{{ scope_name }}</a> cost has exceeded the limit{% if limit is not None %} of {{ limit }}{% endif %}.
+        {{ scope_class }} <a href='{{ scope_url }}'>{{ scope_name }}</a> {{ metric|default:"cost" }} has exceeded the limit{% if limit is not None %} of {{ limit }}{% endif %}.{% if is_total %} This is the total of all organizations the policy applies to.{% endif %}
+    </p>
+    </body>
+    </html>
+
+```
+
+### policy_notifications.slurm_resource_usage_threshold_exceeded
+
+Notification about a resource whose usage reaches the notification threshold of a SLURM periodic usage policy. The recipients are the organization owners or the external addresses, as the policy says.
+
+#### Templates
+
+=== "policy_notifications/slurm_resource_usage_threshold_exceeded_subject.txt"
+
+```txt
+
+    {{ resource_name }} has used {{ usage_percentage|floatformat }}% of its allocation
+
+```
+
+=== "policy_notifications/slurm_resource_usage_threshold_exceeded_message.txt"
+
+```txt
+
+    Hello!
+
+    The resource {{ resource_name }} in the project {{ project_name }} of {{ customer_name }} has used {{ usage_percentage|floatformat }}% of its allocation for the current period.
+
+```
+
+=== "policy_notifications/slurm_resource_usage_threshold_exceeded_message.html"
+
+```txt
+
+    <html>
+    <head lang="en">
+        <meta charset="UTF-8">
+        <title>{{ resource_name }} has used {{ usage_percentage|floatformat }}% of its allocation</title>
+    </head>
+    <body>
+    <p>
+        Hello!
+    </p>
+    <p>
+        The resource <strong>{{ resource_name }}</strong> in the project {{ project_name }} of {{ customer_name }} has used {{ usage_percentage|floatformat }}% of its allocation for the current period.
     </p>
     </body>
     </html>
@@ -25722,7 +25767,7 @@ td:nth-child(4) {
 | `cleanup-orphaned-answers` | `waldur_core.checklist.cleanup_orphaned_answers` | 1 day | Clean up Answer objects that have null completion field.<br><br>This should not happen in normal operation as domain apps are expected<br>to always set the completion field, but this task provides a safety net<br>to clean up any orphaned answers that might exist. |
 | `cleanup-site-agent-logs` | `waldur_mastermind.marketplace_site_agent.cleanup_site_agent_logs` | 15 minutes | Enforce row count limit per agent identity.<br><br>Keeps newest logs, deletes oldest when count exceeds the configured limit.<br>Runs periodically to maintain log volume within limits. |
 | `cleanup-slurm-command-history` | `waldur_mastermind.policy.cleanup_slurm_command_history` | Cron: `15 3 * * * (m/h/dM/MY/d)` | Delete SLURM command history past its retention or its cap per resource.<br><br>Each periodic settings send records its commands, and nothing else deletes<br>them. Rows older than the retention period go first; then each resource<br>of a policy keeps only its newest rows up to the cap, however recent the<br>rest, so a resource whose settings change often cannot grow the table. |
-| `cleanup-slurm-evaluation-logs` | `waldur_mastermind.policy.cleanup_slurm_evaluation_logs` | Cron: `0 3 * * * (m/h/dM/MY/d)` | Delete SLURM policy evaluation log entries older than the configured retention period. |
+| `cleanup-slurm-evaluation-logs` | `waldur_mastermind.policy.cleanup_slurm_evaluation_logs` | Cron: `0 3 * * * (m/h/dM/MY/d)` | Delete SLURM policy evaluation log entries older than the configured retention period.<br><br>Those with a notification sent in a period that still runs are kept, as they<br>tell that it was sent. |
 | `cleanup-software-catalogs` | `marketplace.cleanup_old_software_catalogs` | Cron: `0 4 * * * (m/h/dM/MY/d)` | Periodic task to clean up old and duplicate software catalog data.<br><br>This task performs two cleanup operations:<br>1. Removes true duplicate catalogs — same (name, version, catalog_type,<br> owner) — keeping only the newest row. Different versions of the same catalog<br> (e.g. EESSI 2023.06 and 2026.06) are intentional and are never collapsed.<br>2. Removes catalogs that haven't been updated within the retention period,<br> but only those the daily update refreshes (their source's update setting<br> is on and their auto_update_enabled is set), or pushed ones, which<br> only pushes refresh, and only those no offering links to. A catalog<br> nobody refreshes, or one in use, is kept.<br><br>This task respects the SOFTWARE_CATALOG_CLEANUP_ENABLED setting. |
 | `cleanup-stale-agent-queues` | `waldur_mastermind.marketplace_site_agent.cleanup_stale_agent_queues` | 1 day | Tear down unified-queue RMQ state for consumers whose owner is inactive.<br><br>Mirrors `waldur_core.logging.delete_stale_event_subscriptions` for the<br>EventConsumer-backed path: when the owner's credential is no longer active<br>(or the user is gone), drop the RMQ queue and user and flip the consumer<br>back to an unregistered state.<br><br>An owner counts as active if they hold a live DRF token OR a live Personal<br>Access Token. The PAT arm is essential: a PAT-backed agent typically<br>has no DRF token at all, so keying off DRF tokens alone would reap every<br>PAT-backed agent on the next run. |
 | `cleanup-stale-token-exchange-codes` | `waldur_core.core.cleanup_stale_token_exchange_codes` | 1 minute | Delete TokenExchangeCode rows that were never redeemed. |
@@ -149221,6 +149266,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`OpenApprovalMixin`](#openapprovalmixin) | `waldur_mastermind.proposal.tests.test_contribution_approvals` | Two experts evaluate, and the first of them writes the report |
 | [`DelegationActionsMixin`](#delegationactionsmixin) | `waldur_mastermind.proposal.tests.test_contribution_delegation` | No description available |
 | [`CalendarMixin`](#calendarmixin) | `waldur_mastermind.proposal.tests.test_dry_run_working_calendar` | No description available |
+| [`AnswerConflictMixin`](#answerconflictmixin) | `waldur_mastermind.proposal.tests.test_edit_conflicts` | On top of a form two managers of the proposal fill in |
 | [`TracksMixin`](#tracksmixin) | `waldur_mastermind.proposal.tests.test_evaluation_tracks` | The office picks the track; a technical check runs on every proposal beside... |
 | [`FormIsolationMixin`](#formisolationmixin) | `waldur_mastermind.proposal.tests.test_form_isolation` | No description available |
 | [`ExtendedStepMixin`](#extendedstepmixin) | `waldur_mastermind.proposal.tests.test_held_steps` | The individual report step due in two days; the call's manager gives one... |
@@ -149248,7 +149294,10 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`DeclineReasonTestMixin`](#declinereasontestmixin) | `waldur_mastermind.proposal.tests.test_review_decline_reason` | No description available |
 | [`ReviewRolesMixin`](#reviewrolesmixin) | `waldur_mastermind.proposal.tests.test_reviewer_pool_visibility` | No description available |
 | [`CallSetupMixin`](#callsetupmixin) | `waldur_mastermind.proposal.tests.test_reviewer_registry` | No description available |
+| [`ApplicationFormMixin`](#applicationformmixin) | `waldur_mastermind.proposal.tests.test_shared_answer_clearing` | Two managers of one proposal answering the same form |
+| [`ResourceRequestFormMixin`](#resourcerequestformmixin) | `waldur_mastermind.proposal.tests.test_shared_answer_clearing` | Two managers of one proposal answering the same form |
 | [`SharedAnswersMixin`](#sharedanswersmixin) | `waldur_mastermind.proposal.tests.test_shared_answer_clearing` | Two managers of one proposal answering the same form |
+| [`SharedFormMixin`](#sharedformmixin) | `waldur_mastermind.proposal.tests.test_shared_answer_clearing` | Two managers of one proposal answering the same form |
 | [`SingleManagerMixin`](#singlemanagermixin) | `waldur_mastermind.proposal.tests.test_single_proposal_manager` | No description available |
 | [`SingleRequestMixin`](#singlerequestmixin) | `waldur_mastermind.proposal.tests.test_single_request_per_offering` | No description available |
 | [`ExtendedContributionMixin`](#extendedcontributionmixin) | `waldur_mastermind.proposal.tests.test_step_contributions` | Two holders of an evaluator role each assess the proposal in a step with a... |
@@ -152105,6 +152154,16 @@ Two experts evaluate, and the first of them writes the report.
 
 **Base classes:** `DryRunMixin`
 
+### AnswerConflictMixin
+
+**Module:** `waldur_mastermind.proposal.tests.test_edit_conflicts`
+
+**Description:**
+
+On top of a form two managers of the proposal fill in.
+
+**Base classes:** `SharedFormMixin`
+
 ### TracksMixin
 
 **Module:** `waldur_mastermind.proposal.tests.test_evaluation_tracks`
@@ -152327,7 +152386,37 @@ earlier proposal was rejected with a report in.
 
 **Description:** No description available.
 
+### ApplicationFormMixin
+
+**Module:** `waldur_mastermind.proposal.tests.test_shared_answer_clearing`
+
+**Description:**
+
+Two managers of one proposal answering the same form.
+
+**Base classes:** `SharedFormMixin`
+
+### ResourceRequestFormMixin
+
+**Module:** `waldur_mastermind.proposal.tests.test_shared_answer_clearing`
+
+**Description:**
+
+Two managers of one proposal answering the same form.
+
+**Base classes:** `SharedFormMixin`
+
 ### SharedAnswersMixin
+
+**Module:** `waldur_mastermind.proposal.tests.test_shared_answer_clearing`
+
+**Description:**
+
+Two managers of one proposal answering the same form.
+
+**Base classes:** `SharedFormMixin`
+
+### SharedFormMixin
 
 **Module:** `waldur_mastermind.proposal.tests.test_shared_answer_clearing`
 
