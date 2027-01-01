@@ -31,6 +31,44 @@ summarised in the [overview](overview.md).
     deployment they apply from an offering and see *access requests* instead of proposals — see
     [How you reach services](../end-users/service-access-modes.md).
 
+## Using the Applicant workspace
+
+The **Applicant workspace** is a separate app that holds only what an applicant
+needs. Open it from the quick shortcuts menu. If it is not there, it has not been
+enabled for you: staff decide who is offered it (see
+[Offering a micro-app to selected users](../staff-users/feature-rollout.md#offering-a-micro-app-to-selected-users)).
+
+It works on the same proposals as the portal. You can start a draft in one and
+finish it in the other, and everything this guide says about the form applies to
+both.
+
+- **My proposals** lists what waits for you, your drafts and your submitted
+  proposals.
+- **Open calls** lists the calls with a round open now or later. **Apply to
+  call** starts a proposal and opens it in the app.
+
+![My proposals in the Applicant workspace](../img/applicant-workspace-my-proposals.png)
+
+Open a draft to fill in its project details, application form, resource requests
+and team, then click **Submit**. When the evaluators
+[request changes](#when-changes-are-requested), you make and submit them there
+too. Save your work with **Save as draft**: if you leave the page with unsaved
+changes, the app asks first. Once submitted, the proposal is read-only and shows
+where it is in the evaluation.
+
+![A draft proposal in the Applicant workspace](../img/applicant-workspace-proposal.png)
+
+Some things are done only in the portal, and the app links to them:
+
+- [responding to the reviews](#responding-to-the-reviews), reading released
+  reports and [responding to an award](#responding-to-an-award)
+- withdrawing a proposal
+- reading reviewers' comments on a single field
+- requesting a resource whose options the app cannot show; the request dialog
+  then links to the portal
+
+The app opens only proposals whose team you are on.
+
 ## Finding an open call
 
 Open **Calls → Calls for proposals** from the sidebar. Once you have proposals, the
