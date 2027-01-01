@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2027-01-01T03:04:54.496388Z
+Generated: 2027-01-01T16:40:48.969974Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -11899,6 +11899,10 @@ options:
 
 ```
 
+## list_group_invitations_to_review
+
+List active group invitations that their author, or someone who edited them, could not create today. Changes nothing.
+
 ## list_missing_resources
 
 List OpenStack resources which are marked as missing at the backend. Deletion is left to the operator: each resource is linked to a marketplace resource, invoice items and order history.
@@ -15549,7 +15553,7 @@ How many hours before a pending invitation expires its reminder email is sent. E
 
 **Default value:** ['full_name', 'organization', 'job_title']
 
-Fields that can be provided in invitations for email personalization. These are NOT copied to user profile.
+Fields that can be provided in invitations for email personalization. These are NOT copied to user profile. A civil number also limits the invitation to the user who has it; it is ignored, and not asked for, unless it is listed here.
 
 ### User profile settings
 
@@ -18065,6 +18069,82 @@ A notification sent out when an email change is requested. Recipient is the old 
 ```txt
 
     <p>To confirm the change of email address from {{ request.user.email }} to {{ request.email }}, follow the <a href="{{ link }}">link</a>.</p>
+
+```
+
+### structure.membership_review_due
+
+Sent to the reviewers of a project when its quarterly membership review is due, if the organization has review emails on.
+
+#### Templates
+
+=== "structure/membership_review_due_subject.txt"
+
+```txt
+
+    Membership review due for {{ project.name }}
+
+```
+
+=== "structure/membership_review_due_message.txt"
+
+```txt
+
+    Hello!
+
+    It is time to review who belongs to project {{ project.name }}. Please confirm who still needs access and remove those who have left:
+    {{ review_url }}
+
+    Thank you!
+
+```
+
+=== "structure/membership_review_due_message.html"
+
+```txt
+
+    <p>Hello!</p>
+    <p>It is time to review who belongs to project <strong>{{ project.name }}</strong>.</p>
+    <p>Please <a href="{{ review_url }}">confirm who still needs access and remove those who have left</a>.</p>
+    <p>Thank you!</p>
+
+```
+
+### structure.membership_review_overdue
+
+Sent once a membership review is a month overdue, to its reviewers and the people in the organization who may remove members, if the organization has review emails on.
+
+#### Templates
+
+=== "structure/membership_review_overdue_subject.txt"
+
+```txt
+
+    Membership review overdue for {{ project.name }}
+
+```
+
+=== "structure/membership_review_overdue_message.txt"
+
+```txt
+
+    Hello!
+
+    The membership review of project {{ project.name }} has been waiting for over a month. Please confirm who still needs access and remove those who have left:
+    {{ review_url }}
+
+    Thank you!
+
+```
+
+=== "structure/membership_review_overdue_message.html"
+
+```txt
+
+    <p>Hello!</p>
+    <p>The membership review of project <strong>{{ project.name }}</strong> has been waiting for over a month.</p>
+    <p>Please <a href="{{ review_url }}">confirm who still needs access and remove those who have left</a>.</p>
+    <p>Thank you!</p>
 
 ```
 
@@ -25654,7 +25734,7 @@ td:nth-child(4) {
 | `close-stale-step-discussions` | `waldur_mastermind.proposal.close_stale_step_discussions` | 1 day | Close the step discussions whose step has ended without closing them,<br>as when it ends: nightly, the backstop for an event that was missed. |
 | `core-reset-updating-resources` | `waldur_core.reset_updating_resources` | 10 minutes | Reset resources stuck in UPDATING state when their Celery tasks are completed. |
 | `create_customer_permission_reviews` | `waldur_core.structure.create_customer_permission_reviews` | 1 day | Create customer permission reviews for customers that need periodic review of user permissions. |
-| `create_project_permission_reviews` | `waldur_core.structure.create_project_permission_reviews` | 1 day | Create project permission reviews for projects that need periodic review of user permissions. |
+| `create_project_permission_reviews` | `waldur_core.structure.create_project_permission_reviews` | 1 day | Open a membership review every 90 days where reviews are on, and email<br>the reviewers where the organization asks for it. |
 | `delete-dangling-event-subscriptions` | `waldur_core.logging.delete_dangling_event_subscriptions` | 1 hour | No description available |
 | `delete-expired-events` | `waldur_core.logging.delete_expired_events` | Cron: `30 4 * * * (m/h/dM/MY/d)` | Delete events older than EVENT_RETENTION_DAYS, with their feed entries.<br><br>WALDUR_CORE["EVENT_RETENTION_DAYS"] is a deployment setting, not a runtime<br>one; 0 (the default) keeps events forever. Events are deleted oldest first<br>in batches, each in its own transaction, so the first run on a large table<br>neither holds one long transaction nor locks the table. Feed rows go with<br>their event through the cascade.<br><br>A run stops after EVENT_RETENTION_TIME_BUDGET seconds, or when the soft<br>time limit interrupts it, and queues a fresh run for the rest. Overlapping<br>runs (a manual one, or a queued one meeting the next beat) skip the rows<br>another run has locked rather than wait for them.<br><br>Returns the number of events this run deleted. |
 | `delete-expired-notification-deliveries` | `waldur_core.logging.delete_expired_notification_deliveries` | Cron: `45 4 * * * (m/h/dM/MY/d)` | Delete per-recipient notification records older than<br>NOTIFICATION_DELIVERY_RETENTION_DAYS.<br><br>WALDUR_CORE["NOTIFICATION_DELIVERY_RETENTION_DAYS"] is a deployment<br>setting, not a runtime one; 0 keeps the records forever. Rows are deleted<br>oldest first in batches, each in its own transaction, skipping rows<br>another run holds. A deleted user's records go with the user.<br><br>Returns the number of records deleted. |
@@ -27369,6 +27449,19 @@ Project end date change request for {{ project_end_date_change_request.project.n
 
 ```
 
+### membership_review_overdue_message.txt (waldur_core.structure)
+
+```txt
+
+Hello!
+
+The membership review of project {{ project.name }} has been waiting for over a month. Please confirm who still needs access and remove those who have left:
+{{ review_url }}
+
+Thank you!
+
+```
+
 ### notification_project_end_date_change_request_rejected_message.txt (waldur_core.structure)
 
 ```txt
@@ -27410,6 +27503,14 @@ Please review and approve or reject the request:
 {{ project_url }}
 
 Thank you!
+
+```
+
+### membership_review_overdue_subject.txt (waldur_core.structure)
+
+```txt
+
+Membership review overdue for {{ project.name }}
 
 ```
 
@@ -27490,6 +27591,49 @@ Owner of
 <p>Hello!</p>
 <p>Your request to change the end date of project <strong>{{ project_end_date_change_request.project.name }}</strong> to <strong>{{ project_end_date_change_request.requested_end_date }}</strong> has been approved.</p>
 <p>You can <a href="{{ project_url }}">view the project here</a>.</p>
+<p>Thank you!</p>
+
+```
+
+### membership_review_overdue_message.html (waldur_core.structure)
+
+```html
+
+<p>Hello!</p>
+<p>The membership review of project <strong>{{ project.name }}</strong> has been waiting for over a month.</p>
+<p>Please <a href="{{ review_url }}">confirm who still needs access and remove those who have left</a>.</p>
+<p>Thank you!</p>
+
+```
+
+### membership_review_due_subject.txt (waldur_core.structure)
+
+```txt
+
+Membership review due for {{ project.name }}
+
+```
+
+### membership_review_due_message.txt (waldur_core.structure)
+
+```txt
+
+Hello!
+
+It is time to review who belongs to project {{ project.name }}. Please confirm who still needs access and remove those who have left:
+{{ review_url }}
+
+Thank you!
+
+```
+
+### membership_review_due_message.html (waldur_core.structure)
+
+```html
+
+<p>Hello!</p>
+<p>It is time to review who belongs to project <strong>{{ project.name }}</strong>.</p>
+<p>Please <a href="{{ review_url }}">confirm who still needs access and remove those who have left</a>.</p>
 <p>Thank you!</p>
 
 ```
@@ -67517,7 +67661,7 @@ Content-Type: application/json
 
 Users can remove their answers by submitting `null` as the `answer_data` value. This performs a hard deletion of the answer record and automatically recalculates what depends on it (below).
 
-Answers are stored per user, and the latest one stands for the question. By default `null` deletes only the sender's own answer, so one another user gave earlier stands again. The forms a proposal's team fills in together, its application form and the questions of its resource requests, are shared: there `null` deletes the answer whoever gave it. A view opts in with `answers_are_shared` on `UserChecklistMixin`.
+Answers are stored per user, and the latest one stands for the question. By default `null` deletes only the sender's own answer, so one another user gave earlier stands again. The forms people fill in together are shared: a proposal's application form, the questions of its resource requests, and the form of a contribution to a workflow step. There `null` deletes the answer whoever gave it. Another contribution to the same step has answers of its own, which stay. A view opts in with `answers_are_shared` on `UserChecklistMixin`.
 
 Removing an answer:
 
@@ -69466,10 +69610,53 @@ completes silently without creating a duplicate.
 
 ### Soft-Deleted Project Handling
 
-When `auto_create_project=True`, the system uses `Project.available_objects.get_or_create()`
-instead of `Project.objects.get_or_create()`. This ensures soft-deleted projects (with
+When `auto_create_project=True`, the system looks projects up through
+`Project.available_objects`. This ensures soft-deleted projects (with
 `is_removed=True`) are excluded, and a fresh project is created if the matching project was
 previously deleted.
+
+### Who May Offer What
+
+Creating a group invitation and editing one are held to the same rules, checked against what
+the invitation is about to offer:
+
+- The caller must be allowed to manage invitations for its scope, also when an edit changes the
+  scope. Otherwise the API answers 404.
+- With `auto_create_project=True`, the caller must also be staff or hold
+  `PROJECT.CREATE_PERMISSION` on the organization. A project manager may invite to their own
+  project, but not have projects created. Otherwise the API answers 403.
+- The role is held to the same limits as granting it directly: someone who manages a project's team
+  through a role on that project cannot offer a role that allows more than their own. Otherwise the
+  API answers 400. Editing an invitation someone else made is checked the same way.
+
+### Which Project a Request Leads To
+
+The project of an `auto_create_project` invitation is found by its name, so what happens when a
+project of that name exists depends on where the name comes from:
+
+| Name | Project exists |
+|---|---|
+| Template without placeholders | Everyone who accepts joins that project |
+| Template with placeholders, or none (the username is used) | Used only if the requester holds the role in it. Otherwise a new project is created, with the username or a number added to its name |
+| Typed by the requester (`project_name`) | Used only if the requester holds the role in it. Otherwise the request is refused with 400 |
+
+An invitation of a project creates no projects after that project has moved to another
+organization, until somebody with rights there saves it again.
+
+### Reviewing Invitations
+
+An invitation stays valid when its author loses their rights later. To list active group
+invitations that their author, or someone who edited them, could not create today:
+
+```bash
+waldur list_group_invitations_to_review
+```
+
+Editors are known from the audit log, for as long as it is kept. An older entry names only
+the scope the invitation had before the edit. The command ties such an entry to invitations of
+that scope and to one changed at that time, so some of what is listed may be fine, and also lists
+these entries on their own, except those of staff. It changes nothing. Cancel an invitation that should not be there, and check the roles
+granted through it.
 
 ## User Restrictions
 
@@ -90618,6 +90805,34 @@ Once every route of an app says who may call it, give the app a
 saying so, while the report job is still allowed to fail. The test lives with
 the app because CI selects tests by the app a change touches.
 
+## Updates that name another object
+
+The checks of `update_permissions` look at the object as it is now. When the
+request may also name a new parent, such as another project or offering, the
+caller's rights on that one are a separate question. In this order of
+preference:
+
+1. Keep the field read-only on update: list it in `Meta.protected_fields`. The
+   serializer needs `AugmentedSerializerMixin`, or `ProtectedFieldsMixin`, before
+   `ModelSerializer` in its bases. The field is then ignored, so a client may
+   still send back what it read. Not for a field that create requires: the API
+   schema has one request component per serializer, and the one of update, which
+   lacks the field, may take the place of the one of create. Check the schema.
+2. Refuse a changed value in `validate_<field>()`.
+3. Check the caller's rights on the new object in `validate_<field>()`, as when
+   creating.
+
+Test it with a target the caller has no rights on, for PUT as well as PATCH, and
+on every endpoint that uses the serializer.
+
+`waldur_core/core/tests/test_update_relations.py` lists every relation an update
+accepts and fails for one that is not in `update_relations.txt`, where each line
+says what makes it safe. It does not know whether that is true: review a new line
+as you would a permission check. An action other than update that takes PUT or
+PATCH is read by its `<action>_serializer_class`, which it must therefore declare.
+Not covered: staff-only endpoints, actions taking POST, plain `APIView`s, and
+fields that name an object as plain text.
+
 ## Permission System Behavior
 
 ### Expiration Handling
@@ -98517,10 +98732,14 @@ charts):
 | A step's form and its answers                    | `StepChecklistForm`, `StepAnswerList`                                                                              | `waldur-proposals`   |
 | Any other form's questions and answers           | `ChecklistQuestionInput`, `ChecklistAnswerList`                                                                    | `waldur-projects`    |
 | A proposal's facts: call, round, dates, duration | `CallNameRow`, `RoundReferenceRow`, `RoundDeadlineRow`, `ProjectDurationRow`, `SubmittedRow`, …                    | `waldur-proposals`   |
-| A proposal's state                               | `ProposalBadge`                                                                                                    | `waldur-proposals`   |
+| A call in a grid                                 | `CallCard`                                                                                                         | `waldur-proposals`   |
+| A proposal's state, and by when to submit it     | `ProposalStateBadge` in a list, `ProposalBadge`; `SubmissionDeadlineField`                                         | `waldur-proposals`   |
+| Starting a proposal, and who may                 | `useCallApplication`, `CreateProposalDialog`                                                                       | `waldur-proposals`   |
 | Where a proposal is in its workflow              | `WorkflowTimeline`                                                                                                 | `waldur-proposals`   |
 | A step's contributions                           | `StepContributionsTable`, `ContributionRowDetails`, `ContributionRowActions`                                       | `waldur-proposals`   |
 | What earlier steps produced, released reports    | `StepInputsList`, `ReleasedReportBody`                                                                             | `waldur-proposals`   |
+| Attached files, and one to download              | `AttachmentsList`, `AttachmentItem`, `FileDownloader`; `DocumentationFiles` (`waldur-proposals`) for a proposal    | `waldur-form`        |
+| A submitted proposal's details and form answers  | `ProjectDetailsSummary`, `ComplianceSummary`                                                                       | `waldur-proposals`   |
 | Resources a proposal asks for, and awards        | `useProposalResourceRows`, `RequestedLinesCell`, `AmountsComparison`, `OrderAwardLimits`                           | `waldur-proposals`   |
 | An expert's profile                              | `useReviewerProfile`, `ReviewerExpertiseList`, `ReviewerPublicationsList`                                          | `waldur-proposals`   |
 | A call's workflow steps, roles and mail rules    | `WorkflowStepsSection`, `CallProposalRolesSection`, `NotificationRulesTable`                                       | `waldur-proposals`   |
@@ -98536,6 +98755,7 @@ charts):
 | A chart the backend describes                    | `ChartSpecView`                                                                                                    | `waldur-charts`      |
 | Money, dates, sizes, yes/no and lists in a row   | `useFormatMoney` (`waldur-shell`); `formatDateValue`, `formatFileSizeValue`, `formatBooleanValue`, … (`waldur-ui`) | see left             |
 | A status                                         | `StatusBadge` with a map, or `createStatusBadge`                                                                   | `waldur-ui`          |
+| An object as a card with its logo or initials    | `ModelCard1`, `ImagePlaceholder`                                                                                   | `waldur-ui`          |
 
 An app keeps its own pages, its navigation and the choice of which fields it
 shows. For the rest:
@@ -106089,6 +106309,44 @@ summarised in the [overview](overview.md).
     How applicants reach calls depends on the deployment's service access mode. In a marketplace-only
     deployment they apply from an offering and see *access requests* instead of proposals — see
     [How you reach services](../end-users/service-access-modes.md).
+
+## Using the Applicant workspace
+
+The **Applicant workspace** is a separate app that holds only what an applicant
+needs. Open it from the quick shortcuts menu. If it is not there, it has not been
+enabled for you: staff decide who is offered it (see
+[Offering a micro-app to selected users](../staff-users/feature-rollout.md#offering-a-micro-app-to-selected-users)).
+
+It works on the same proposals as the portal. You can start a draft in one and
+finish it in the other, and everything this guide says about the form applies to
+both.
+
+- **My proposals** lists what waits for you, your drafts and your submitted
+  proposals.
+- **Open calls** lists the calls with a round open now or later. **Apply to
+  call** starts a proposal and opens it in the app.
+
+[Image: My proposals in the Applicant workspace]
+
+Open a draft to fill in its project details, application form, resource requests
+and team, then click **Submit**. When the evaluators
+[request changes](#when-changes-are-requested), you make and submit them there
+too. Save your work with **Save as draft**: if you leave the page with unsaved
+changes, the app asks first. Once submitted, the proposal is read-only and shows
+where it is in the evaluation.
+
+[Image: A draft proposal in the Applicant workspace]
+
+Some things are done only in the portal, and the app links to them:
+
+- [responding to the reviews](#responding-to-the-reviews), reading released
+  reports and [responding to an award](#responding-to-an-award)
+- withdrawing a proposal
+- reading reviewers' comments on a single field
+- requesting a resource whose options the app cannot show; the request dialog
+  then links to the portal
+
+The app opens only proposals whose team you are on.
 
 ## Finding an open call
 
@@ -140668,10 +140926,12 @@ For a rule that creates projects, `resolved_project_name` is the name the
 project gets, and `project_action` says what provisioning does with it:
 
 - `create`: no such project exists, and one is created at the user's next login
-- `existing`: the project exists, and the user is added to it
-- `not_recreated`: this rule provisioned the project before and it has since
-  been deleted, so it is not created again. If a project role is all the rule
-  grants, `would_provision` is `false` and `block_reason` says why.
+- `existing`: the project exists, and is the user's already or, with a template
+  without placeholders, one that everybody joins
+- `not_recreated`: this rule provisioned a project for the user before, and it
+  has since been deleted or handed to others, or the user has had another role in
+  a project of that name. No project is created. If a project role is all the
+  rule grants, `would_provision` is `false` and `block_reason` says why.
 
 ### Validation Rules
 
@@ -140726,13 +140986,35 @@ Without the project step, a rule created after an account existed could never
 give that account a project. Reconciliation only grants roles on projects that
 already exist.
 
-"Already provisioned" (`has_provisioned_project`) means the user holds, or
-once held, a project role carrying the rule's source, or any role on a project
-with the resolved name in the rule's organization. Revoked roles count, and
+"Already provisioned" (`has_provisioned_project`) means the rule created a
+project for the user, or the user holds, or once held, a project role carrying the
+rule's source, or any role on a project with the resolved name in the rule's
+organization. Revoked roles count, and
 so do soft-deleted projects: deleting a project revokes its roles but keeps
 the rows. So a repeat login orders no second resource, and a deleted project
 stays deleted. That includes projects granted before `UserRole.source`
 existed.
+
+### Whose Project It Is
+
+| `project_name_template` | A project of the resolved name exists in the organization |
+|---|---|
+| Without placeholders | Every matching user joins it |
+| With placeholders, or empty | Used only if it is the user's own; otherwise a new project is created, with the username or a number added to its name |
+
+A project is the user's own if a rule created it for them (`ProvisionedProject`),
+or if it has the resolved name and they hold the project role of the rule in it.
+The name alone says nothing, as users can edit their profile. To put a user into a
+project prepared for them, grant them that role in it. A user with another role in
+a project of that name keeps it and gets no project from the rule.
+
+A project created for a user stays theirs when the user, the project or the
+template is renamed. While the project has its original name, a role that a person
+takes from the user comes back at the next login. Once the project is renamed, for
+example to hand it to others, it does not.
+
+Create a shared project before enabling a rule that leads everyone to it.
+Otherwise a user of that name may get it as their own project first.
 
 ### Auto-Provisioning Workflow
 
@@ -148504,6 +148786,8 @@ Maintenance announcements use Waldur's permission system:
 
 ### Affected Offerings Management
 
+- **Own Offerings Only**: An announcement or a template can only be linked to shared offerings of its own service provider; anything else is refused with 400, for staff too. One with linked offerings cannot be moved to a provider that does not own them.
+- **Links Left Behind by a Move**: Announcements stay with their provider when an offering moves to another one, and links to an offering of another provider are ignored: they reserve nothing and are not shown with the announcement or template. `/api/maintenance-announcement-offerings/` still lists those of announcements, so that they can be deleted, and they are removed when the announcement or template is given to another provider. An offering, or its project, cannot be moved while maintenance of the offering is scheduled or in progress (409).
 - **Separate Endpoint**: Affected offerings are managed via `/api/maintenance-announcement-offerings/`
 - **Read-Only Field**: The `affected_offerings` field in MaintenanceAnnouncement is read-only
 - **Two-Step Process**: Create maintenance announcement first, then add affected offerings
@@ -148687,6 +148971,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`SyncedOfferingFieldsMixin`](#syncedofferingfieldsmixin) | `waldur_mastermind.marketplace.catalog.serializers` | Marks fields the offering's plugin syncs from an external source as read-only |
 | [`ValidateOnlySerializerMixin`](#validateonlyserializermixin) | `waldur_mastermind.marketplace.catalog.serializers` | No description available |
 | [`OfferingFilterMixin`](#offeringfiltermixin) | `waldur_mastermind.marketplace.filter_mixins` | Mixin to provide common offering-related filters |
+| [`OwnOfferingsMixin`](#ownofferingsmixin) | `waldur_mastermind.marketplace.maintenance.models` | For an announcement or a template of one |
 | [`ProviderOfferingMaintenanceMixin`](#providerofferingmaintenancemixin) | `waldur_mastermind.marketplace.maintenance.views` | Maintenance reservations of a provider offering |
 | [`ProviderOfferingTemplatesMixin`](#providerofferingtemplatesmixin) | `waldur_mastermind.marketplace.offering_templates.views` | Offering templates saved from, and compared with, a provider offering |
 | [`ProviderOfferingOrdersMixin`](#providerofferingordersmixin) | `waldur_mastermind.marketplace.orders.views` | Orders placed for a provider offering |
@@ -150676,6 +150961,14 @@ Marks fields the offering's plugin syncs from an external source as read-only.
 Mixin to provide common offering-related filters.
 
 **Base classes:** `FilterSet`
+
+### OwnOfferingsMixin
+
+**Module:** `waldur_mastermind.marketplace.maintenance.models`
+
+**Description:**
+
+For an announcement or a template of one.
 
 ### ProviderOfferingMaintenanceMixin
 
@@ -178557,7 +178850,7 @@ waldur-cli openstack tenant update --generate-skeleton
 Then fill it in and submit (only the fields you're changing need a value -- `null` fields in the template are omitted, not sent literally):
 
 ```bash
-waldur-cli openstack tenant update <uuid> --request '{"availability_zone":null,"default_volume_type_name":null,"description":null,"name":"","security_groups":null,"skip_creation_of_default_router":null,"skip_creation_of_default_subnet":null}'
+waldur-cli openstack tenant update <uuid> --request '{"availability_zone":null,"default_volume_type_name":null,"description":null,"name":"","skip_creation_of_default_router":null,"skip_creation_of_default_subnet":null}'
 ```
 
 ## Global options
@@ -179020,7 +179313,7 @@ waldur-cli team customer create --generate-skeleton
 Then fill it in and submit:
 
 ```bash
-waldur-cli team customer create --request '{"abbreviation":null,"access_subnets":null,"accounting_start_date":null,"address":null,"agreement_number":null,"allow_project_invitations_before_start":null,"apartment_nr":null,"archived":null,"backend_id":null,"bank_account":null,"bank_name":null,"blocked":null,"city":null,"contact_details":null,"country":null,"default_tax_percent":null,"description":null,"display_billing_info_in_projects":null,"domain":null,"email":null,"grace_period_days":null,"homepage":null,"house_nr":null,"household":null,"image":null,"invoice_emails":null,"is_private_person":null,"latitude":null,"longitude":null,"max_service_accounts":null,"name":"","native_name":null,"notification_emails":null,"parish":null,"phone_number":null,"postal":null,"project_billing_visibility":null,"project_metadata_checklist":null,"project_slug_template":null,"registration_code":null,"slug":null,"sponsor_number":null,"state":null,"street":null,"user_affiliations":null,"user_assurance_levels":null,"user_email_patterns":null,"user_identity_sources":null,"user_nationalities":null,"user_organization_types":null,"vat_code":null}'
+waldur-cli team customer create --request '{"abbreviation":null,"access_subnets":null,"accounting_start_date":null,"address":null,"agreement_number":null,"allow_project_invitations_before_start":null,"apartment_nr":null,"archived":null,"backend_id":null,"bank_account":null,"bank_name":null,"blocked":null,"city":null,"contact_details":null,"country":null,"default_tax_percent":null,"description":null,"display_billing_info_in_projects":null,"domain":null,"email":null,"grace_period_days":null,"homepage":null,"house_nr":null,"household":null,"image":null,"invoice_emails":null,"is_private_person":null,"latitude":null,"longitude":null,"max_service_accounts":null,"membership_review_emails":null,"membership_review_enabled":null,"membership_review_popup":null,"name":"","native_name":null,"notification_emails":null,"parish":null,"phone_number":null,"postal":null,"project_billing_visibility":null,"project_metadata_checklist":null,"project_slug_template":null,"registration_code":null,"slug":null,"sponsor_number":null,"state":null,"street":null,"user_affiliations":null,"user_assurance_levels":null,"user_email_patterns":null,"user_identity_sources":null,"user_nationalities":null,"user_organization_types":null,"vat_code":null}'
 ```
 
 ## Global options
@@ -179136,7 +179429,7 @@ waldur-cli team customer list [OPTIONS]
 | Flag | Type | Description |
 | --- | --- | --- |
 | `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `abbreviation` (string), `accounting_is_running` (boolean), `agreement_number` (string), `archived` (boolean), `backend_id` (string), `contact_details` (string), `current_user_has_project_create_permission` (boolean), `current_user_has_role` (string), `has_resources` (boolean), `is_call_managing_organization` (boolean), `is_service_provider` (boolean), `name` (string), `name_exact` (string), `native_name` (string), `organization_group_name` (string), `organization_group_uuid` (string), `owned_by_current_user` (boolean), `query` (string), `registration_code` (string), `service_provider_uuid` (string), `slug` (string), `user_uuid` (string). |
-| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: abbreviation, access_subnets, accounting_start_date, address, agreement_number, allow_project_invitations_before_start, apartment_nr, archived, backend_id, bank_account, bank_name, billing_price_estimate, blocked, call_managing_organization_uuid, city, contact_details, country, country_name, created, customer_credit, customer_unallocated_credit, default_affiliations, default_tax_percent, description, display_billing_info_in_projects, display_name, domain, email, grace_period_days, has_active_helpdesk, has_affiliate_links, homepage, house_nr, household, image, invoice_emails, is_private_person, is_service_provider, is_service_provider_manager_only, latitude, longitude, max_service_accounts, name, native_name, notification_emails, organization_groups, parish, payment_profiles, phone_number, postal, project_billing_visibility, project_metadata_checklist, project_slug_template, projects_count, registration_code, service_provider, service_provider_uuid, slug, sponsor_number, state, street, url, user_affiliations, user_assurance_levels, user_email_patterns, user_identity_sources, user_nationalities, user_organization_types, users_count, uuid, vat_code, vat_code_verified, vat_percent, vat_rule. |
+| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: abbreviation, access_subnets, accounting_start_date, address, agreement_number, allow_project_invitations_before_start, apartment_nr, archived, backend_id, bank_account, bank_name, billing_price_estimate, blocked, call_managing_organization_uuid, city, contact_details, country, country_name, created, customer_credit, customer_unallocated_credit, default_affiliations, default_tax_percent, description, display_billing_info_in_projects, display_name, domain, email, grace_period_days, has_active_helpdesk, has_affiliate_links, homepage, house_nr, household, image, invoice_emails, is_private_person, is_service_provider, is_service_provider_manager_only, latitude, longitude, max_service_accounts, membership_review_emails, membership_review_enabled, membership_review_popup, name, native_name, notification_emails, organization_groups, parish, payment_profiles, phone_number, postal, project_billing_visibility, project_metadata_checklist, project_slug_template, projects_count, registration_code, service_provider, service_provider_uuid, slug, sponsor_number, state, street, url, user_affiliations, user_assurance_levels, user_email_patterns, user_identity_sources, user_nationalities, user_organization_types, users_count, uuid, vat_code, vat_code_verified, vat_percent, vat_rule. |
 | `--order FIELDS` | string | Sort server-side (comma-separated, `-` prefix for descending). |
 | `--jmespath EXPR` | string | Reshape the already-fetched result client-side (https://jmespath.org). |
 | `--limit N` | integer | Stop after this many items. |
@@ -179197,7 +179490,7 @@ waldur-cli team customer update --generate-skeleton
 Then fill it in and submit (only the fields you're changing need a value -- `null` fields in the template are omitted, not sent literally):
 
 ```bash
-waldur-cli team customer update <uuid> --request '{"abbreviation":null,"access_subnets":null,"accounting_start_date":null,"address":null,"agreement_number":null,"allow_project_invitations_before_start":null,"apartment_nr":null,"archived":null,"backend_id":null,"bank_account":null,"bank_name":null,"blocked":null,"city":null,"contact_details":null,"country":null,"default_tax_percent":null,"description":null,"display_billing_info_in_projects":null,"domain":null,"email":null,"grace_period_days":null,"homepage":null,"house_nr":null,"household":null,"image":null,"invoice_emails":null,"is_private_person":null,"latitude":null,"longitude":null,"max_service_accounts":null,"name":"","native_name":null,"notification_emails":null,"parish":null,"phone_number":null,"postal":null,"project_billing_visibility":null,"project_metadata_checklist":null,"project_slug_template":null,"registration_code":null,"slug":null,"sponsor_number":null,"state":null,"street":null,"user_affiliations":null,"user_assurance_levels":null,"user_email_patterns":null,"user_identity_sources":null,"user_nationalities":null,"user_organization_types":null,"vat_code":null}'
+waldur-cli team customer update <uuid> --request '{"abbreviation":null,"access_subnets":null,"accounting_start_date":null,"address":null,"agreement_number":null,"allow_project_invitations_before_start":null,"apartment_nr":null,"archived":null,"backend_id":null,"bank_account":null,"bank_name":null,"blocked":null,"city":null,"contact_details":null,"country":null,"default_tax_percent":null,"description":null,"display_billing_info_in_projects":null,"domain":null,"email":null,"grace_period_days":null,"homepage":null,"house_nr":null,"household":null,"image":null,"invoice_emails":null,"is_private_person":null,"latitude":null,"longitude":null,"max_service_accounts":null,"membership_review_emails":null,"membership_review_enabled":null,"membership_review_popup":null,"name":"","native_name":null,"notification_emails":null,"parish":null,"phone_number":null,"postal":null,"project_billing_visibility":null,"project_metadata_checklist":null,"project_slug_template":null,"registration_code":null,"slug":null,"sponsor_number":null,"state":null,"street":null,"user_affiliations":null,"user_assurance_levels":null,"user_email_patterns":null,"user_identity_sources":null,"user_nationalities":null,"user_organization_types":null,"vat_code":null}'
 ```
 
 ## Global options
@@ -179236,7 +179529,7 @@ waldur-cli team project create --generate-skeleton
 Then fill it in and submit:
 
 ```bash
-waldur-cli team project create --request '{"affiliation_uuid":null,"backend_id":null,"customer":"","description":null,"end_date":null,"grace_period_days":null,"image":null,"is_industry":null,"kind":null,"name":"","oecd_fos_2007_code":null,"science_sub_domain":null,"slug":null,"staff_notes":null,"start_date":null,"type":null,"user_affiliations":null,"user_assurance_levels":null,"user_email_patterns":null,"user_identity_sources":null,"user_nationalities":null,"user_organization_types":null}'
+waldur-cli team project create --request '{"affiliation_uuid":null,"backend_id":null,"customer":"","description":null,"end_date":null,"grace_period_days":null,"image":null,"is_industry":null,"kind":null,"membership_review_enabled":null,"name":"","oecd_fos_2007_code":null,"science_sub_domain":null,"slug":null,"staff_notes":null,"start_date":null,"type":null,"user_affiliations":null,"user_assurance_levels":null,"user_email_patterns":null,"user_identity_sources":null,"user_nationalities":null,"user_organization_types":null}'
 ```
 
 ## Global options
@@ -179352,7 +179645,7 @@ waldur-cli team project list [OPTIONS]
 | Flag | Type | Description |
 | --- | --- | --- |
 | `--filter KEY=VALUE` | repeatable | Server-side filter. Valid keys: `accounting_is_running` (boolean), `active_during` (string), `affiliation_name` (string), `affiliation_uuid` (string), `backend_id` (string), `can_admin` (boolean), `can_manage` (boolean), `conceal_finished_projects` (boolean), `created` (string), `created_before` (string), `current_user_has_role` (string), `customer` (string), `customer_abbreviation` (string), `customer_name` (string), `customer_native_name` (string), `description` (string), `end_date_after` (string), `end_date_before` (string), `ended` (boolean), `has_affiliation` (boolean), `in_grace` (boolean), `include_terminated` (boolean), `is_removed` (boolean), `modified` (string), `modified_before` (string), `name` (string), `name_exact` (string), `query` (string), `science_domain_uuid` (string), `science_sub_domain_uuid` (string), `slug` (string), `staff_notes` (string), `start_date_after` (string), `start_date_before` (string), `started` (boolean), `user_role` (string), `user_uuid` (string), `user_uuid_with_active_role` (string). |
-| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: affiliation, affiliation_code, affiliation_name, affiliation_uuid, awarded_proposal, backend_id, billing_price_estimate, created, customer, customer_abbreviation, customer_display_billing_info_in_projects, customer_grace_period_days, customer_name, customer_native_name, customer_project_billing_visibility, customer_slug, customer_uuid, description, effective_end_date, end_date, end_date_requested_by, end_date_updated_at, grace_period_days, has_metrics, image, is_in_grace_period, is_industry, is_removed, kind, marketplace_resource_count, max_service_accounts, name, oecd_fos_2007_code, oecd_fos_2007_label, project_credit, project_metadata, resources_count, science_domain_code, science_domain_name, science_domain_uuid, science_sub_domain, science_sub_domain_code, science_sub_domain_name, slug, staff_notes, start_date, team, termination_metadata, type, type_name, type_uuid, url, user_affiliations, user_assurance_levels, user_email_patterns, user_identity_sources, user_nationalities, user_organization_types, uuid. |
+| `--fields FIELDS` | string | Fetch only these fields from the server (comma-separated). Valid: affiliation, affiliation_code, affiliation_name, affiliation_uuid, awarded_proposal, backend_id, billing_price_estimate, created, customer, customer_abbreviation, customer_display_billing_info_in_projects, customer_grace_period_days, customer_membership_review_enabled, customer_name, customer_native_name, customer_project_billing_visibility, customer_slug, customer_uuid, description, effective_end_date, end_date, end_date_requested_by, end_date_updated_at, grace_period_days, has_metrics, image, is_in_grace_period, is_industry, is_removed, kind, marketplace_resource_count, max_service_accounts, membership_review_enabled, name, oecd_fos_2007_code, oecd_fos_2007_label, project_credit, project_metadata, resources_count, science_domain_code, science_domain_name, science_domain_uuid, science_sub_domain, science_sub_domain_code, science_sub_domain_name, slug, staff_notes, start_date, team, termination_metadata, type, type_name, type_uuid, url, user_affiliations, user_assurance_levels, user_email_patterns, user_identity_sources, user_nationalities, user_organization_types, uuid. |
 | `--order FIELDS` | string | Sort server-side (comma-separated, `-` prefix for descending). Valid: -created, -customer_abbreviation, -customer_name, -customer_native_name, -end_date, -estimated_cost, -name, -start_date, created, customer_abbreviation, customer_name, customer_native_name, end_date, estimated_cost, name, start_date. |
 | `--jmespath EXPR` | string | Reshape the already-fetched result client-side (https://jmespath.org). |
 | `--limit N` | integer | Stop after this many items. |
@@ -179413,7 +179706,7 @@ waldur-cli team project update --generate-skeleton
 Then fill it in and submit (only the fields you're changing need a value -- `null` fields in the template are omitted, not sent literally):
 
 ```bash
-waldur-cli team project update <uuid> --request '{"affiliation_uuid":null,"backend_id":null,"customer":"","description":null,"end_date":null,"grace_period_days":null,"image":null,"is_industry":null,"kind":null,"name":"","oecd_fos_2007_code":null,"science_sub_domain":null,"slug":null,"staff_notes":null,"start_date":null,"type":null,"user_affiliations":null,"user_assurance_levels":null,"user_email_patterns":null,"user_identity_sources":null,"user_nationalities":null,"user_organization_types":null}'
+waldur-cli team project update <uuid> --request '{"affiliation_uuid":null,"backend_id":null,"customer":"","description":null,"end_date":null,"grace_period_days":null,"image":null,"is_industry":null,"kind":null,"membership_review_enabled":null,"name":"","oecd_fos_2007_code":null,"science_sub_domain":null,"slug":null,"staff_notes":null,"start_date":null,"type":null,"user_affiliations":null,"user_assurance_levels":null,"user_email_patterns":null,"user_identity_sources":null,"user_nationalities":null,"user_organization_types":null}'
 ```
 
 ## Global options
