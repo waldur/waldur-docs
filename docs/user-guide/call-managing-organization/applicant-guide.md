@@ -384,7 +384,7 @@ against finished sections and an empty circle against those still needing input.
 ![Reviewing the proposal before submitting](../img/applicant-review-submit.png)
 
 When everything is complete, click **Submit** and confirm. Only a proposal manager
-of the team can submit; other team members see *Only a proposal manager can submit
+of the team can submit; other team members see *Only the proposal manager can submit
 the proposal.* instead of the button. A note beneath the button records
 that submitting means agreeing to the platform's terms of service and privacy
 policy. The proposal moves out of **Draft** and into the evaluation workflow, and
