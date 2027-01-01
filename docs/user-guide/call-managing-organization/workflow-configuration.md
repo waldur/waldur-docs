@@ -258,6 +258,15 @@ A round's chair must:
 
 The seat is cleared when the round's panel member role is revoked or the person leaves the panel. A chair who is replaced or cleared loses the evaluator roles held as the panel's chair on that round's proposals. **Copy team from** copies another round's panel chairs to the rounds that name none. When the call's team moves to per round, each panel's chair becomes its chair in the rounds named that they hold the role for; when it moves back to the call, the chair of the panel's first round chairs it for every round.
 
+### Proposals no panel covers
+
+When no panel of the call covers a proposal's primary science field, or the proposal names no science field, it is evaluated without a panel, and nobody can take the roles held through one until you choose it:
+
+- Everyone who manages the call gets a **Choose the proposal's panel** task under **My tasks** (or on the **Tasks** tab of **My reviews**). It opens the proposal's **Project details**, where the pencil button in the **Panel** row sets the panel. The task is due with the step that is running, and goes away once a panel is set or the allocation is decided.
+- The proposal's **Activity** says that it was not routed to any panel, and names the science field none covers. The applicants do not see this entry.
+
+On a call that evaluates its proposals together after the cut-off, this happens when the evaluation starts, not when a proposal is submitted. A call without panels asks for none.
+
 ### Additional assessments
 
 By default an offering has one assessment on a step with **One contribution per requested offering**, shared by its team. Switch on **Additional assessments by the offering’s team**, on the **Participants** page of the step dialog, to let members of the team each add an assessment of their own beside it.
