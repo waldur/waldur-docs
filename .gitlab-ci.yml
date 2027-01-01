@@ -107,6 +107,15 @@ Scan Python dependencies:
     - if: '$CI_COMMIT_BRANCH == "master"'
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
 
+# The documentation tools and the OIDC explainer have separate lock files.
+Scan npm dependencies:
+  extends: Scan Python dependencies
+  parallel:
+    matrix:
+      - LOCKFILE_PATH:
+          - "package-lock.json"
+          - "oidc-explainer/package-lock.json"
+
 .setup_mkdocs_steps: &setup_mkdocs_steps
   - pip install uv
   - uv sync --frozen
