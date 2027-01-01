@@ -52,11 +52,39 @@ both.
 Open a draft to fill in its project details, application form, resource requests
 and team, then click **Submit**. When the evaluators
 [request changes](#when-changes-are-requested), you make and submit them there
-too. Save your work with **Save as draft**: if you leave the page with unsaved
-changes, the app asks first. Once submitted, the proposal is read-only and shows
-where it is in the evaluation.
+too. Once submitted, the proposal is read-only and shows where it is in the
+evaluation.
 
 ![A draft proposal in the Applicant workspace](../img/applicant-workspace-proposal.png)
+
+### How your work is saved
+
+The app saves a draft by itself, a couple of seconds after you stop typing. The
+line under **Save as draft** tells you whether everything is saved:
+
+- **Saved**: you can close the page.
+- **Not saved. Trying again…**: the connection or the server failed. The app keeps
+  trying; leave the page open.
+- **Saved, except the fields marked as invalid.**: correct those fields, and they
+  are saved too.
+- **Saved, except what is not filled in completely.**: for example, a science field
+  without its share.
+
+What you typed but the app has not saved yet is kept in the browser tab and comes
+back when you reload the page. Files are not.
+
+When someone on your team changes the same field while you edit it, nothing is
+replaced. The app shows both versions at the top of the form: click **Keep mine**
+or **Use the saved one**. Everything else you changed is saved meanwhile. You can
+submit once you have picked.
+
+![Two versions of the same field to choose from](../img/applicant-workspace-two-versions.png)
+
+Two cases are saved only when you click the button:
+
+- changes made after the evaluators asked for them, with **Save changes**
+- drafts edited in the portal, with **Save as draft**. The portal does not check
+  whether someone else changed a field meanwhile, so agree who edits there.
 
 Some things are done only in the portal, and the app links to them:
 
