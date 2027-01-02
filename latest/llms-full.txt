@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2027-01-02T07:32:21.454023Z
+Generated: 2027-01-02T09:59:08.239817Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -11454,10 +11454,6 @@ options:
 
 ```
 
-## export_ami_catalog
-
-Export catalog of Amazon images.
-
 ## export_auth_social
 
 Export OIDC auth configuration as YAML format
@@ -11663,22 +11659,6 @@ options:
 ## helpdesk_stats
 
 Display helpdesk statistics summary.
-
-## import_ami_catalog
-
-Import catalog of Amazon images.
-
-```bash
-
-usage: waldur import_ami_catalog [-y] FILE
-
-positional arguments:
-  FILE       AMI catalog file.
-
-options:
-  -y, --yes  The answer to any question which would be asked will be yes.
-
-```
 
 ## import_auth_social
 
@@ -90162,7 +90142,7 @@ To add history endpoints to a new ViewSet:
 
 ### Provider Integration Layer
 
-- **Cloud Providers**: OpenStack, AWS, VMware, DigitalOcean
+- **Cloud Providers**: OpenStack, VMware
 - **Compute Platforms**: Rancher, SLURM, Kubernetes
 - **Identity Management**: Keycloak (generic offering-level integration)
 - **Authentication**: SAML2, Social/OAuth, Valimo
@@ -128508,9 +128488,26 @@ Zammad sends webhooks via a **webhook** definition that is invoked by a **trigge
 
     Leave the **Custom Payload** toggle off. Zammad's [default payload](https://admin-docs.zammad.org/en/latest/manage/webhook/payload.html) already includes the `ticket` object with its `id`, which is the only field Waldur needs to identify the issue.
 
-2. **Invoke the webhook from a trigger.** A webhook does nothing on its own — go to **Manage → Trigger → New Trigger**, set the conditions that should propagate to Waldur (for example *Action is updated* on tickets in the group used for Waldur), and under **Perform Changes** add a **Webhook** action pointing at the webhook created above.
+2. **Invoke the webhook from a trigger.** A webhook does nothing on its own. Go to **Manage → Trigger → New Trigger** and configure:
+    * **Activated by** — `Action`.
+    * **Action execution** — `Always`. Zammad preselects `Selective (default)`, which is not enough, see the warning below.
+    * **Conditions for affected objects** — *Action is updated*, and *Group is* the group used for Waldur.
+    * **Execute changes on objects** — a **Webhook** action pointing at the webhook created above.
+
+    [Image: Zammad trigger that calls the Waldur webhook]
+
+    !!! warning
+        With `Selective (default)`, the trigger fires only when an article is added or when a field named in the conditions changes. With the conditions above, an agent who closes a ticket without writing a comment does not fire it, so the request stays open in Waldur. If you set up the trigger earlier, open it and check this setting.
 
 3. **Match the issue.** Waldur reads `ticket.id` from the payload and looks up the local issue whose backend ID equals that value, then re-synchronises its status and comments.
+
+To check the setup, make a support request in Waldur, then answer and close its ticket in Zammad:
+
+[Image: Ticket of a Waldur request, answered and closed in Zammad]
+
+After a few seconds, reload the request in Waldur. It shows the answer and the new status:
+
+[Image: The same request in Waldur with the answer and the closed status]
 
 !!! warning
     Zammad's webhook configuration does **not** support arbitrary custom HTTP headers — it only offers HTTP Basic authentication, a Bearer token, or an HMAC-SHA1 signature, none of which set the `X-Webhook-Secret` header that Waldur checks. To enforce the **Zammad webhook shared secret**, inject the `X-Webhook-Secret` header in a reverse proxy in front of Waldur (e.g. Nginx `proxy_set_header X-Webhook-Secret <secret>;` on the webhook location). If you cannot inject the header, leave the shared secret empty and restrict access to the endpoint by network controls instead.
@@ -146419,9 +146416,6 @@ td:nth-child(4) {
 | `delete_error_message` | `Custom Signal (post_transition)` | `structure.ServiceSettings` | Delete error message if instance state changed from erred |
 | `delete_error_message` | `Custom Signal (post_transition)` | `structure.SharedServiceSettings` | Delete error message if instance state changed from erred |
 | `delete_error_message` | `Custom Signal (post_transition)` | `structure.PrivateServiceSettings` | Delete error message if instance state changed from erred |
-| `delete_error_message` | `Custom Signal (post_transition)` | `waldur_aws.Instance` | Delete error message if instance state changed from erred |
-| `delete_error_message` | `Custom Signal (post_transition)` | `waldur_aws.Volume` | Delete error message if instance state changed from erred |
-| `delete_error_message` | `Custom Signal (post_transition)` | `waldur_digitalocean.Droplet` | Delete error message if instance state changed from erred |
 | `delete_error_message` | `Custom Signal (post_transition)` | `waldur_openportal.Allocation` | Delete error message if instance state changed from erred |
 | `delete_error_message` | `Custom Signal (post_transition)` | `waldur_openportal.RemoteAllocation` | Delete error message if instance state changed from erred |
 | `delete_error_message` | `Custom Signal (post_transition)` | `openstack.Tenant` | Delete error message if instance state changed from erred |
@@ -146464,9 +146458,6 @@ td:nth-child(4) {
 | `delete_quotas_when_model_is_deleted` | `Django Signal (pre_delete)` | `openstack.Tenant` | Delete all quotas related to a model when it is deleted. |
 | `delete_quotas_when_model_is_deleted` | `Django Signal (pre_delete)` | `marketplace.Category` | Delete all quotas related to a model when it is deleted. |
 | `delete_quotas_when_model_is_deleted` | `Django Signal (pre_delete)` | `marketplace.Offering` | Delete all quotas related to a model when it is deleted. |
-| `delete_service_settings_on_scope_delete` | `Django Signal (pre_delete)` | `waldur_aws.Instance` | If VM that contains service settings were deleted - all settings |
-| `delete_service_settings_on_scope_delete` | `Django Signal (pre_delete)` | `waldur_aws.Volume` | If VM that contains service settings were deleted - all settings |
-| `delete_service_settings_on_scope_delete` | `Django Signal (pre_delete)` | `waldur_digitalocean.Droplet` | If VM that contains service settings were deleted - all settings |
 | `delete_service_settings_on_scope_delete` | `Django Signal (pre_delete)` | `waldur_openportal.Allocation` | If VM that contains service settings were deleted - all settings |
 | `delete_service_settings_on_scope_delete` | `Django Signal (pre_delete)` | `waldur_openportal.RemoteAllocation` | If VM that contains service settings were deleted - all settings |
 | `delete_service_settings_on_scope_delete` | `Django Signal (pre_delete)` | `openstack.Tenant` | If VM that contains service settings were deleted - all settings |
@@ -146521,9 +146512,6 @@ td:nth-child(4) {
 | `log_project_delete` | `Django Signal (post_delete)` | `structure.Project` | Log project deletion. |
 | `log_project_end_date_change_request_events` | `Django Signal (post_save)` | `structure.ProjectEndDateChangeRequest` | Log events when project end date change request is created or reviewed. |
 | `log_project_save` | `Django Signal (post_save)` | `structure.Project` | Log project creation and updates. |
-| `log_resource_action` | `Custom Signal (post_transition)` | `waldur_aws.Instance` | Log resource state transitions. |
-| `log_resource_action` | `Custom Signal (post_transition)` | `waldur_aws.Volume` | Log resource state transitions. |
-| `log_resource_action` | `Custom Signal (post_transition)` | `waldur_digitalocean.Droplet` | Log resource state transitions. |
 | `log_resource_action` | `Custom Signal (post_transition)` | `waldur_openportal.Allocation` | Log resource state transitions. |
 | `log_resource_action` | `Custom Signal (post_transition)` | `waldur_openportal.RemoteAllocation` | Log resource state transitions. |
 | `log_resource_action` | `Custom Signal (post_transition)` | `openstack.Tenant` | Log resource state transitions. |
@@ -146550,9 +146538,6 @@ td:nth-child(4) {
 | `log_resource_action` | `Custom Signal (post_transition)` | `waldur_vmware.VirtualMachine` | Log resource state transitions. |
 | `log_resource_action` | `Custom Signal (post_transition)` | `waldur_vmware.Port` | Log resource state transitions. |
 | `log_resource_action` | `Custom Signal (post_transition)` | `waldur_vmware.Disk` | Log resource state transitions. |
-| `log_resource_creation_scheduled` | `Django Signal (post_save)` | `waldur_aws.Instance` | Log scheduled resource creation. |
-| `log_resource_creation_scheduled` | `Django Signal (post_save)` | `waldur_aws.Volume` | Log scheduled resource creation. |
-| `log_resource_creation_scheduled` | `Django Signal (post_save)` | `waldur_digitalocean.Droplet` | Log scheduled resource creation. |
 | `log_resource_creation_scheduled` | `Django Signal (post_save)` | `waldur_openportal.Allocation` | Log scheduled resource creation. |
 | `log_resource_creation_scheduled` | `Django Signal (post_save)` | `waldur_openportal.RemoteAllocation` | Log scheduled resource creation. |
 | `log_resource_creation_scheduled` | `Django Signal (post_save)` | `openstack.Tenant` | Log scheduled resource creation. |
@@ -146579,9 +146564,6 @@ td:nth-child(4) {
 | `log_resource_creation_scheduled` | `Django Signal (post_save)` | `waldur_vmware.VirtualMachine` | Log scheduled resource creation. |
 | `log_resource_creation_scheduled` | `Django Signal (post_save)` | `waldur_vmware.Port` | Log scheduled resource creation. |
 | `log_resource_creation_scheduled` | `Django Signal (post_save)` | `waldur_vmware.Disk` | Log scheduled resource creation. |
-| `log_resource_deleted` | `Django Signal (pre_delete)` | `waldur_aws.Instance` | Log resource deletion. |
-| `log_resource_deleted` | `Django Signal (pre_delete)` | `waldur_aws.Volume` | Log resource deletion. |
-| `log_resource_deleted` | `Django Signal (pre_delete)` | `waldur_digitalocean.Droplet` | Log resource deletion. |
 | `log_resource_deleted` | `Django Signal (pre_delete)` | `waldur_openportal.Allocation` | Log resource deletion. |
 | `log_resource_deleted` | `Django Signal (pre_delete)` | `waldur_openportal.RemoteAllocation` | Log resource deletion. |
 | `log_resource_deleted` | `Django Signal (pre_delete)` | `openstack.Tenant` | Log resource deletion. |
@@ -146631,9 +146613,6 @@ td:nth-child(4) {
 | `process_hook` | `Unknown Signal` | `—` | Process a hook for a given event. |
 | `reactivate_user_if_gaining_roles` | `Custom Signal (role_granted)` | `—` | Reactivate a user if they were previously deactivated and are now gaining roles. |
 | `recalculate_count_quota` | `Django Signal (post_save)` | `structure.Project` | Recalculate count quota when an instance is created or deleted. |
-| `recalculate_count_quota` | `Django Signal (post_save)` | `waldur_aws.Instance` | Recalculate count quota when an instance is created or deleted. |
-| `recalculate_count_quota` | `Django Signal (post_save)` | `waldur_aws.Volume` | Recalculate count quota when an instance is created or deleted. |
-| `recalculate_count_quota` | `Django Signal (post_save)` | `waldur_digitalocean.Droplet` | Recalculate count quota when an instance is created or deleted. |
 | `recalculate_count_quota` | `Django Signal (post_save)` | `waldur_openportal.Allocation` | Recalculate count quota when an instance is created or deleted. |
 | `recalculate_count_quota` | `Django Signal (post_save)` | `waldur_openportal.RemoteAllocation` | Recalculate count quota when an instance is created or deleted. |
 | `recalculate_count_quota` | `Django Signal (post_save)` | `openstack.Tenant` | Recalculate count quota when an instance is created or deleted. |
@@ -146662,9 +146641,6 @@ td:nth-child(4) {
 | `recalculate_count_quota` | `Django Signal (post_save)` | `waldur_vmware.Disk` | Recalculate count quota when an instance is created or deleted. |
 | `recalculate_count_quota` | `Django Signal (post_save)` | `marketplace.Order` | Recalculate count quota when an instance is created or deleted. |
 | `recalculate_count_quota` | `Django Signal (post_delete)` | `structure.Project` | Recalculate count quota when an instance is created or deleted. |
-| `recalculate_count_quota` | `Django Signal (post_delete)` | `waldur_aws.Instance` | Recalculate count quota when an instance is created or deleted. |
-| `recalculate_count_quota` | `Django Signal (post_delete)` | `waldur_aws.Volume` | Recalculate count quota when an instance is created or deleted. |
-| `recalculate_count_quota` | `Django Signal (post_delete)` | `waldur_digitalocean.Droplet` | Recalculate count quota when an instance is created or deleted. |
 | `recalculate_count_quota` | `Django Signal (post_delete)` | `waldur_openportal.Allocation` | Recalculate count quota when an instance is created or deleted. |
 | `recalculate_count_quota` | `Django Signal (post_delete)` | `waldur_openportal.RemoteAllocation` | Recalculate count quota when an instance is created or deleted. |
 | `recalculate_count_quota` | `Django Signal (post_delete)` | `openstack.Tenant` | Recalculate count quota when an instance is created or deleted. |
@@ -146722,8 +146698,6 @@ td:nth-child(4) {
 | `stash_customer_slug` | `Django Signal (pre_save)` | `structure.Customer` | Remember the persisted slug before save so the change can be detected. |
 | `track_email_change` | `Django Signal (pre_save)` | `core.User` | Date the user's taking of their email, whenever it differs from the |
 | `update_customer_users_count` | `Custom Signal (recalculate_quotas)` | `—` | Update the user count for all customers. |
-| `update_resource_start_time` | `Django Signal (post_save)` | `waldur_aws.Instance` | Update the start time of a resource when its runtime state changes. |
-| `update_resource_start_time` | `Django Signal (post_save)` | `waldur_digitalocean.Droplet` | Update the start time of a resource when its runtime state changes. |
 | `update_resource_start_time` | `Django Signal (post_save)` | `openstack.Instance` | Update the start time of a resource when its runtime state changes. |
 
 ## Application: `waldur_freeipa`
@@ -146769,6 +146743,7 @@ td:nth-child(4) {
 | `change_order_state` | `Django Signal (post_save)` | `openstack.Tenant` | Change the state of an order based on resource state changes. |
 | `change_order_state` | `Django Signal (post_save)` | `waldur_rancher.Cluster` | Change the state of an order based on resource state changes. |
 | `change_order_state` | `Django Signal (post_save)` | `waldur_vmware.VirtualMachine` | Change the state of an order based on resource state changes. |
+| `check_retired_cloud_plugins` | `Unknown Signal` | `—` | Stop an upgrade that would forget running machines before it starts. |
 | `cleanup_admin_announcement_on_maintenance_deletion` | `Django Signal (pre_delete)` | `marketplace.MaintenanceAnnouncement` | Ensure AdminAnnouncement is cleaned up when MaintenanceAnnouncement is deleted. |
 | `cleanup_agent_identity_queue` | `Django Signal (pre_delete)` | `marketplace_site_agent.AgentIdentity` | Delete the linked EventConsumer when an AgentIdentity is deleted. |
 | `clear_account_creation_failure` | `Django Signal (post_save)` | `marketplace.OfferingUser` | An account that exists is no longer missing: drop why it was. |
@@ -147187,15 +147162,15 @@ td:nth-child(4) {
 
 ## Summary
 
-Total unique handlers found: 758
+Total unique handlers found: 736
 
 - **waldur_auth_saml2**: 1 handlers
 - **waldur_auth_social**: 4 handlers
 - **waldur_autoprovisioning**: 1 handlers
-- **waldur_core**: 338 handlers
+- **waldur_core**: 315 handlers
 - **waldur_freeipa**: 13 handlers
 - **waldur_lexis**: 1 handlers
-- **waldur_mastermind**: 350 handlers
+- **waldur_mastermind**: 351 handlers
 - **waldur_openportal**: 10 handlers
 - **waldur_openstack**: 20 handlers
 - **waldur_openstack_replication**: 1 handlers
@@ -149231,6 +149206,7 @@ This document lists all mixin classes found in the Waldur codebase.
 | [`TenantMixin`](#tenantmixin) | `waldur_mastermind.marketplace_openstack.processors` | No description available |
 | [`AggregateFixtureMixin`](#aggregatefixturemixin) | `waldur_mastermind.marketplace_openstack.tests.test_aggregate_offerings` | No description available |
 | [`ConcealmentMixin`](#concealmentmixin) | `waldur_mastermind.marketplace_openstack.tests.test_plugin_resource_concealment` | No description available |
+| [`ClusterImportMixin`](#clusterimportmixin) | `waldur_mastermind.marketplace_rancher.tests.test_import` | A class whose instances are single test cases |
 | [`SelectiveDNSMockMixin`](#selectivednsmockmixin) | `waldur_mastermind.marketplace_remote.tests.dns_utils` | Mixin class that provides selective DNS mocking for test classes |
 | [`ContainerExecutorMixin`](#containerexecutormixin) | `waldur_mastermind.marketplace_script.utils` | Mixin to execute scripts in containers for marketplace script processing |
 | [`ImportTestMixin`](#importtestmixin) | `waldur_mastermind.marketplace_site_agent.tests.test_agent_import` | No description available |
@@ -151694,6 +151670,57 @@ the first site alone.
 **Module:** `waldur_mastermind.marketplace_openstack.tests.test_plugin_resource_concealment`
 
 **Description:** No description available.
+
+### ClusterImportMixin
+
+**Module:** `waldur_mastermind.marketplace_rancher.tests.test_import`
+
+**Description:**
+
+A class whose instances are single test cases.
+
+By default, the test code itself should be placed in a method named
+'runTest'.
+
+If the fixture may be used for many test cases, create as
+many test methods as are needed. When instantiating such a TestCase
+subclass, specify in the constructor arguments the name of the test method
+that the instance is to execute.
+
+Test authors should subclass TestCase for their own tests. Construction
+and deconstruction of the test's environment ('fixture') can be
+implemented by overriding the 'setUp' and 'tearDown' methods respectively.
+
+If it is necessary to override the __init__ method, the base class
+__init__ method must always be called. It is important that subclasses
+should not change the signature of their __init__ method, since instances
+of the classes are instantiated automatically by parts of the framework
+in order to be run.
+
+When subclassing TestCase, you can set these attributes:
+
+- failureException: determines which exception will be raised when
+
+```python
+the instance's assertion methods fail; test methods raising this
+exception will be deemed to have 'failed' rather than 'errored'.
+```
+
+- longMessage: determines whether long messages (including repr of
+
+```python
+objects used in assert methods) will be printed on failure in *addition*
+to any explicit message passed.
+```
+
+- maxDiff: sets the maximum length of a diff in failure messages
+
+```python
+by assert methods using difflib. It is looked up as an instance
+attribute so can be configured by individual tests if required.
+```
+
+**Base classes:** `TestCase`
 
 ### SelectiveDNSMockMixin
 
