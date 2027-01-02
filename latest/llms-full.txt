@@ -2,7 +2,7 @@
 
 > Waldur is an open-source hybrid cloud platform for managing multi-cloud environments. It provides a unified interface for resource orchestration, service catalog management, and self-service portal functionality. Main components: MasterMind (backend API/orchestrator) and HomePort (web UI). Licensed under MIT.
 
-Generated: 2027-01-02T09:59:08.239817Z
+Generated: 2027-01-02T10:04:28.570133Z
 Source: https://docs.waldur.com/latest
 
 ---
@@ -128420,7 +128420,7 @@ A popup will appear. Fill in the required fields and click **Update**.
 * **Zammad comment marker** - Marker that separates comments made via Waldur from comments added natively in Zammad.
 * **Comment prefix with user info** - Additional comment line in Zammad with user name, who created the ticket.
 * **Zammad comment cooldown duration** - Time (in minutes) during which a comment can still be deleted.
-* **Zammad webhook shared secret** - Shared secret expected in the `X-Webhook-Secret` header of inbound Zammad webhook deliveries. If left empty, webhook authentication is not enforced.
+* **Zammad webhook shared secret** - Secret that proves a webhook delivery comes from Zammad. Enter the same value in Zammad as the webhook's **HMAC signature token**. If left empty, webhook authentication is not enforced.
 
 [Image: Zammad configuration]
 
@@ -128473,6 +128473,8 @@ The receiver endpoints are not protected by the normal Waldur authentication, so
 * If the shared secret is **empty**, Waldur accepts unauthenticated requests (legacy behaviour).
 * If the shared secret is **set**, Waldur rejects any request that does not carry a matching `X-Webhook-Secret` header with `403 Forbidden`.
 
+Zammad cannot send this header. It signs each delivery with the secret instead, and Waldur checks the signature, see [Zammad configuration](#zammad-configuration_1).
+
 !!! warning
     Because the endpoints are unauthenticated by default, securing them is strongly recommended for any production deployment. Treat the secret like a password and serve Waldur over HTTPS so the header is not exposed in transit.
 
@@ -128484,9 +128486,12 @@ Zammad sends webhooks via a **webhook** definition that is invoked by a **trigge
     * **Name** — for example `Waldur sync`.
     * **Endpoint** — `https://<your-waldur-host>/api/support-zammad-webhook/`.
     * **Request method** — `POST`.
+    * **HMAC signature token** — the value of **Zammad webhook shared secret** in Waldur.
     * **SSL verification** — keep enabled (disable only for self-signed certificates in test setups).
 
     Leave the **Custom Payload** toggle off. Zammad's [default payload](https://admin-docs.zammad.org/en/latest/manage/webhook/payload.html) already includes the `ticket` object with its `id`, which is the only field Waldur needs to identify the issue.
+
+    [Image: Zammad webhook that calls Waldur]
 
 2. **Invoke the webhook from a trigger.** A webhook does nothing on its own. Go to **Manage → Trigger → New Trigger** and configure:
     * **Activated by** — `Action`.
@@ -128509,8 +128514,10 @@ After a few seconds, reload the request in Waldur. It shows the answer and the n
 
 [Image: The same request in Waldur with the answer and the closed status]
 
-!!! warning
-    Zammad's webhook configuration does **not** support arbitrary custom HTTP headers — it only offers HTTP Basic authentication, a Bearer token, or an HMAC-SHA1 signature, none of which set the `X-Webhook-Secret` header that Waldur checks. To enforce the **Zammad webhook shared secret**, inject the `X-Webhook-Secret` header in a reverse proxy in front of Waldur (e.g. Nginx `proxy_set_header X-Webhook-Secret <secret>;` on the webhook location). If you cannot inject the header, leave the shared secret empty and restrict access to the endpoint by network controls instead.
+!!! note
+    When you secure a webhook that is already in use, enter the token in Zammad first and the shared secret in Waldur second. In the other order, Waldur rejects deliveries until both are set.
+
+    Waldur versions that do not check Zammad's signature need the secret in an `X-Webhook-Secret` header. Zammad cannot send it, so a reverse proxy in front of Waldur has to add it on the webhook location, for example `proxy_set_header X-Webhook-Secret <secret>;` in Nginx. Such a setup keeps working.
 
 ### Atlassian configuration
 
