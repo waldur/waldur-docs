@@ -257,9 +257,26 @@ Zammad sends webhooks via a **webhook** definition that is invoked by a **trigge
 
     Leave the **Custom Payload** toggle off. Zammad's [default payload](https://admin-docs.zammad.org/en/latest/manage/webhook/payload.html) already includes the `ticket` object with its `id`, which is the only field Waldur needs to identify the issue.
 
-2. **Invoke the webhook from a trigger.** A webhook does nothing on its own — go to **Manage → Trigger → New Trigger**, set the conditions that should propagate to Waldur (for example *Action is updated* on tickets in the group used for Waldur), and under **Perform Changes** add a **Webhook** action pointing at the webhook created above.
+2. **Invoke the webhook from a trigger.** A webhook does nothing on its own. Go to **Manage → Trigger → New Trigger** and configure:
+    * **Activated by** — `Action`.
+    * **Action execution** — `Always`. Zammad preselects `Selective (default)`, which is not enough, see the warning below.
+    * **Conditions for affected objects** — *Action is updated*, and *Group is* the group used for Waldur.
+    * **Execute changes on objects** — a **Webhook** action pointing at the webhook created above.
+
+    ![Zammad trigger that calls the Waldur webhook](../../img/zammad-trigger-form.png)
+
+    !!! warning
+        With `Selective (default)`, the trigger fires only when an article is added or when a field named in the conditions changes. With the conditions above, an agent who closes a ticket without writing a comment does not fire it, so the request stays open in Waldur. If you set up the trigger earlier, open it and check this setting.
 
 3. **Match the issue.** Waldur reads `ticket.id` from the payload and looks up the local issue whose backend ID equals that value, then re-synchronises its status and comments.
+
+To check the setup, make a support request in Waldur, then answer and close its ticket in Zammad:
+
+![Ticket of a Waldur request, answered and closed in Zammad](../../img/zammad-ticket-from-waldur.png)
+
+After a few seconds, reload the request in Waldur. It shows the answer and the new status:
+
+![The same request in Waldur with the answer and the closed status](../../img/zammad-request-in-waldur.png)
 
 !!! warning
     Zammad's webhook configuration does **not** support arbitrary custom HTTP headers — it only offers HTTP Basic authentication, a Bearer token, or an HMAC-SHA1 signature, none of which set the `X-Webhook-Secret` header that Waldur checks. To enforce the **Zammad webhook shared secret**, inject the `X-Webhook-Secret` header in a reverse proxy in front of Waldur (e.g. Nginx `proxy_set_header X-Webhook-Secret <secret>;` on the webhook location). If you cannot inject the header, leave the shared secret empty and restrict access to the endpoint by network controls instead.
